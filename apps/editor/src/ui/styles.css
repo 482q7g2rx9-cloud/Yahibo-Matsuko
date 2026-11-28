@@ -494,3 +494,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .crw .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .dlg.upd{width:min(520px,92vw)}.dlg.upd .ph2{display:flex;align-items:center;margin-bottom:8px}.dlg.upd .ph2 h2{margin:0;flex:1}
+
+/* トラックの高さを変えるつまみ（見出しの下の端） */
+.tl2 .trsz{position:absolute;left:0;right:0;height:6px;z-index:3;cursor:ns-resize}
+.tl2 .trsz:hover{background:var(--ac);opacity:.5}

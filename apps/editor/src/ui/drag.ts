@@ -95,6 +95,12 @@ document.addEventListener('click',function(e){
   if(a&&ACT[a.dataset.a]){if(a.tagName==='INPUT'&&a.type==='radio'){ACT[a.dataset.a](a.dataset.v);return;}e.preventDefault();ACT[a.dataset.a](a.dataset.v);return;}
   var b=e.target.closest('button');if(b&&!b.closest('#mb')&&!b.disabled&&b.closest('#page'))toast('この機能は、まだ使えません');
 });
+/* トラックの高さ：見出しの下の端をドラッグ */
+document.addEventListener('pointerdown',function(e){var g=e.target.closest&&e.target.closest('[data-trsz]');if(!g)return;var t=T(g.dataset.trsz);if(!t)return;e.preventDefault();e.stopPropagation();
+  var y0=e.clientY,h0=t.h||44,z=g.getBoundingClientRect().height/6||1;
+  var mv=function(ev){t.h=Math.max(24,Math.min(240,Math.round(h0+(ev.clientY-y0)/z)));drawTL();};
+  var up=function(){removeEventListener('pointermove',mv);removeEventListener('pointerup',up);saveP();};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);},true);
 /* ビンの名前：同じビンを続けて 2 回押したら名前を変える（1 回目で描き直すため、dblclick は届かない） */
 var BINCLK={id:null,t:0};
 document.addEventListener('click',function(e){var bn=e.target.closest&&e.target.closest('[data-binid]'),id=bn&&bn.dataset.binid;if(!id){BINCLK.id=null;return;}

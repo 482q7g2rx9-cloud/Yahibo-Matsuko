@@ -499,6 +499,10 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 
 .dlg.upd{width:min(520px,92vw)}.dlg.upd .ph2{display:flex;align-items:center;margin-bottom:8px}.dlg.upd .ph2 h2{margin:0;flex:1}
 
+/* トラックの高さを変えるつまみ（見出しの下の端） */
+.tl2 .trsz{position:absolute;left:0;right:0;height:6px;z-index:3;cursor:ns-resize}
+.tl2 .trsz:hover{background:var(--ac);opacity:.5}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -4918,6 +4922,15 @@ function fxCut(d) {
   setProg(n.start);
   draw();
 }
+var TRACK_H = [24, 240];
+function trackH(d) {
+  var p = primary(), L = p ? [T(p.tr)] : P.tracks;
+  L.forEach(function(t) {
+    if (t) t.h = Math.max(TRACK_H[0], Math.min(TRACK_H[1], (t.h || 44) + d));
+  });
+  saveP();
+  drawTL();
+}
 var ACT;
 function jump(dir) {
   var pts = [0, progDur()];
@@ -5219,6 +5232,12 @@ function init$g() {
       S.snap = !S.snap;
       draw();
       toast("スナップを" + (S.snap ? "オンにしました" : "オフにしました"));
+    },
+    thUp: function() {
+      trackH(12);
+    },
+    thDn: function() {
+      trackH(-12);
     },
     zin: function() {
       zoomTo((S.pps || 10) * 1.5);
@@ -6624,7 +6643,7 @@ function tlInner() {
   P.tracks.forEach(function(tr) {
     ROWS.push({ id: tr.id, kind: tr.kind, y, h: tr.h });
     var off = tr.kind === "v" ? tr.hide : !audible(tr);
-    hd += '<div class="hrow' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-trh="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + 'px"><b>' + tr.id + '</b><span class="mu nm">' + h(tr.name || "") + "</span>" + (tr.kind === "v" ? tbtn("thide", tr.id, tr.hide, tr.hide ? "表示する" : "隠す", EYE, "eye") : tbtn("tmute", tr.id, tr.mute, "ミュート", "M", "m") + tbtn("tsolo", tr.id, tr.solo, "ソロ", "S", "s")) + tbtn("tlock", tr.id, tr.lock, tr.lock ? "ロックを解除" : "ロック", LOCK, "l") + "</div>";
+    hd += '<div class="trsz" data-trsz="' + tr.id + '" style="top:' + (y + tr.h - 3) + 'px" title="ドラッグで高さを変える"></div><div class="hrow' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-trh="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + 'px"><b>' + tr.id + '</b><span class="mu nm">' + h(tr.name || "") + "</span>" + (tr.kind === "v" ? tbtn("thide", tr.id, tr.hide, tr.hide ? "表示する" : "隠す", EYE, "eye") : tbtn("tmute", tr.id, tr.mute, "ミュート", "M", "m") + tbtn("tsolo", tr.id, tr.solo, "ソロ", "S", "s")) + tbtn("tlock", tr.id, tr.lock, tr.lock ? "ロックを解除" : "ロック", LOCK, "l") + "</div>";
     ln += '<div class="lane' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-lane="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + "px;width:" + W + 'px"></div>';
     y += tr.h + 4;
   });
@@ -7416,6 +7435,8 @@ function init$c() {
     ["zin", "表示", "タイムラインを拡大", ["+", "=", ";"]],
     ["zout", "表示", "タイムラインを縮小", ["-"]],
     ["zfit", "表示", "タイムライン全体を表示", ["\\", "¥"]],
+    ["thUp", "表示", "トラックを高くする（選んだクリップのトラック、なければすべて）", ["Alt+ArrowUp"]],
+    ["thDn", "表示", "トラックを低くする（同じ）", ["Alt+ArrowDown"]],
     ["save", "ファイル", "保存", ["Ctrl+S"]],
     ["imp", "ファイル", "素材を読み込む", ["Ctrl+I"]],
     ["toExport", "ファイル", "書き出し", ["Ctrl+M"]],
@@ -10273,6 +10294,26 @@ function init$1() {
     var b = e.target.closest("button");
     if (b && !b.closest("#mb") && !b.disabled && b.closest("#page")) toast("この機能は、まだ使えません");
   });
+  document.addEventListener("pointerdown", function(e) {
+    var g = e.target.closest && e.target.closest("[data-trsz]");
+    if (!g) return;
+    var t = T(g.dataset.trsz);
+    if (!t) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var y0 = e.clientY, h0 = t.h || 44, z = g.getBoundingClientRect().height / 6 || 1;
+    var mv = function(ev) {
+      t.h = Math.max(24, Math.min(240, Math.round(h0 + (ev.clientY - y0) / z)));
+      drawTL();
+    };
+    var up = function() {
+      removeEventListener("pointermove", mv);
+      removeEventListener("pointerup", up);
+      saveP();
+    };
+    addEventListener("pointermove", mv);
+    addEventListener("pointerup", up);
+  }, true);
   var BINCLK = { id: null, t: 0 };
   document.addEventListener("click", function(e) {
     var bn = e.target.closest && e.target.closest("[data-binid]"), id = bn && bn.dataset.binid;

@@ -33,6 +33,9 @@ import { RC, adopt, delTake, placeTake, playTake, recStop, recToggle, recTop as 
 
 /* エフェクトページ：同じトラックの前・次のクリップへ（再生ヘッドもその頭へ） */
 function fxCut(d){var c=fxClip();if(!c)return;var L=P.clips.filter(function(x){return x.tr===c.tr;}).sort(function(a,b){return a.start-b.start;}),i=L.indexOf(c),n=L[i+d];if(!n)return;S.sel=[n.id];setProg(n.start);draw();}
+/* トラックの高さ：選んだクリップのトラック（なければすべて）を d px 変える */
+export var TRACK_H=[24,240];
+function trackH(d){var p=primary(),L=p?[T(p.tr)]:P.tracks;L.forEach(function(t){if(t)t.h=Math.max(TRACK_H[0],Math.min(TRACK_H[1],(t.h||44)+d));});saveP();drawTL();}
 /* ---------- 操作 ---------- */
 export var ACT;
 /* 前・次の編集点（クリップの端） */
@@ -75,6 +78,7 @@ ACT={
   selAll:function(){S.sel=P.clips.filter(function(c){return !locked(c);}).map(function(c){return c.id;});draw();},
   lnk:function(){toggleLink();},
   snapT:function(){S.snap=!S.snap;draw();toast('スナップを'+(S.snap?'オンにしました':'オフにしました'));},
+  thUp:function(){trackH(12);},thDn:function(){trackH(-12);},
   zin:function(){zoomTo((S.pps||10)*1.5);},zout:function(){zoomTo((S.pps||10)/1.5);},zfit:function(){fitZoom();drawTL();},
   addTrk:function(){var b=document.querySelector('[data-a="addTrk"]'),r=b?b.getBoundingClientRect():{left:300,bottom:300};openCx(r.left,r.bottom,[['映像トラックを追加','addV'],['音声トラックを追加','addA']]);},
   addV:function(){mark();var t=addTrack('v');changed();toast(t.id+' を追加しました');},addA:function(){mark();var t=addTrack('a');changed();toast(t.id+' を追加しました');},
