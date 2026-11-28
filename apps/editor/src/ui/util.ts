@@ -57,9 +57,8 @@ function fakeCols(m,a,b,n,g){var seed=m?hashN(m.id):3,mx=new Float32Array(n*2),m
   for(var x=0;x<n;x++){var t=a+(b-a)*(x+.5)/n,r=rng(seed+Math.floor(t*20)),env=.35+.3*Math.sin(t*1.7+seed)*Math.sin(t*.37+seed*.1),gap=(Math.sin(t*2.9+seed)>.82)?.08:1;
     for(var c=0;c<2;c++){var v=Math.max(.02,Math.min(1,(env+r()*.35)*gap))*(c?.9:1),j=x*2+c;mx[j]=v*g;mn[j]=-v*(.9+r()*.1)*g;rm[j]=v*.42*g;}}
   return {ch:2,n:n,max:mx,min:mn,rms:rm};}
-/* 高さは dB で決める（-54 dB 〜 0 dB を 0〜1 に）。小さい音も形が見え、大きい音の差もわかる */
-var WDB=54;
-function dbH(v){if(!(v>0))return 0;var d=20*Math.log10(Math.min(1,v));return Math.max(0,(d+WDB)/WDB);}
+/* 高さは音の大きさそのまま（直線）。編集ソフトの波形と同じく、ピークの細かいギザギザが見える */
+function dbH(v){return v>0?Math.min(1,v):0;}
 function f1(v){return (Math.round(v*10)/10).toString();}
 export function waveSvgReal(cols,fill,split){var n=cols.n,ch=cols.ch,lanes=split&&ch>1?ch:1,LH=100/lanes,body='',clip='';
   for(var L=0;L<lanes;L++){var cy=LH*(L+.5),hh=LH/2*.96,top='',bot=[],rt='',rb=[];
@@ -73,7 +72,7 @@ export function waveSvgReal(cols,fill,split){var n=cols.n,ch=cols.ch,lanes=split
       var px=x+.5,ry=Math.min(rr*hh,Math.max(hi,-lo)*hh);
       top+=(x?'L':'M')+px+' '+f1(yh);bot.push(px+' '+f1(yl));rt+=(x?'L':'M')+px+' '+f1(cy-ry);rb.push(px+' '+f1(cy+ry));}
     bot='L'+bot.reverse().join('L');rb='L'+rb.reverse().join('L');
-    body+='<path d="'+top+bot+'Z" fill-opacity=".55"/><path d="'+rt+rb+'Z"/><line x1="0" x2="'+n+'" y1="'+f1(cy)+'" y2="'+f1(cy)+'" stroke="'+fill+'" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+    body+='<path d="'+top+bot+'Z"/><line x1="0" x2="'+n+'" y1="'+f1(cy)+'" y2="'+f1(cy)+'" stroke="'+fill+'" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke"/>';
     if(L>0)body+='<line x1="0" x2="'+n+'" y1="'+f1(LH*L)+'" y2="'+f1(LH*L)+'" stroke="rgba(0,0,0,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/>';}
   return '<svg class="wv" viewBox="0 0 '+n+' 100" preserveAspectRatio="none" aria-hidden="true" fill="'+fill+'">'+body+(clip?'<g fill="#ff3b30">'+clip+'</g>':'')+'</svg>';}
 export function film(m){var c=(m&&m.col)||['#555','#444'];return 'background:repeating-linear-gradient(90deg,'+c[0]+' 0 46px,'+c[1]+' 46px 92px)';}

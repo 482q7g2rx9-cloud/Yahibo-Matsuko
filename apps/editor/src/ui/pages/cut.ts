@@ -42,7 +42,7 @@ R.cut=function(){
     '<div class="mon" style="height:calc(240px + var(--xh,0px)*.5)">'+mon+'</div>'+
     transport('cut',ibtn('back','1フレーム戻る','sfb')+playBtn(SRC.playing)+ibtn('fwd','1フレーム進む','sff'),'全長 '+mmss(tot))+
     '<div style="height:116px;flex:none;padding:12px 16px 0;background:var(--bg0);border-bottom:1px solid var(--dv)"><div style="position:relative;height:100%;cursor:pointer" data-scrub="cut"><div style="position:relative;height:22px">'+labels+'</div>'+
-      '<div style="position:absolute;left:0;right:0;top:44px;height:56px;background:#2f78b7;border:1px solid #8cc4ee;overflow:hidden">'+(img?'':waveOf(m,0,tot,150))+'</div>'+marks+
+      '<div style="position:absolute;left:0;right:0;top:44px;height:56px;background:#2f78b7;border:1px solid #8cc4ee;overflow:hidden">'+(img?'':waveOf(m,0,tot,1600))+'</div>'+marks+
       '<div data-head="cut" style="position:absolute;left:'+(S.t.cut/tot*100)+'%;top:28px;height:72px;width:1px;background:var(--tx);pointer-events:none"></div></div></div>'+
     '<div class="row" style="height:48px;flex:none;gap:8px;padding:0 16px;border-bottom:1px solid var(--dv)">'+btn('イン点','setIn','','','イン点（I キー）')+btn('アウト点','setOut','','','アウト点（O キー）')+'<span class="vsep"></span>'+btn('不要部分を削除','delAll')+btn('無音を検出','detect')+'<span class="grow"></span>'+btn('仮編集へ追加（挿入）','cutIns','','on')+btn('上書き','cutOvr')+'</div>'+
     ph('仮編集（ラフカット）＝ V1','<span class="x">合計 '+mmss(v1Clips().reduce(function(a,c){return a+cLen(c);},0))+'　'+v1Clips().length+'カット</span>'+(onV1?btn('選択したカットを削除','rdel','','s'):''))+

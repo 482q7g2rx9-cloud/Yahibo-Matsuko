@@ -1106,7 +1106,7 @@ function init$u() {
     tlx: 0,
     tly: 0,
     tool: "select",
-    open: { clip: 1, motion: 1, audio: 1, video: 1, comp: 1, track: 1, color: 1, trans: 1, script: 1, fxmotion: 1, fxblur: 1, fxvig: 1, tin: 1, tanim: 1, track: 1, mask: 1 },
+    open: { clip: 1, motion: 1, audio: 1, video: 1, comp: 1, track: 1, color: 1, trans: 1, script: 1, fxmotion: 1, fxblur: 1, fxvig: 1, tin: 1, tanim: 1, mask: 1 },
     fx: "オブジェクトトラッキング",
     fxClosed: {},
     ba: "after",
@@ -3803,7 +3803,7 @@ function mthumb(m, w, hh) {
   var sz = w === "fill" ? "width:100%;aspect-ratio:16/9" : "width:" + w + "px;height:" + hh + "px";
   if (m.loading) return '<div class="th" style="' + sz + ';background:var(--bg3);display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:10px">読み込み中</div>';
   if (m.thumb) return '<div class="th" style="' + sz + ";background:#000 url(" + m.thumb + ') center / cover"></div>';
-  if (m.k === "音声" || m.k === "テイク") return '<div class="th" style="' + sz + ';background:#2f78b7;border-color:#8cc4ee">' + waveOf(m, 0, m.d || 1, 22) + "</div>";
+  if (m.k === "音声" || m.k === "テイク") return '<div class="th" style="' + sz + ';background:#2f78b7;border-color:#8cc4ee">' + waveOf(m, 0, m.d || 1, 160) + "</div>";
   if (m.k === "台本") return '<div class="th" style="' + sz + ';background:var(--chip);border-color:#555;display:flex;align-items:center;justify-content:center;color:var(--tx2)">台本</div>';
   return '<div class="th" style="' + sz + ";background:" + (m.col ? m.col[0] : "#555") + '"></div>';
 }
@@ -8896,11 +8896,8 @@ function fakeCols(m, a, b, n, g) {
   }
   return { ch: 2, n, max: mx, min: mn, rms: rm2 };
 }
-var WDB = 54;
 function dbH(v) {
-  if (!(v > 0)) return 0;
-  var d = 20 * Math.log10(Math.min(1, v));
-  return Math.max(0, (d + WDB) / WDB);
+  return v > 0 ? Math.min(1, v) : 0;
 }
 function f1(v) {
   return (Math.round(v * 10) / 10).toString();
@@ -8941,7 +8938,7 @@ function waveSvgReal(cols, fill, split) {
     }
     bot = "L" + bot.reverse().join("L");
     rb = "L" + rb.reverse().join("L");
-    body += '<path d="' + top + bot + 'Z" fill-opacity=".55"/><path d="' + rt + rb + 'Z"/><line x1="0" x2="' + n + '" y1="' + f1(cy) + '" y2="' + f1(cy) + '" stroke="' + fill + '" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+    body += '<path d="' + top + bot + 'Z"/><line x1="0" x2="' + n + '" y1="' + f1(cy) + '" y2="' + f1(cy) + '" stroke="' + fill + '" stroke-opacity=".5" stroke-width="1" vector-effect="non-scaling-stroke"/>';
     if (L > 0) body += '<line x1="0" x2="' + n + '" y1="' + f1(LH * L) + '" y2="' + f1(LH * L) + '" stroke="rgba(0,0,0,.25)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
   }
   return '<svg class="wv" viewBox="0 0 ' + n + ' 100" preserveAspectRatio="none" aria-hidden="true" fill="' + fill + '">' + body + (clip ? '<g fill="#ff3b30">' + clip + "</g>" : "") + "</svg>";
@@ -9401,7 +9398,7 @@ function init$4() {
       var mon = m.url && m.k === "映像" ? '<div data-srcbox style="height:calc(214px + var(--xh,0px)*.5);width:auto;aspect-ratio:16/9;max-width:100%;object-fit:contain;background:#000"></div>' : m.thumb ? '<img src="' + m.thumb + '" alt="" style="height:calc(214px + var(--xh,0px)*.5);width:auto;aspect-ratio:16/9;max-width:100%;object-fit:contain">' : '<div class="frame" style="height:calc(214px + var(--xh,0px)*.5);width:auto;aspect-ratio:16/9;max-width:100%;background:' + (m.col ? m.col[0] : "#333") + '">' + (m.sample ? '<span style="color:rgba(255,255,255,.7)">' + h(m.n) + "（見本）</span>" : "") + "</div>";
       var p = primary(), onV1 = p && p.tr === "V1";
       onV1 ? v1Clips().indexOf(p) : -1;
-      main = ph("ソース　" + h(m.n), '<span class="x">IN ' + tc(inP) + "　OUT " + tc(outP) + "　長さ " + mmss(outP - inP) + "</span>" + assignBtn(m)) + '<div class="mon" style="height:calc(240px + var(--xh,0px)*.5)">' + mon + "</div>" + transport("cut", ibtn("back", "1フレーム戻る", "sfb") + playBtn(SRC.playing) + ibtn("fwd", "1フレーム進む", "sff"), "全長 " + mmss(tot)) + '<div style="height:116px;flex:none;padding:12px 16px 0;background:var(--bg0);border-bottom:1px solid var(--dv)"><div style="position:relative;height:100%;cursor:pointer" data-scrub="cut"><div style="position:relative;height:22px">' + labels + '</div><div style="position:absolute;left:0;right:0;top:44px;height:56px;background:#2f78b7;border:1px solid #8cc4ee;overflow:hidden">' + (img ? "" : waveOf(m, 0, tot, 150)) + "</div>" + marks + '<div data-head="cut" style="position:absolute;left:' + S.t.cut / tot * 100 + '%;top:28px;height:72px;width:1px;background:var(--tx);pointer-events:none"></div></div></div><div class="row" style="height:48px;flex:none;gap:8px;padding:0 16px;border-bottom:1px solid var(--dv)">' + btn("イン点", "setIn", "", "", "イン点（I キー）") + btn("アウト点", "setOut", "", "", "アウト点（O キー）") + '<span class="vsep"></span>' + btn("不要部分を削除", "delAll") + btn("無音を検出", "detect") + '<span class="grow"></span>' + btn("仮編集へ追加（挿入）", "cutIns", "", "on") + btn("上書き", "cutOvr") + "</div>" + ph("仮編集（ラフカット）＝ V1", '<span class="x">合計 ' + mmss(v1Clips().reduce(function(a, c) {
+      main = ph("ソース　" + h(m.n), '<span class="x">IN ' + tc(inP) + "　OUT " + tc(outP) + "　長さ " + mmss(outP - inP) + "</span>" + assignBtn(m)) + '<div class="mon" style="height:calc(240px + var(--xh,0px)*.5)">' + mon + "</div>" + transport("cut", ibtn("back", "1フレーム戻る", "sfb") + playBtn(SRC.playing) + ibtn("fwd", "1フレーム進む", "sff"), "全長 " + mmss(tot)) + '<div style="height:116px;flex:none;padding:12px 16px 0;background:var(--bg0);border-bottom:1px solid var(--dv)"><div style="position:relative;height:100%;cursor:pointer" data-scrub="cut"><div style="position:relative;height:22px">' + labels + '</div><div style="position:absolute;left:0;right:0;top:44px;height:56px;background:#2f78b7;border:1px solid #8cc4ee;overflow:hidden">' + (img ? "" : waveOf(m, 0, tot, 1600)) + "</div>" + marks + '<div data-head="cut" style="position:absolute;left:' + S.t.cut / tot * 100 + '%;top:28px;height:72px;width:1px;background:var(--tx);pointer-events:none"></div></div></div><div class="row" style="height:48px;flex:none;gap:8px;padding:0 16px;border-bottom:1px solid var(--dv)">' + btn("イン点", "setIn", "", "", "イン点（I キー）") + btn("アウト点", "setOut", "", "", "アウト点（O キー）") + '<span class="vsep"></span>' + btn("不要部分を削除", "delAll") + btn("無音を検出", "detect") + '<span class="grow"></span>' + btn("仮編集へ追加（挿入）", "cutIns", "", "on") + btn("上書き", "cutOvr") + "</div>" + ph("仮編集（ラフカット）＝ V1", '<span class="x">合計 ' + mmss(v1Clips().reduce(function(a, c) {
         return a + cLen(c);
       }, 0)) + "　" + v1Clips().length + "カット</span>" + (onV1 ? btn("選択したカットを削除", "rdel", "", "s") : "")) + '<div style="flex:1;min-height:0;padding:14px;background:var(--bg0);overflow:auto">' + roughStrip() + "</div>";
     }
@@ -9480,7 +9477,7 @@ function takeList(L) {
   if (!L.length) return '<div class="mu" style="padding:14px">テイクはまだありません</div>';
   return '<div class="tk h"><span>テイク</span><span>波形</span><span>長さ</span><span>試聴</span><span>削除</span><span>採用</span></div>' + L.map(function(m, i) {
     var on = S.takeSel === m.id, pl = RC.playId === m.id;
-    return '<div class="tk r li' + (on ? " selr" : "") + '"' + A("takeSel", m.id) + ' style="' + (on ? "box-shadow:none" : "") + '"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(m.n) + '">テイク' + (m.take && m.take.no || i + 1) + '</b><span class="mw">' + waveOf(m, 0, m.d || 1, 60, "currentColor") + "</span><span>" + (m.d || 0).toFixed(1) + ' 秒</span><span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + "を" + (pl ? "止める" : "試聴") + '"' + A("takePlay", m.id) + ">" + ic(pl ? "stop" : "play", 12) + '</button></span><span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + 'を削除"' + A("takeDel", m.id) + ">" + ic("trash", 12) + '</button></span><span><input type="radio" name="take" aria-label="' + h(m.n) + 'を採用"' + (m.adopt ? " checked" : "") + A("takeAdopt", m.id) + "></span></div>";
+    return '<div class="tk r li' + (on ? " selr" : "") + '"' + A("takeSel", m.id) + ' style="' + (on ? "box-shadow:none" : "") + '"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(m.n) + '">テイク' + (m.take && m.take.no || i + 1) + '</b><span class="mw">' + waveOf(m, 0, m.d || 1, 300, "currentColor") + "</span><span>" + (m.d || 0).toFixed(1) + ' 秒</span><span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + "を" + (pl ? "止める" : "試聴") + '"' + A("takePlay", m.id) + ">" + ic(pl ? "stop" : "play", 12) + '</button></span><span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + 'を削除"' + A("takeDel", m.id) + ">" + ic("trash", 12) + '</button></span><span><input type="radio" name="take" aria-label="' + h(m.n) + 'を採用"' + (m.adopt ? " checked" : "") + A("takeAdopt", m.id) + "></span></div>";
   }).join("");
 }
 function mixer() {
@@ -9501,7 +9498,7 @@ function init$3() {
     })[0] || L[L.length - 1];
     var sync2 = S.rmode !== "free", nn = nums();
     var dest = row ? nn[row.id] || "" : "台本行なし";
-    return '<div class="pn l" style="width:330px">' + ph("台本") + '<div class="scroll">' + scriptList() + "</div>" + (P.script ? '<div style="padding:10px 16px;border-top:1px solid var(--dv)">' + btn("行を選ばずに録音", "recRow", "", "s" + (S.recRow ? "" : " on")) + "</div>" : "") + '</div><div class="pc"><div class="row" style="height:42px;flex:none;padding:0 16px;border-bottom:1px solid var(--dv);background:var(--bg1)"><span class="seg">' + btn("動画に合わせて録音", "rmode", "sync", sync2 ? "on" : "") + btn("自由に録音", "rmode", "free", sync2 ? "" : "on") + '</span><span class="grow"></span><span class="mu">録音先：' + h(dest) + '</span></div><div class="row" style="height:200px;flex:none;gap:12px;padding:14px;align-items:flex-start;background:var(--bg0)"><div style="width:290px;height:172px;flex:none;background:#000;position:relative;display:flex;align-items:center;justify-content:center">' + (sync2 ? '<canvas data-prog width="640" height="360" style="width:290px;height:163px"></canvas><span style="position:absolute;left:6px;bottom:2px;color:#9a9a9a;font-size:11px" data-time="edit">' + tc(S.t.edit) + "</span>" : '<span style="color:#9a9a9a">自由録音（映像なし）</span>') + "</div>" + recPanel() + "</div>" + ph(sel2 ? h(sel2.n) + " の波形" : "波形", sel2 ? '<span class="x">' + tc(sel2.d || 0) + "</span>" : "") + '<div style="height:116px;flex:none;padding:8px 10px;background:var(--bg1);border-bottom:1px solid var(--dv)"><div style="height:100%;background:#2f78b7;border:1px solid #8cc4ee">' + (sel2 ? waveOf(sel2, 0, sel2.d || 1, 360) : "") + "</div></div>" + ph("テイク一覧") + '<div class="scroll" style="flex:1">' + takeList(L) + '</div><div class="row" style="gap:8px;padding:12px 16px;border-top:1px solid var(--dv)">' + btn("タイムラインに配置", "takePlace", sel2 ? sel2.id : "") + '<span class="grow"></span>' + (sel2 && sel2.take && sel2.take.at != null ? '<span class="mu">録音した位置：' + tc(sel2.take.at) + "</span>" : "") + '</div></div><div class="pn r" style="width:300px">' + ph("ミキサー") + mixer() + "</div>";
+    return '<div class="pn l" style="width:330px">' + ph("台本") + '<div class="scroll">' + scriptList() + "</div>" + (P.script ? '<div style="padding:10px 16px;border-top:1px solid var(--dv)">' + btn("行を選ばずに録音", "recRow", "", "s" + (S.recRow ? "" : " on")) + "</div>" : "") + '</div><div class="pc"><div class="row" style="height:42px;flex:none;padding:0 16px;border-bottom:1px solid var(--dv);background:var(--bg1)"><span class="seg">' + btn("動画に合わせて録音", "rmode", "sync", sync2 ? "on" : "") + btn("自由に録音", "rmode", "free", sync2 ? "" : "on") + '</span><span class="grow"></span><span class="mu">録音先：' + h(dest) + '</span></div><div class="row" style="height:200px;flex:none;gap:12px;padding:14px;align-items:flex-start;background:var(--bg0)"><div style="width:290px;height:172px;flex:none;background:#000;position:relative;display:flex;align-items:center;justify-content:center">' + (sync2 ? '<canvas data-prog width="640" height="360" style="width:290px;height:163px"></canvas><span style="position:absolute;left:6px;bottom:2px;color:#9a9a9a;font-size:11px" data-time="edit">' + tc(S.t.edit) + "</span>" : '<span style="color:#9a9a9a">自由録音（映像なし）</span>') + "</div>" + recPanel() + "</div>" + ph(sel2 ? h(sel2.n) + " の波形" : "波形", sel2 ? '<span class="x">' + tc(sel2.d || 0) + "</span>" : "") + '<div style="height:116px;flex:none;padding:8px 10px;background:var(--bg1);border-bottom:1px solid var(--dv)"><div style="height:100%;background:#2f78b7;border:1px solid #8cc4ee">' + (sel2 ? waveOf(sel2, 0, sel2.d || 1, 1600) : "") + "</div></div>" + ph("テイク一覧") + '<div class="scroll" style="flex:1">' + takeList(L) + '</div><div class="row" style="gap:8px;padding:12px 16px;border-top:1px solid var(--dv)">' + btn("タイムラインに配置", "takePlace", sel2 ? sel2.id : "") + '<span class="grow"></span>' + (sel2 && sel2.take && sel2.take.at != null ? '<span class="mu">録音した位置：' + tc(sel2.take.at) + "</span>" : "") + '</div></div><div class="pn r" style="width:300px">' + ph("ミキサー") + mixer() + "</div>";
   };
 }
 var DRAG;

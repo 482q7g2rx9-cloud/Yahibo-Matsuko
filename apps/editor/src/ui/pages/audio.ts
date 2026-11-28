@@ -45,7 +45,7 @@ function takeList(L) {
     L.map(function (m, i) {
       var on = S.takeSel === m.id, pl = RC.playId === m.id;
       return '<div class="tk r li' + (on ? ' selr' : '') + '"' + A('takeSel', m.id) + ' style="' + (on ? 'box-shadow:none' : '') + '"><b style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(m.n) + '">テイク' + (m.take && m.take.no || i + 1) + '</b>' +
-        '<span class="mw">' + waveOf(m, 0, m.d || 1, 60, 'currentColor') + '</span><span>' + (m.d || 0).toFixed(1) + ' 秒</span>' +
+        '<span class="mw">' + waveOf(m, 0, m.d || 1, 300, 'currentColor') + '</span><span>' + (m.d || 0).toFixed(1) + ' 秒</span>' +
         '<span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + 'を' + (pl ? '止める' : '試聴') + '"' + A('takePlay', m.id) + '>' + ic(pl ? 'stop' : 'play', 12) + '</button></span>' +
         '<span><button class="b s" style="width:40px;padding:0" aria-label="' + h(m.n) + 'を削除"' + A('takeDel', m.id) + '>' + ic('trash', 12) + '</button></span>' +
         '<span><input type="radio" name="take" aria-label="' + h(m.n) + 'を採用"' + (m.adopt ? ' checked' : '') + A('takeAdopt', m.id) + '></span></div>';
@@ -77,7 +77,7 @@ export function init() {
       (sync ? '<canvas data-prog width="640" height="360" style="width:290px;height:163px"></canvas><span style="position:absolute;left:6px;bottom:2px;color:#9a9a9a;font-size:11px" data-time="edit">' + tc(S.t.edit) + '</span>' : '<span style="color:#9a9a9a">自由録音（映像なし）</span>') + '</div>' +
       recPanel() + '</div>' +
       ph(sel ? h(sel.n) + ' の波形' : '波形', sel ? '<span class="x">' + tc(sel.d || 0) + '</span>' : '') +
-      '<div style="height:116px;flex:none;padding:8px 10px;background:var(--bg1);border-bottom:1px solid var(--dv)"><div style="height:100%;background:#2f78b7;border:1px solid #8cc4ee">' + (sel ? waveOf(sel, 0, sel.d || 1, 360) : '') + '</div></div>' +
+      '<div style="height:116px;flex:none;padding:8px 10px;background:var(--bg1);border-bottom:1px solid var(--dv)"><div style="height:100%;background:#2f78b7;border:1px solid #8cc4ee">' + (sel ? waveOf(sel, 0, sel.d || 1, 1600) : '') + '</div></div>' +
       ph('テイク一覧') + '<div class="scroll" style="flex:1">' + takeList(L) + '</div>' +
       '<div class="row" style="gap:8px;padding:12px 16px;border-top:1px solid var(--dv)">' + btn('タイムラインに配置', 'takePlace', sel ? sel.id : '') +
       '<span class="grow"></span>' + (sel && sel.take && sel.take.at != null ? '<span class="mu">録音した位置：' + tc(sel.take.at) + '</span>' : '') + '</div></div>' +
