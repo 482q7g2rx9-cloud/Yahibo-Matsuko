@@ -10,7 +10,7 @@
 import { pw, splitter } from '../panels';
 import { C, M, P, T, cEnd, cLen, vTracks } from '../project';
 import { S } from '../state';
-import { A, TRI, btn, diamond, fsec, h, ibtn, ph, playBtn, tc } from '../util';
+import { A, TRI, btn, diamond, fsec, h, ibtn, ic, ph, playBtn, tc } from '../util';
 import { E, redrawProg, setProg, trPairs } from '../engine';
 import { frameSec } from '../projectSettings';
 import { changed, mark } from '../store';
@@ -20,7 +20,7 @@ import { COLOR_PRESETS } from '../../core/color';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { insWidth, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { insClosed, insWidth, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
@@ -203,6 +203,7 @@ export function init() {
       (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + '</div>' +
       '<div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
       kfBar(c) + kfTimeline(c) + '</div>' +
-      '<div class="pn r" style="width:' + insWidth() + 'px">' + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span>') + '<div class="scroll">' + controls(c) + '</div></div>';
+      (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :
+      '<div class="pn r" style="width:' + insWidth() + 'px">' + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A('insToggle') + '>' + ic('chevR', 16) + '</button>') + '<div class="scroll">' + controls(c) + '</div></div>');
   };
 }

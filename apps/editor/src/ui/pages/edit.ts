@@ -231,8 +231,10 @@ export function saveAview(){try{localStorage.setItem('matsuko.assets',JSON.strin
 export function loadAview(){try{var o=JSON.parse(localStorage.getItem('matsuko.assets')||'{}');if(['list','grid','large'].indexOf(o.v)>=0)S.aview=o.v;if(typeof o.b==='string')S.ebin=o.b;}catch(e){}}
 
 /* インスペクタを閉じているか（このブラウザに覚える） */
-export function insClosed(){try{return localStorage.getItem('matsuko.inspector')==='closed';}catch(e){return !!S.insClosed;}}
-export function toggleInspector(){var c=!insClosed();S.insClosed=c;try{localStorage.setItem('matsuko.inspector',c?'closed':'open');}catch(e){}draw();}
+/* 右のパネル（編集ページのインスペクタ・エフェクトページのエフェクトコントロール）を閉じているか。ページごとに覚える */
+function insKey(){return S.page==='fx'?'matsuko.fxcontrols':'matsuko.inspector';}
+export function insClosed(){try{return localStorage.getItem(insKey())==='closed';}catch(e){return !!(S.insClosedP||{})[S.page];}}
+export function toggleInspector(){var c=!insClosed();S.insClosedP=S.insClosedP||{};S.insClosedP[S.page]=c;try{localStorage.setItem(insKey(),c?'closed':'open');}catch(e){}draw();}
 /* インスペクタの幅：前に端をドラッグして広げられた最大の幅（画面の幅の 36%、280〜560px）の 85% */
 export function insWidth(){var app=document.getElementById('app'),aw=app?app.clientWidth:1180;return Math.round(Math.max(280,Math.min(560,aw*0.36))*0.85);}
 
