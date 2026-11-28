@@ -42,7 +42,7 @@ export function clipHtml(c,r,pps){var m=c.m?M(c.m):null,on=S.sel.indexOf(c.id)>=
     if(c.type==='adj')return '<div class="ci adj'+cls+'" data-c="'+c.id+'"'+tip+' style="'+st+'line-height:'+(r.h-2)+'px">'+nm+tm+'</div>';
     return '<div class="ci video'+cls+'" data-c="'+c.id+'"'+tip+' style="'+st+'"><div class="chd">'+fx+nm+(c.link?'<span class="lnk" aria-hidden="true">⛓</span>':'')+'</div>'+(r.h>=40?'<div class="fm" style="'+filmStyle(m)+'"></div>':'')+tm+'</div>';}
   var k=m&&m.k==='音声'?'bgm':m&&m.k==='テイク'?'na':'wave',fill={wave:'#cfe9ff',bgm:'#c4f5e4',na:'#e4dafc'}[k];
-  return '<div class="ci '+k+' snd'+cls+'" data-c="'+c.id+'"'+tip+' style="'+st+'">'+(m&&m.k!=='画像'?waveOf(m,c.in,c.out,Math.max(4,Math.round(w)),fill,{gain:Math.pow(10,(c.vol||0)/20),split:r.h>=36,fades:fades(c)}):'')+'<span class="cl">'+nm+(c.vol?'　'+(c.vol>0?'+':'')+(+c.vol).toFixed(1)+' dB':'')+'</span>'+gainHtml(c,w,r.h-2,pps,tr.lock)+tm+'</div>';}
+  return '<div class="ci '+k+' snd'+cls+'" data-c="'+c.id+'"'+tip+' style="'+st+'">'+(m&&m.k!=='画像'?waveOf(m,c.in,c.out,Math.max(4,Math.round(w)),fill,{gain:Math.pow(10,(c.vol||0)/20),fades:fades(c)}):'')+'<span class="cl">'+nm+(c.vol?'　'+(c.vol>0?'+':'')+(+c.vol).toFixed(1)+' dB':'')+'</span>'+gainHtml(c,w,r.h-2,pps,tr.lock)+tm+'</div>';}
 /* ゲインライン（白い線：上下にドラッグで音量）と、フェードのハンドル（上の角の四角：左右にドラッグ） */
 export function gainHtml(c,w,hh,pps,lk){if(w<10||hh<12)return '';var f=fades(c),xi=f[0]*pps,xo=w-f[1]*pps,gy=Math.round(gainFrac(c.vol)*hh*10)/10,o='';
   var line=(xi>0?'0,'+hh+' ':'')+xi.toFixed(1)+','+gy+' '+xo.toFixed(1)+','+gy+(xo<w?' '+w.toFixed(1)+','+hh:'');

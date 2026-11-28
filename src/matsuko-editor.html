@@ -6606,7 +6606,7 @@ function clipHtml(c, r, pps) {
     return '<div class="ci video' + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + '"><div class="chd">' + fx + nm + (c.link ? '<span class="lnk" aria-hidden="true">⛓</span>' : "") + "</div>" + (r.h >= 40 ? '<div class="fm" style="' + filmStyle(m) + '"></div>' : "") + tm + "</div>";
   }
   var k = m && m.k === "音声" ? "bgm" : m && m.k === "テイク" ? "na" : "wave", fill = { wave: "#cfe9ff", bgm: "#c4f5e4", na: "#e4dafc" }[k];
-  return '<div class="ci ' + k + " snd" + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + '">' + (m && m.k !== "画像" ? waveOf(m, c.in, c.out, Math.max(4, Math.round(w)), fill, { gain: Math.pow(10, (c.vol || 0) / 20), split: r.h >= 36, fades: fades(c) }) : "") + '<span class="cl">' + nm + (c.vol ? "　" + (c.vol > 0 ? "+" : "") + (+c.vol).toFixed(1) + " dB" : "") + "</span>" + gainHtml(c, w, r.h - 2, pps, tr.lock) + tm + "</div>";
+  return '<div class="ci ' + k + " snd" + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + '">' + (m && m.k !== "画像" ? waveOf(m, c.in, c.out, Math.max(4, Math.round(w)), fill, { gain: Math.pow(10, (c.vol || 0) / 20), fades: fades(c) }) : "") + '<span class="cl">' + nm + (c.vol ? "　" + (c.vol > 0 ? "+" : "") + (+c.vol).toFixed(1) + " dB" : "") + "</span>" + gainHtml(c, w, r.h - 2, pps, tr.lock) + tm + "</div>";
 }
 function gainHtml(c, w, hh, pps, lk) {
   if (w < 10 || hh < 12) return "";
