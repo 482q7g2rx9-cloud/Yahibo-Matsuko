@@ -20,7 +20,7 @@ import { COLOR_PRESETS } from '../../core/color';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { insWidth, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
@@ -203,6 +203,6 @@ export function init() {
       (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + '</div>' +
       '<div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
       kfBar(c) + kfTimeline(c) + '</div>' +
-      '<div class="pn r" style="width:' + pw('fxR') + 'px">' + splitter('fxR', 'r') + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span>') + '<div class="scroll">' + controls(c) + '</div></div>';
+      '<div class="pn r" style="width:' + insWidth() + 'px">' + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span>') + '<div class="scroll">' + controls(c) + '</div></div>';
   };
 }
