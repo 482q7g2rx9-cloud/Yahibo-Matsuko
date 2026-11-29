@@ -179,7 +179,7 @@ document.addEventListener('keydown',function(e){
 /* ブラウザ版：フォントの一覧を開こうとしたときに、PC のフォントを自動で読みに行く。
    ブラウザは、使う人の操作（クリック・キー）の中でしか一覧を読ませてくれないため、ここで呼ぶ。
    初めてのときはブラウザが許可を求め、許可すると一覧に PC のフォントが加わる（次からは起動時に読む） */
-function wantSysFonts(e){var t=e.target;if(HOST||!t||!t.dataset||t.dataset.in!=='tfont')return;
+function wantSysFonts(e){var t=e.target;if(t&&t.closest){var pk=t.closest('.spk');if(pk&&pk._sel)t=pk._sel;}if(HOST||!t||!t.dataset||t.dataset.in!=='tfont')return;
   if(!canQueryLocalFonts()||systemFontsState()!=='none')return;
   queryLocalFonts().then(function(){draw();});}
 document.addEventListener('pointerdown',wantSysFonts,true);

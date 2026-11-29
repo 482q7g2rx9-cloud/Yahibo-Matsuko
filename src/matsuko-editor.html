@@ -358,6 +358,7 @@ body{line-height:1.5}
 .b.s{height:28px;padding:0 10px}
 .inp{height:32px;padding:0 10px}
 select.inp{padding:0 28px 0 10px}
+.spk{height:32px}
 .tp{padding:0 16px}
 .bin{height:36px;padding:0 16px}
 .mt{gap:10px;padding:0 16px}
@@ -563,6 +564,42 @@ body.cpkpicking .mon{cursor:crosshair}
 body.cvmove,body.cvmove *{cursor:move!important}
 
 
+/* ---------- Adobe Spectrum 風の部品（spectrum.ts と合わせて） ----------
+   Picker：ボタンと一覧。ボタン：アクションボタン（角丸 4px）と、強調・次点のボタン（丸い端）。文字の欄・チェックボックス */
+select[data-spk]{display:none!important}
+.spk{height:30px;min-width:0;display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 11px;border:1px solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,background-color .12s}
+.spk:hover{border-color:var(--bdh);background:var(--bg3)}
+.spk[aria-expanded="true"]{border-color:var(--tx2);background:var(--bg3)}
+.spk:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+.spk:disabled{opacity:.45;cursor:default}
+.spkl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spkc{flex:none;color:var(--tx2)}
+.spkpop{position:fixed;z-index:70;overflow:auto;padding:4px 0;background:var(--bg1);border:1px solid var(--bd2);border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.15),0 8px 24px rgba(0,0,0,.35);font-size:13px}
+.spki{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 12px 0 14px;color:var(--tx);cursor:default;white-space:nowrap}
+.spki span{flex:1}
+.spki.hl{background:var(--bg3)}
+.spki.on{color:var(--tx)}
+.spki.on svg{color:var(--ac);flex:none}
+.spki.dis{opacity:.45}
+.spkg{padding:8px 14px 4px;color:var(--tx2);font-size:11px}
+/* ボタン：アクションボタン（.b）と、強調（.pri）・次点（.sec）のボタン */
+.b{border-radius:4px;font-weight:500}
+.b:focus-visible,.ib:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+.b.pri,.b.sec{border-radius:16px;font-weight:700}
+.b.pri:focus-visible,.b.sec:focus-visible{box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+/* 文字の欄 */
+.inp{border-radius:4px;transition:border-color .12s}
+.inp:focus{outline:none}
+.inp:focus-visible,textarea.inp:focus,input.inp:focus{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+/* チェックボックス・ラジオ */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:2px solid var(--tx2);border-radius:2px;background:transparent;cursor:pointer;display:inline-grid;place-content:center;transition:background-color .12s,border-color .12s}
+input[type=checkbox]:hover{border-color:var(--tx)}
+input[type=checkbox]:checked{background:var(--ac);border-color:var(--ac)}
+input[type=checkbox]:checked::after{content:"";width:8px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
+input[type=radio]{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:2px solid var(--tx2);border-radius:50%;background:transparent;cursor:pointer;transition:border-width .12s,border-color .12s}
+input[type=radio]:checked{border:4px solid var(--ac)}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -581,7 +618,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$A() {
+function init$B() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1111,7 +1148,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$z() {
+function init$A() {
   P = sampleProject();
   uid = uid$1;
 }
@@ -1147,7 +1184,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$y() {
+function init$z() {
   S = {
     page: "edit",
     theme: "system",
@@ -1640,7 +1677,7 @@ function mixTransition(cx, id, a, b, p, W2, H) {
       break;
     case "circleopen":
     case "circleclose": {
-      const pr = 1 - p, c = (pr - 0.5) * 3, z = Math.hypot(W2 / 2, H / 2), open = id === "circleopen";
+      const pr = 1 - p, c = (pr - 0.5) * 3, z = Math.hypot(W2 / 2, H / 2), open2 = id === "circleopen";
       full(a);
       const t = tmp(W2, H);
       const tc2 = t.getContext("2d");
@@ -1650,7 +1687,7 @@ function mixTransition(cx, id, a, b, p, W2, H) {
         tc2.drawImage(b, 0, 0, W2, H);
         const g = tc2.createRadialGradient(W2 / 2, H / 2, 0, W2 / 2, H / 2, z);
         for (let i = 0; i <= 20; i++) {
-          const r = i / 20, wB = open ? 1 - smooth(0, 1, r + c) : smooth(0, 1, r - c);
+          const r = i / 20, wB = open2 ? 1 - smooth(0, 1, r + c) : smooth(0, 1, r - c);
           g.addColorStop(r, "rgba(0,0,0," + wB.toFixed(3) + ")");
         }
         tc2.globalCompositeOperation = "destination-in";
@@ -1950,7 +1987,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$x() {
+function init$y() {
   IDB = {
     db: null,
     open: function() {
@@ -2301,7 +2338,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$w() {
+function init$x() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2626,7 +2663,7 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$v() {
+function init$w() {
   IMP = { total: 0, done: 0, cur: "" };
 }
 var KEY = "matsuko.myTemplates";
@@ -2872,7 +2909,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$u() {
+function init$v() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -2918,7 +2955,7 @@ function fit() {
   }
 }
 var ZOOM;
-function init$t() {
+function init$u() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -3018,7 +3055,7 @@ function stopPreview() {
   S.t.edit = PV.saved;
   if (E.mon && PV.mon != null) E.mon.gain.value = PV.mon;
   PV = null;
-  sync(S.t.edit, false);
+  sync$1(S.t.edit, false);
   heads();
   redrawProg();
 }
@@ -3038,7 +3075,7 @@ function startPreview(id) {
     E.mon.gain.value = 0;
   }
   var L0 = Math.max(0, q.w0 - 0.6), L1 = q.w1 + 0.6, len = L1 - L0, me = PV;
-  sync(L0, false);
+  sync$1(L0, false);
   var w0 = performance.now();
   (function ready2() {
     if (PV !== me) return;
@@ -3055,14 +3092,14 @@ function startPreview(id) {
       var k = (performance.now() - t0) / 1e3, t = L0 + k % len, wrap = Math.floor(k / len) !== last2;
       last2 = Math.floor(k / len);
       S.t.edit = t;
-      sync(t, !wrap);
+      sync$1(t, !wrap);
       heads();
       redrawProg();
       me.raf = requestAnimationFrame(loop);
     })();
   })();
 }
-function init$s() {
+function init$t() {
   PV = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -3219,7 +3256,7 @@ function installUpdate() {
     render("error", String(e));
   });
 }
-function init$r() {
+function init$s() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -4409,7 +4446,7 @@ function onDown$2(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$q() {
+function init$r() {
   if (HOST && HOST.track) HOST.track.onJob(onJob$1);
   document.addEventListener("pointerdown", onDown$2);
   AFTER.push(drawOverlay);
@@ -4566,7 +4603,7 @@ function xStart(j) {
       toast("「" + j.n + "」の書き出しが終わりました");
     }
     X = null;
-    sync(S.t.edit, false);
+    sync$1(S.t.edit, false);
     draw();
     xNext();
   };
@@ -4576,7 +4613,7 @@ function xStart(j) {
   j.p = 0;
   X = { j, run: true, rec, cv, cx, t: set.from || 0, from: set.from || 0, dur: set.to != null ? set.to : progDur(), paused: false };
   S.xplay = null;
-  sync(X.t, false);
+  sync$1(X.t, false);
   draw();
   setTimeout(function() {
     if (!X || X.j !== j) return;
@@ -4598,7 +4635,7 @@ function xTick() {
   if (x.t >= x.dur) {
     clearInterval(x.iv);
     x.t = x.dur;
-    sync(x.dur, false);
+    sync$1(x.dur, false);
     if (x.cx) drawFrame(x.cx, x.cv.width, x.cv.height, x.dur - 1e-3);
     x.run = false;
     setTimeout(function() {
@@ -4606,7 +4643,7 @@ function xTick() {
     }, 150);
     return;
   }
-  sync(x.t, true);
+  sync$1(x.t, true);
   if (x.cx) drawFrame(x.cx, x.cv.width, x.cv.height, x.t);
   x.j.p = (x.t - x.from) / Math.max(0.01, x.dur - x.from) * 100;
   S.t.edit = x.t;
@@ -4624,7 +4661,7 @@ function xPause() {
   X.paused = !X.paused;
   if (X.paused) {
     X.rec.pause();
-    sync(X.t, false);
+    sync$1(X.t, false);
     X.j.st = "pause";
   } else {
     X.rec.resume();
@@ -4641,7 +4678,7 @@ function xCancel() {
   X.cancel = true;
   clearInterval(X.iv);
   X.run = false;
-  sync(X.t, false);
+  sync$1(X.t, false);
   try {
     X.rec.stop();
   } catch (e) {
@@ -4797,7 +4834,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$p() {
+function init$q() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -4859,7 +4896,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$o() {
+function init$p() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -4973,7 +5010,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$n() {
+function init$o() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -5616,7 +5653,7 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$m() {
+function init$n() {
   document.addEventListener("pointerdown", onBarDown, true);
   document.addEventListener("pointerdown", onDown$1);
   document.addEventListener("wheel", onWheel, { passive: false });
@@ -5933,7 +5970,7 @@ function openPicker(btn2) {
   addEventListener("keydown", p.key, true);
   paint();
 }
-function init$l() {
+function init$m() {
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
@@ -6334,7 +6371,7 @@ function onMove(e) {
     cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
   });
 }
-function init$k() {
+function init$l() {
   AFTER.push(drawSel);
   document.addEventListener("click", onColorBtn, true);
   document.addEventListener("pointerdown", onDown);
@@ -6687,7 +6724,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$j() {
+function init$k() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -6732,7 +6769,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$i() {
+function init$j() {
   ACT = {
     go,
     bin: function(v) {
@@ -8450,7 +8487,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$h() {
+function init$i() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -8792,7 +8829,7 @@ function setProp(cid, key, v) {
   redrawProg();
   saveP();
   if (key === "vol" || key === "fin" || key === "fout") {
-    sync(S.t.edit, E.playing);
+    sync$1(S.t.edit, E.playing);
     drawTL();
   }
 }
@@ -8972,7 +9009,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$g() {
+function init$h() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -9391,7 +9428,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$f() {
+function init$g() {
   EPS = 1e-6;
 }
 var KB;
@@ -9519,7 +9556,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$e() {
+function init$f() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -9805,7 +9842,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$d() {
+function init$e() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -10202,7 +10239,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$c() {
+function init$d() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -10385,7 +10422,7 @@ function pairAt(t, trid) {
 function srcClamp(m, lt) {
   return Math.max(0, Math.min((m.d || 1e9) - 0.04, lt));
 }
-function sync(t, play) {
+function sync$1(t, play) {
   var want = {}, near = [];
   P.clips.forEach(function(c) {
     if (c.type !== "media") return;
@@ -11085,7 +11122,7 @@ function setProg(t) {
   S.t.edit = Math.max(0, Math.min(progDur(), t));
   heads();
   if (!E.playing) {
-    sync(S.t.edit, false);
+    sync$1(S.t.edit, false);
     redrawProg();
   }
 }
@@ -11122,7 +11159,7 @@ function progPlay() {
   if (S.t.edit >= progDur() - 0.05) S.t.edit = 0;
   E.playing = true;
   syncPlayBtn();
-  sync(S.t.edit, false);
+  sync$1(S.t.edit, false);
   var w0 = performance.now();
   (function ready2() {
     if (!E.playing) return;
@@ -11159,7 +11196,7 @@ function progPlay() {
         return;
       }
       S.t.edit = t;
-      sync(t, true);
+      sync$1(t, true);
       heads(true);
       redrawProg();
       E.raf = requestAnimationFrame(loop);
@@ -11177,12 +11214,12 @@ function activeVideos(t) {
 function progStop() {
   E.playing = false;
   cancelAnimationFrame(E.raf);
-  sync(S.t.edit, false);
+  sync$1(S.t.edit, false);
   heads();
   redrawProg();
   syncPlayBtn();
 }
-function init$b() {
+function init$c() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -11400,7 +11437,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$a() {
+function init$b() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -11615,7 +11652,7 @@ function go(p) {
   persist();
   draw();
 }
-function init$9() {
+function init$a() {
   lastPage = null;
 }
 var PW, PW_DEF;
@@ -11636,7 +11673,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$8() {
+function init$9() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -11694,7 +11731,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$7() {
+function init$8() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -11770,7 +11807,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$6() {
+function init$7() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -11904,7 +11941,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$5() {
+function init$6() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -11996,7 +12033,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$4() {
+function init$5() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -12155,9 +12192,9 @@ function init$4() {
       tb.xin.d = Math.round(Math.max(0.1, Math.min(mx, 2 * Math.abs(tp.x / (S.pps || 10) - tb.start))) * 100) / 100;
       drawTL();
       gainTip(e, d);
-      if (E.playing) sync(S.t.edit, true);
+      if (E.playing) sync$1(S.t.edit, true);
       else {
-        sync(S.t.edit, false);
+        sync$1(S.t.edit, false);
         redrawProg();
       }
       return;
@@ -12180,7 +12217,7 @@ function init$4() {
       }
       drawTL();
       gainTip(e, d);
-      if (E.playing) sync(S.t.edit, true);
+      if (E.playing) sync$1(S.t.edit, true);
       return;
     }
     var p = bodyPos(e), pps = S.pps || 10;
@@ -12326,7 +12363,7 @@ function init$4() {
         if (!gc.fout) delete gc.fout;
       }
       changed();
-      sync(S.t.edit, E.playing);
+      sync$1(S.t.edit, E.playing);
       return;
     }
     if (d.k === "marq") {
@@ -12568,7 +12605,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$3() {
+function init$4() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -13060,6 +13097,10 @@ function init$3() {
 }
 function wantSysFonts(e) {
   var t = e.target;
+  if (t && t.closest) {
+    var pk = t.closest(".spk");
+    if (pk && pk._sel) t = pk._sel;
+  }
   if (HOST || !t || !t.dataset || t.dataset.in !== "tfont") return;
   if (!canQueryLocalFonts() || systemFontsState() !== "none") return;
   queryLocalFonts().then(function() {
@@ -13118,7 +13159,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init$2() {
+function init$3() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -13258,7 +13299,7 @@ function openPlayer(id, key) {
     addEventListener("pointerup", up);
   });
 }
-function init$1() {
+function init$2() {
   addEventListener("keydown", function(e) {
     if (!W) return;
     var t = e.target, tag = t && t.tagName;
@@ -13431,7 +13472,7 @@ function itemsFor(t) {
   if (q("canvas[data-prog],canvas[data-progtop],canvas[data-trov],[data-srcbox],[data-scrub],video,.mon")) return monitorItems();
   return pageItems();
 }
-function init() {
+function init$1() {
   addEventListener("contextmenu", function(e) {
     if (e.defaultPrevented) return;
     e.preventDefault();
@@ -13535,41 +13576,218 @@ function init() {
     }
   });
 }
-init$8();
+var OPEN = null;
+var CHEV = '<svg class="spkc" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+var CHECK = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 4.8 9 10 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function labelOf(sel2) {
+  var o = sel2.options[sel2.selectedIndex];
+  return o ? o.text : "";
+}
+function sync(sel2) {
+  var b = sel2._spk;
+  if (!b) return;
+  var l = b.querySelector(".spkl"), t = labelOf(sel2);
+  if (l.textContent !== t) l.textContent = t;
+  if (b.disabled !== sel2.disabled) b.disabled = sel2.disabled;
+}
+function enhance(sel2) {
+  if (sel2._spk || sel2.multiple || sel2.size > 1) return;
+  var b = document.createElement("button");
+  b.type = "button";
+  b.className = "spk" + (sel2.className ? " " + sel2.className.replace(/\binp\b/, "").trim() : "");
+  b.setAttribute("aria-haspopup", "listbox");
+  b.setAttribute("aria-expanded", "false");
+  if (sel2.getAttribute("aria-label")) b.setAttribute("aria-label", sel2.getAttribute("aria-label"));
+  if (sel2.id) {
+    b.id = sel2.id + "-spk";
+  }
+  b.style.cssText = sel2.style.cssText;
+  b.innerHTML = '<span class="spkl"></span>' + CHEV;
+  sel2._spk = b;
+  b._sel = sel2;
+  sel2.setAttribute("data-spk", "");
+  sel2.tabIndex = -1;
+  sel2.setAttribute("aria-hidden", "true");
+  sel2.parentNode.insertBefore(b, sel2.nextSibling);
+  sync(sel2);
+  b.addEventListener("click", function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (OPEN && OPEN.sel === sel2) close();
+    else open(sel2);
+  });
+  b.addEventListener("keydown", function(e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      open(sel2);
+    }
+  });
+  sel2.addEventListener("change", function() {
+    sync(sel2);
+  });
+}
+function close(focusBtn) {
+  if (!OPEN) return;
+  var o = OPEN;
+  OPEN = null;
+  o.pop.remove();
+  o.sel._spk && o.sel._spk.setAttribute("aria-expanded", "false");
+  removeEventListener("pointerdown", o.out, true);
+  removeEventListener("keydown", o.key, true);
+  removeEventListener("resize", o.rs);
+  removeEventListener("scroll", o.rs, true);
+  if (focusBtn && o.sel._spk && o.sel._spk.isConnected) o.sel._spk.focus();
+}
+function choose(sel2, i) {
+  if (sel2.selectedIndex !== i) {
+    sel2.selectedIndex = i;
+    sel2.dispatchEvent(new Event("input", { bubbles: true }));
+    sel2.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  sync(sel2);
+  close(true);
+}
+function open(sel2) {
+  close();
+  var b = sel2._spk;
+  if (!b || b.disabled) return;
+  var pop = document.createElement("div");
+  pop.className = "spkpop";
+  pop.setAttribute("role", "listbox");
+  if (sel2.getAttribute("aria-label")) pop.setAttribute("aria-label", sel2.getAttribute("aria-label"));
+  var html = "";
+  [].forEach.call(sel2.children, function(n) {
+    var add = function(o2) {
+      var i = [].indexOf.call(sel2.options, o2), on = i === sel2.selectedIndex;
+      html += '<div class="spki' + (on ? " on" : "") + (o2.disabled ? " dis" : "") + '" role="option" aria-selected="' + on + '" data-i="' + i + '"><span>' + o2.text.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>" + (on ? CHECK : "") + "</div>";
+    };
+    if (n.tagName === "OPTGROUP") {
+      html += '<div class="spkg">' + n.label + "</div>";
+      [].forEach.call(n.children, add);
+    } else add(n);
+  });
+  pop.innerHTML = html;
+  document.body.appendChild(pop);
+  var place = function() {
+    var r = b.getBoundingClientRect(), w = Math.max(r.width, pop.scrollWidth > 0 ? Math.min(360, pop.scrollWidth + 2) : r.width), h2 = Math.min(pop.scrollHeight, 320);
+    pop.style.minWidth = r.width + "px";
+    pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+    var below = innerHeight - r.bottom - 8, top = below >= h2 || below >= r.top ? r.bottom + 4 : Math.max(8, r.top - h2 - 4);
+    pop.style.top = top + "px";
+    pop.style.maxHeight = Math.max(120, top > r.top ? below - 4 : r.top - 12) + "px";
+  };
+  place();
+  var items2 = [].slice.call(pop.querySelectorAll(".spki:not(.dis)")), cur = pop.querySelector(".spki.on") || items2[0];
+  var hl = function(el) {
+    items2.forEach(function(x) {
+      x.classList.toggle("hl", x === el);
+    });
+    cur = el;
+    if (el) el.scrollIntoView({ block: "nearest" });
+  };
+  hl(cur);
+  pop.addEventListener("pointermove", function(e) {
+    var it = e.target.closest(".spki:not(.dis)");
+    if (it && it !== cur) hl(it);
+  });
+  pop.addEventListener("click", function(e) {
+    var it = e.target.closest(".spki:not(.dis)");
+    if (it) choose(sel2, +it.dataset.i);
+  });
+  var o = OPEN = { sel: sel2, pop };
+  o.out = function(e) {
+    if (!pop.contains(e.target) && e.target !== b && !b.contains(e.target)) close();
+  };
+  o.key = function(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close(true);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      var i = items2.indexOf(cur) + (e.key === "ArrowDown" ? 1 : -1);
+      hl(items2[Math.max(0, Math.min(items2.length - 1, i))]);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cur) choose(sel2, +cur.dataset.i);
+    } else if (e.key === "Tab") close();
+    else if (e.key.length === 1) {
+      var k = e.key.toLowerCase(), f = items2.filter(function(x) {
+        return x.textContent.toLowerCase().indexOf(k) === 0;
+      })[0];
+      if (f) hl(f);
+    }
+  };
+  o.rs = function(e) {
+    if (e && e.target && pop.contains(e.target)) return;
+    close();
+  };
+  addEventListener("pointerdown", o.out, true);
+  addEventListener("keydown", o.key, true);
+  addEventListener("resize", o.rs);
+  addEventListener("scroll", o.rs, true);
+  b.setAttribute("aria-expanded", "true");
+}
+function scan(root) {
+  [].forEach.call(document.querySelectorAll("select:not([data-spk])"), enhance);
+  [].forEach.call(document.querySelectorAll("select[data-spk]"), sync);
+}
+function init() {
+  var pending = false;
+  var mo = new MutationObserver(function(list) {
+    if (pending) return;
+    var need = list.some(function(m) {
+      var t = m.target;
+      return !(t.closest && t.closest(".spk,.spkpop"));
+    });
+    if (!need) return;
+    pending = true;
+    requestAnimationFrame(function() {
+      pending = false;
+      scan();
+    });
+  });
+  mo.observe(document.body, { childList: true, subtree: true });
+  scan();
+}
+init$9();
+init$B();
 init$A();
 init$z();
-init$y();
-init$a();
-init$x();
-init$v();
-init$c();
 init$b();
+init$y();
 init$w();
-init$f();
-init$p();
-init$o();
-init$7();
-init$6();
-init$g();
-init$m();
-init$5();
-init$n();
-init$9();
 init$d();
-init$e();
-init$u();
-init$i();
-init$4();
-init$3();
-init$t();
-init$s();
-init$h();
-init$r();
-init$j();
+init$c();
+init$x();
+init$g();
 init$q();
+init$p();
+init$8();
+init$7();
+init$h();
+init$n();
+init$6();
+init$o();
+init$a();
+init$e();
+init$f();
+init$v();
+init$j();
+init$5();
+init$4();
+init$u();
+init$t();
+init$i();
+init$s();
+init$k();
+init$r();
+init$m();
+init$1();
+init$2();
 init$l();
 init();
-init$1();
-init$k();
-init$2();
+init$3();
 </script>

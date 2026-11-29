@@ -36,6 +36,7 @@ import { init as iCpk } from './colorPicker';
 import { init as iCx } from './cxmenu';
 import { init as iMp } from './mediaPlayer';
 import { init as iCe } from './canvasEdit';
+import { init as iSpk } from './spectrum';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -73,4 +74,5 @@ iCpk();
 iCx();
 iMp();
 iCe();
+iSpk();
 i26();

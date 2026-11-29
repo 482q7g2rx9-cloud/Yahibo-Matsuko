@@ -354,6 +354,7 @@ body{line-height:1.5}
 .b.s{height:28px;padding:0 10px}
 .inp{height:32px;padding:0 10px}
 select.inp{padding:0 28px 0 10px}
+.spk{height:32px}
 .tp{padding:0 16px}
 .bin{height:36px;padding:0 16px}
 .mt{gap:10px;padding:0 16px}
@@ -558,3 +559,39 @@ body.cpkpicking .mon{cursor:crosshair}
 .cvted::selection{background:rgba(74,163,255,.38);color:transparent}
 body.cvmove,body.cvmove *{cursor:move!important}
 
+
+/* ---------- Adobe Spectrum 風の部品（spectrum.ts と合わせて） ----------
+   Picker：ボタンと一覧。ボタン：アクションボタン（角丸 4px）と、強調・次点のボタン（丸い端）。文字の欄・チェックボックス */
+select[data-spk]{display:none!important}
+.spk{height:30px;min-width:0;display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 11px;border:1px solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,background-color .12s}
+.spk:hover{border-color:var(--bdh);background:var(--bg3)}
+.spk[aria-expanded="true"]{border-color:var(--tx2);background:var(--bg3)}
+.spk:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+.spk:disabled{opacity:.45;cursor:default}
+.spkl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spkc{flex:none;color:var(--tx2)}
+.spkpop{position:fixed;z-index:70;overflow:auto;padding:4px 0;background:var(--bg1);border:1px solid var(--bd2);border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.15),0 8px 24px rgba(0,0,0,.35);font-size:13px}
+.spki{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 12px 0 14px;color:var(--tx);cursor:default;white-space:nowrap}
+.spki span{flex:1}
+.spki.hl{background:var(--bg3)}
+.spki.on{color:var(--tx)}
+.spki.on svg{color:var(--ac);flex:none}
+.spki.dis{opacity:.45}
+.spkg{padding:8px 14px 4px;color:var(--tx2);font-size:11px}
+/* ボタン：アクションボタン（.b）と、強調（.pri）・次点（.sec）のボタン */
+.b{border-radius:4px;font-weight:500}
+.b:focus-visible,.ib:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+.b.pri,.b.sec{border-radius:16px;font-weight:700}
+.b.pri:focus-visible,.b.sec:focus-visible{box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+/* 文字の欄 */
+.inp{border-radius:4px;transition:border-color .12s}
+.inp:focus{outline:none}
+.inp:focus-visible,textarea.inp:focus,input.inp:focus{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac)}
+/* チェックボックス・ラジオ */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:2px solid var(--tx2);border-radius:2px;background:transparent;cursor:pointer;display:inline-grid;place-content:center;transition:background-color .12s,border-color .12s}
+input[type=checkbox]:hover{border-color:var(--tx)}
+input[type=checkbox]:checked{background:var(--ac);border-color:var(--ac)}
+input[type=checkbox]:checked::after{content:"";width:8px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:translateY(-1px) rotate(-45deg)}
+input[type=radio]{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:2px solid var(--tx2);border-radius:50%;background:transparent;cursor:pointer;transition:border-width .12s,border-color .12s}
+input[type=radio]:checked{border:4px solid var(--ac)}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
