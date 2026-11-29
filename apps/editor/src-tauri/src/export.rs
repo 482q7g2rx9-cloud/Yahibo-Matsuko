@@ -94,6 +94,8 @@ pub struct DecoReq {
     order: Vec<String>,
     #[serde(default)]
     files: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    extra: std::collections::HashMap<String, Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -221,11 +223,19 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
             png(data, &p)?;
             files.insert(u.clone(), p);
         }
+        // 2 つ目からのエフェクトの値（クリップと同じ項目名）
+        let mut extra = std::collections::HashMap::new();
+        for (k, v) in &d.extra {
+            let c: matsuko_core::model::Clip =
+                serde_json::from_value(v.clone()).unwrap_or_default();
+            extra.insert(k.clone(), c);
+        }
         decos.insert(
             d.clip.clone(),
             Deco {
                 order: d.order.clone(),
                 files,
+                extra,
             },
         );
     }

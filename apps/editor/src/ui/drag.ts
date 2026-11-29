@@ -23,6 +23,7 @@ import { bodyPos, rowAt, snapBy, snapPts } from './pointer';
 import { SCALE } from './fit';
 import { colorPreset } from './colorUI';
 import { RC } from './recorder';
+import { hostById } from './deco';
 
 /* 画面の中のドラッグ（仮編集の並べ替え・素材をタイムラインへ）はマウス操作だけで行う。
    デスクトップ版（Windows）では OS からのファイルのドロップを受けると HTML のドラッグ＆ドロップが使えなくなるため。
@@ -133,7 +134,7 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='ebin'){S.ebin=e.target.value;saveAview();draw();}
   else if(k==='binname'){renameBin(e.target.dataset.bid,e.target.value);}
   else if(k==='tanimK'||k==='tanimD'){var ta=selTitle();if(ta){mark();var key=e.target.dataset.key,o=ta[key]||{};if(k==='tanimK'){o.k=e.target.value;if(!o.d)o.d=0.6;}else o.d=Math.max(0.1,Math.min(5,parseFloat(e.target.value)||0.6));if(o.k)ta[key]=o;else delete ta[key];changed();}}
-  else if(k==='fxColor'||k==='fxSel'||k==='fxChk'){var cc=C(e.target.dataset.cid);if(cc){mark();var key=e.target.dataset.k;cc[key]=k==='fxChk'?(e.target.checked?1:0):e.target.value;if(key==='mkS'&&!cc.mkS)delete cc.mkS;changed();}}
+  else if(k==='fxColor'||k==='fxSel'||k==='fxChk'){var cc=hostById(e.target.dataset.cid);if(cc){mark();var key=e.target.dataset.k;cc[key]=k==='fxChk'?(e.target.checked?1:0):e.target.value;if(key==='mkS'&&!cc.mkS)delete cc.mkS;changed();}}
   else if(k==='trTarget'){S.trTarget=e.target.value;}
   else if(k==='kfProp'){S.kfProp=e.target.value;draw();}
   else if(k==='recDev'){RC.dev=e.target.value;}

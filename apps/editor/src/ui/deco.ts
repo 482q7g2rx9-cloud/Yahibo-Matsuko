@@ -9,6 +9,29 @@
    値はクリップに平らに持つ（数値の欄・キーフレームと同じ形）
    ================================================================ */
 
+import { C } from './project';
+
+/* ---------- 同じエフェクトを重ねる ----------
+   1 つ目の値はクリップに平らに持ち、2 つ目からは c.fxx に { 'stShadow~2': { shOp: 60, ... } } の形で持つ。
+   掛ける順（c.fxOrder）には 'stShadow~2' のように入る。画面の欄では、クリップの id に '::' と鍵を付けたもの（'c3::stShadow~2'）で値を読み書きする */
+export var MULTI = { fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
+export function baseOf(key) { return String(key).split('~')[0]; }
+/** そのエフェクトの値を持つもの（1 つ目はクリップ、2 つ目からは c.fxx の中） */
+export function paramsOf(c, key) { return key.indexOf('~') < 0 ? c : (c.fxx && c.fxx[key]) || null; }
+/** '::' 付きの id から、値を持つものを探す（数値の欄・色の欄が使う） */
+export function hostById(cid) {
+  cid = String(cid); var i = cid.indexOf('::');
+  if (i < 0) return C(cid);
+  var c = C(cid.slice(0, i)); return c && c.fxx ? c.fxx[cid.slice(i + 2)] || null : null;
+}
+/** 同じエフェクトをもう 1 つ足す（新しい鍵を返す）。値は既定の値から */
+export function addInstance(c, u, init) {
+  c.fxx = c.fxx || {};
+  var n = 2; while (c.fxx[u + '~' + n]) n++;
+  var key = u + '~' + n; c.fxx[key] = Object.assign({}, init || {});
+  return key;
+}
+
 /** 既定の値 */
 export var DECO_DEF = {
   bdW: 0, bdC: '#ffffff',
@@ -24,7 +47,7 @@ export function hasMask(c) { return !!dv(c, 'mkS') || dv(c, 'cpL') > 0 || dv(c, 
 export function hasShadow(c) { return dv(c, 'shOp') > 0; }
 export function hasDeco(c) { return !!c && (hasOver(c) || hasMask(c) || hasShadow(c)); }
 /** 掛ける順を変えた・スタイルがある（書き出しに順を渡す） */
-export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length)); }
+export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length)); }
 
 function rgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); var v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 function rgba(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -41,7 +64,8 @@ export function styleOn(c, key) {
   return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
     key === 'stMask' ? !!dv(c, 'mkS') : key === 'stGrad' ? dv(c, 'grOp') > 0 : key === 'stBevel' ? dv(c, 'bvW') > 0 : false;
 }
-export function unitOn(c, u, colorOn) {
+export function unitOn(c, key, colorOn) {
+  var u = baseOf(key); c = paramsOf(c, key); if (!c) return false;
   if (u === 'color') return !!colorOn;
   if (u === 'fxblur') return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
   if (u === 'vig') return (+c.fxVig || 0) >= 0.5;
@@ -49,8 +73,9 @@ export function unitOn(c, u, colorOn) {
 }
 /** 掛ける順（付いていないものも含む） */
 export function fxOrder(c) {
-  var o = (c && c.fxOrder || []).filter(function (u, i, a) { return UNITS.indexOf(u) >= 0 && a.indexOf(u) === i; });
-  UNITS.forEach(function (u) { if (o.indexOf(u) < 0) o.push(u); });
+  var extra = Object.keys(c && c.fxx || {});
+  var o = (c && c.fxOrder || []).filter(function (u, i, a) { return (UNITS.indexOf(u) >= 0 || extra.indexOf(u) >= 0) && a.indexOf(u) === i; });
+  UNITS.concat(extra).forEach(function (u) { if (o.indexOf(u) < 0) o.push(u); });
   return o;
 }
 /** 付いているものを、掛ける順に */
@@ -117,7 +142,8 @@ export function maskCanvas(c, u, w, h, k, gray) {
 }
 
 /** プレビュー：重ねる絵・見える範囲を 1 つ掛ける（buf は w×h の 2D canvas） */
-export function applyUnit(buf, c, u, k, title, rect) {
+export function applyUnit(buf, c0, key, k, title, rect) {
+  var u = baseOf(key), c = paramsOf(c0, key); if (!c) return;
   var x = buf.getContext('2d'), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === 'stShadow') return shadowUnit(buf, x, c, k);
   if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
@@ -181,11 +207,13 @@ export function setShadow(cx, c, k) {
 }
 /** 書き出し：付いているものの順と、重ねる絵・見える範囲の PNG（大きさは書き出しの画面に合わせた 100% の大きさ） */
 export function decoImages(c, w, h, k, colorOn) {
-  var order = activeOrder(c, colorOn), files = {};
-  order.forEach(function (u) {
-    if (OVER_UNITS[u]) files[u] = overCanvas(c, u, w, h, k).toDataURL('image/png');
-    else if (MASK_UNITS[u]) files[u] = maskCanvas(c, u, w, h, k, true).toDataURL('image/png');
+  var order = activeOrder(c, colorOn), files = {}, extra = {};
+  order.forEach(function (key) {
+    var u = baseOf(key), p = paramsOf(c, key);
+    if (key !== u) extra[key] = p;
+    if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h, k).toDataURL('image/png');
+    else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h, k, true).toDataURL('image/png');
   });
-  return { order: order, files: files };
+  return { order: order, files: files, extra: extra };
 }
 export function rgbOf(hex) { return rgb(hex); }

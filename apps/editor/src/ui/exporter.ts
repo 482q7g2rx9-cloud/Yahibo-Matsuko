@@ -8,7 +8,7 @@ import { P, cEnd, progDur } from './project';
 import { S } from './state';
 import { hm, mmss } from './util';
 import { HOST, forDisk } from './desktop';
-import { E, audioInit, drawFrame, drawTitle, drawTitleClip, heads, setNoPh, sync, titleInfo } from './engine';
+import { E, audioInit, clearTops, drawFrame, drawTitle, drawTitleClip, heads, setNoPh, sync, titleInfo } from './engine';
 import { stopAll } from './source';
 import { draw } from './render';
 import { toast } from './menus';
@@ -42,7 +42,7 @@ export function xStart(j){if(HOST)return deskStart(j);if(!P.clips.length){j.st='
   var chunks=[];rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data);};
   rec.onstop=function(){E.master.disconnect(dest);E.mon.gain.value=1;if(X.cancel){j.st='err';j.msg='中止しました';}else{j.blob=new Blob(chunks,{type:set.mime.split(';')[0]});j.url=URL.createObjectURL(j.blob);j.st='done';j.at=hm();j.size=j.blob.size;toast('「'+j.n+'」の書き出しが終わりました');}
     X=null;sync(S.t.edit,false);draw();xNext();};
-  E.mon.gain.value=0;j.st='run';j.p=0;X={j:j,run:true,rec:rec,cv:cv,cx:cx,t:set.from||0,from:set.from||0,dur:set.to!=null?set.to:progDur(),paused:false};S.xplay=null;
+  E.mon.gain.value=0;clearTops();j.st='run';j.p=0;X={j:j,run:true,rec:rec,cv:cv,cx:cx,t:set.from||0,from:set.from||0,dur:set.to!=null?set.to:progDur(),paused:false};S.xplay=null;
   sync(X.t,false);draw();
   setTimeout(function(){if(!X||X.j!==j)return;rec.start(1000);X.last=performance.now();X.iv=setInterval(xTick,1000/set.fps);},400);}
 export function xTick(){var x=X;if(!x)return;var now=performance.now();if(x.paused){x.last=now;return;}x.t+=(now-x.last)/1000;x.last=now;

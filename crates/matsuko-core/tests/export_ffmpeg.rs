@@ -1216,6 +1216,7 @@ fn styles_overlay_mask_and_shadow() {
             ]
             .into_iter()
             .collect(),
+            extra: Default::default(),
         },
     );
     let out = dir.join("style.mp4");

@@ -23,7 +23,7 @@ import { primary } from '../editOps';
 import { colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { fxApply } from '../colorUI';
-import { activeOrder, moveBefore, styleOn } from '../deco';
+import { activeOrder, baseOf, moveBefore, styleOn } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
@@ -168,10 +168,12 @@ function unitBody(c, u) {
   }
   return '';
 }
-function unitSec(c, u, drag) {
-  var html = fsec(u === 'vig' ? 'fxvig' : u, UNIT_TITLE[u], null, unitBody(c, u), 1);
-  html = html.replace('</button>', '</button><button class="ib fxx" aria-label="' + UNIT_TITLE[u] + 'を外す" title="外す"' + A('fxOff', c.id + '|' + UNIT_KEYS[u].join(',')) + '>' + ic('close', 12) + '</button>');
-  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + u + '"' + (drag ? ' data-fxdrag' : '') + '>');
+function unitSec(c, key, drag) {
+  /* 2 つ目からは、値を c.fxx に持つ（欄の id は 'クリップ::鍵'）。見出しは「シャドー 2」など */
+  var u = baseOf(key), n = key.split('~')[1], host = n ? Object.assign({ id: c.id + '::' + key, type: c.type }, c.fxx[key]) : c, title = UNIT_TITLE[u] + (n ? ' ' + n : '');
+  var html = fsec(n ? 'fx_' + key : u === 'vig' ? 'fxvig' : u, title, null, unitBody(host, u), 1);
+  html = html.replace('</button>', '</button><button class="ib fxx" aria-label="' + title + 'を外す" title="外す"' + A('fxOff', n ? host.id + '|' : c.id + '|' + UNIT_KEYS[u].join(',')) + '>' + ic('close', 12) + '</button>');
+  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + key + '"' + (drag ? ' data-fxdrag' : '') + '>');
 }
 
 /* 右：エフェクトコントロール */

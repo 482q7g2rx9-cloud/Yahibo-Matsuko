@@ -26,6 +26,7 @@ import { KB, KEYMAP, loadKeys, saveKeys } from './keys';
 import { PREF, openPrefs, renderPrefs, savePref } from './prefs';
 import { fit } from './fit';
 import { colorReset, lutOff, pickLut, fxApply } from './colorUI';
+import { hostById } from './deco';
 import { KF_PROPS, clearKf, kfTimes, setEase, srcTime, toggleKf } from '../core/keyframes';
 import { curProp, fxClip } from './pages/fx';
 import { followTrack, hideTrack, trackCancel, trackClear, trackStart } from './tracking';
@@ -87,7 +88,7 @@ ACT={
   pasteHere:function(){var g=S.cxAt;if(g!=null)pasteAt(g);},
   thide:function(v){var t=T(v);if(!t)return;mark();t.hide=!t.hide;changed();},tlock:function(v){var t=T(v);if(!t)return;mark();t.lock=!t.lock;if(t.lock)S.sel=S.sel.filter(function(id){var c=C(id);return c&&c.tr!==v;});changed();},
   tmute:function(v){var t=T(v);if(!t)return;mark();t.mute=!t.mute;changed();},tsolo:function(v){var t=T(v);if(!t)return;mark();t.solo=!t.solo;changed();},
-  cstep:function(v){var a=String(v).split('|'),c=C(a[0]),k=a[1];if(!c||!PROPS[k])return;mark();setProp(a[0],k,propVal(c,k)+(+a[2])*PROPS[k].step);drawTL();},
+  cstep:function(v){var a=String(v).split('|'),c=hostById(a[0]),k=a[1];if(!c||!PROPS[k])return;mark();setProp(a[0],k,propVal(c,k)+(+a[2])*PROPS[k].step);drawTL();},
   /* キーフレーム（エフェクトページ・インスペクタの◇）。時刻は再生ヘッドの位置 */
   kfTog:function(v){var a=v.split('|'),c=C(a[0]);if(!c)return;mark();toggleKf(c,a[1],S.t.edit);S.kfProp=a[1];changed();},
   kfToggle:function(){var c=fxClip();if(!c)return;mark();toggleKf(c,curProp(c),S.t.edit);changed();},
@@ -96,7 +97,8 @@ ACT={
   kfPrev:function(){var c=fxClip();if(!c)return;var L=kfTimes(c,curProp(c)).filter(function(t){return t<S.t.edit-0.004;});if(!L.length)return;setProg(L[L.length-1]);draw();},
   kfNext:function(){var c=fxClip();if(!c)return;var L=kfTimes(c,curProp(c)).filter(function(t){return t>S.t.edit+0.004;});if(!L.length)return;setProg(L[0]);draw();},
   kfProp:function(v){S.kfProp=v;draw();},
-  fxOff:function(v){var a=v.split('|'),c=C(a[0]);if(!c)return;mark();a[1].split(',').forEach(function(k){delete c[k];});changed();},
+  fxOff:function(v){var a=v.split('|'),i=a[0].indexOf('::');if(i>=0){var cc=C(a[0].slice(0,i)),key=a[0].slice(i+2);if(!cc||!cc.fxx)return;mark();delete cc.fxx[key];if(!Object.keys(cc.fxx).length)delete cc.fxx;if(cc.fxOrder)cc.fxOrder=cc.fxOrder.filter(function(x){return x!==key;});changed();return;}
+    var c=C(a[0]);if(!c)return;mark();a[1].split(',').forEach(function(k){delete c[k];});changed();},
   fxApply:function(v){S.fx=v;fxApply(fxClip(),v);},
   trSel:function(){S.trSel=!S.trSel;draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},
   trFollow:function(){var c=fxClip();if(c)followTrack(c,S.trTarget);},trHide:function(v){var c=fxClip();if(c)hideTrack(c,v);},trClear:function(){trackClear(fxClip());},

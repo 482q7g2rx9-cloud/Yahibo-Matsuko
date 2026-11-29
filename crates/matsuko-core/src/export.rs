@@ -105,6 +105,8 @@ pub struct Settings {
 pub struct Deco {
     pub order: Vec<String>,
     pub files: HashMap<String, PathBuf>,
+    /// 同じエフェクトを重ねたとき、2 つ目からの値（鍵は 'stShadow~2' など。値の項目はクリップと同じ名前）
+    pub extra: HashMap<String, Clip>,
 }
 
 /// 画面が作ったテロップの画像
@@ -828,8 +830,11 @@ fn units_chain(
     let mut alpha = false;
     // シャドーで広げた余白（px）。あとの重ねる絵・見える範囲は、その内側に合わせる
     let mut pad: i64 = 0;
-    for (j, u) in order.iter().enumerate() {
+    for (j, key) in order.iter().enumerate() {
         let t = format!("u{n}x{j}");
+        // 2 つ目からのエフェクトは、その値を持つもの（extra）から読む
+        let u = key.split('~').next().unwrap_or(key);
+        let c = deco.and_then(|d| d.extra.get(key)).unwrap_or(c);
         let pixel = |flt: &str, alpha: bool| -> String {
             if alpha {
                 format!(",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];[{t}a]{flt}[{t}e];[{t}e][{t}l]alphamerge")
@@ -837,7 +842,7 @@ fn units_chain(
                 format!(",{flt}")
             }
         };
-        match u.as_str() {
+        match u {
             "color" => {
                 if let Some(file) = st.luts.get(&c.id) {
                     f.push_str(&pixel(&lut_filter(file), alpha));
@@ -873,7 +878,7 @@ fn units_chain(
                 pad += m;
             }
             _ => {
-                let Some(p) = deco.and_then(|d| d.files.get(u)) else {
+                let Some(p) = deco.and_then(|d| d.files.get(key)) else {
                     continue;
                 };
                 args.extend(["-loop", "1", "-framerate"].map(s));
@@ -1629,5 +1634,59 @@ mod tests {
         );
         // 2〜4 秒の区間は動かないので 1 つ
         assert!(vids[1].contains("concat=n=1:v=1:a=0"), "{}", vids[1]);
+    }
+
+    #[test]
+    fn same_effect_twice() {
+        let x = exe();
+        let p = Project {
+            v: 2,
+            media: vec![media("v", "映像", Some(&x))],
+            tracks: tracks(),
+            clips: vec![Clip {
+                sh_op: Some(50.0),
+                ..clip("p", "V1", Some("v"), ClipType::Media, 0.0, 0.0, 2.0)
+            }],
+            ..Default::default()
+        };
+        let mut st = settings(0.0, 2.0);
+        let mut extra = HashMap::new();
+        extra.insert(
+            "stShadow~2".to_string(),
+            Clip {
+                sh_op: Some(80.0),
+                sh_c: Some("#ff0000".into()),
+                ..Default::default()
+            },
+        );
+        st.decos.insert(
+            "p".into(),
+            Deco {
+                order: vec!["stShadow".into(), "stShadow~2".into()],
+                files: HashMap::new(),
+                extra,
+            },
+        );
+        let pl = plan(
+            &p,
+            &[],
+            &st,
+            Path::new("/w"),
+            Path::new("/o.mp4"),
+            "libx264",
+        )
+        .unwrap();
+        let Step::Video { args, .. } = &pl.steps[1] else {
+            panic!()
+        };
+        let j = args.join(" ");
+        assert!(
+            j.contains("lutrgb=r=0:g=0:b=0,colorchannelmixer=aa=0.500"),
+            "{j}"
+        );
+        assert!(
+            j.contains("lutrgb=r=255:g=0:b=0,colorchannelmixer=aa=0.800"),
+            "{j}"
+        );
     }
 }

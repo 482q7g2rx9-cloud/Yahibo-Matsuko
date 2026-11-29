@@ -3401,6 +3401,28 @@ function applyMotionPreset(c, id) {
   }
   return true;
 }
+var MULTI = { fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
+function baseOf(key) {
+  return String(key).split("~")[0];
+}
+function paramsOf(c, key) {
+  return key.indexOf("~") < 0 ? c : c.fxx && c.fxx[key] || null;
+}
+function hostById(cid) {
+  cid = String(cid);
+  var i = cid.indexOf("::");
+  if (i < 0) return C(cid);
+  var c = C(cid.slice(0, i));
+  return c && c.fxx ? c.fxx[cid.slice(i + 2)] || null : null;
+}
+function addInstance(c, u, init2) {
+  c.fxx = c.fxx || {};
+  var n = 2;
+  while (c.fxx[u + "~" + n]) n++;
+  var key = u + "~" + n;
+  c.fxx[key] = Object.assign({}, init2 || {});
+  return key;
+}
 var DECO_DEF = {
   bdW: 0,
   bdC: "#ffffff",
@@ -3441,7 +3463,7 @@ function hasShadow(c) {
   return dv(c, "shOp") > 0;
 }
 function needsOrder(c) {
-  return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length));
+  return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
 }
 function rgb(hex) {
   var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
@@ -3466,17 +3488,21 @@ var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 
 function styleOn(c, key) {
   return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
 }
-function unitOn(c, u, colorOn) {
+function unitOn(c, key, colorOn) {
+  var u = baseOf(key);
+  c = paramsOf(c, key);
+  if (!c) return false;
   if (u === "color") return !!colorOn;
   if (u === "fxblur") return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
   if (u === "vig") return (+c.fxVig || 0) >= 0.5;
   return styleOn(c, u);
 }
 function fxOrder(c) {
+  var extra = Object.keys(c && c.fxx || {});
   var o = (c && c.fxOrder || []).filter(function(u, i, a) {
-    return UNITS.indexOf(u) >= 0 && a.indexOf(u) === i;
+    return (UNITS.indexOf(u) >= 0 || extra.indexOf(u) >= 0) && a.indexOf(u) === i;
   });
-  UNITS.forEach(function(u) {
+  UNITS.concat(extra).forEach(function(u) {
     if (o.indexOf(u) < 0) o.push(u);
   });
   return o;
@@ -3596,7 +3622,9 @@ function maskCanvas(c, u, w, h2, k, gray2) {
     return cv;
   });
 }
-function applyUnit(buf, c, u, k, title, rect) {
+function applyUnit(buf, c0, key, k, title, rect) {
+  var u = baseOf(key), c = paramsOf(c0, key);
+  if (!c) return;
   var x = buf.getContext("2d"), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === "stShadow") return shadowUnit(buf, x, c, k);
   if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
@@ -3709,12 +3737,14 @@ function setShadow(cx, c, k) {
   cx.shadowOffsetY = dv(c, "shY") * k;
 }
 function decoImages(c, w, h2, k, colorOn) {
-  var order = activeOrder(c, colorOn), files = {};
-  order.forEach(function(u) {
-    if (OVER_UNITS[u]) files[u] = overCanvas(c, u, w, h2, k).toDataURL("image/png");
-    else if (MASK_UNITS[u]) files[u] = maskCanvas(c, u, w, h2, k, true).toDataURL("image/png");
+  var order = activeOrder(c, colorOn), files = {}, extra = {};
+  order.forEach(function(key) {
+    var u = baseOf(key), p = paramsOf(c, key);
+    if (key !== u) extra[key] = p;
+    if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h2, k).toDataURL("image/png");
+    else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h2, k, true).toDataURL("image/png");
   });
-  return { order, files };
+  return { order, files, extra };
 }
 var TRK = { job: null };
 function srcDims(c) {
@@ -4129,6 +4159,7 @@ function xStart(j) {
     xNext();
   };
   E.mon.gain.value = 0;
+  clearTops();
   j.st = "run";
   j.p = 0;
   X = { j, run: true, rec, cv, cx, t: set.from || 0, from: set.from || 0, dur: set.to != null ? set.to : progDur(), paused: false };
@@ -4754,10 +4785,11 @@ function unitBody(c, u) {
   }
   return "";
 }
-function unitSec(c, u, drag) {
-  var html = fsec(u === "vig" ? "fxvig" : u, UNIT_TITLE[u], null, unitBody(c, u), 1);
-  html = html.replace("</button>", '</button><button class="ib fxx" aria-label="' + UNIT_TITLE[u] + 'を外す" title="外す"' + A("fxOff", c.id + "|" + UNIT_KEYS[u].join(",")) + ">" + ic("close", 12) + "</button>");
-  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + u + '" data-fxdrag>');
+function unitSec(c, key, drag) {
+  var u = baseOf(key), n = key.split("~")[1], host = n ? Object.assign({ id: c.id + "::" + key, type: c.type }, c.fxx[key]) : c, title = UNIT_TITLE[u] + (n ? " " + n : "");
+  var html = fsec(n ? "fx_" + key : u === "vig" ? "fxvig" : u, title, null, unitBody(host, u), 1);
+  html = html.replace("</button>", '</button><button class="ib fxx" aria-label="' + title + 'を外す" title="外す"' + A("fxOff", n ? host.id + "|" : c.id + "|" + UNIT_KEYS[u].join(",")) + ">" + ic("close", 12) + "</button>");
+  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + key + '" data-fxdrag>');
 }
 function controls(c) {
   if (!c) return '<div class="mu" style="padding:16px">再生ヘッドの位置にクリップがありません</div>';
@@ -5040,6 +5072,15 @@ function fxApply(c, id) {
   if (!c) return toast("クリップを選んでください");
   if (!canFx(c, id)) return toast("このクリップには適用できません");
   var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" ? "vig" : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
+  var INIT = { blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
+  if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
+    mark();
+    var key = addInstance(c, unit, INIT[id]);
+    moveLast(c, key);
+    S.open["fx_" + key] = 1;
+    changed();
+    return;
+  }
   if (unit && (c.type === "media" || c.type === "title")) moveLast(c, unit);
   if (id.indexOf("cc:") === 0) return colorPreset(c.id, id.slice(3));
   mark();
@@ -5825,7 +5866,7 @@ function init$g() {
       changed();
     },
     cstep: function(v) {
-      var a = String(v).split("|"), c = C(a[0]), k = a[1];
+      var a = String(v).split("|"), c = hostById(a[0]), k = a[1];
       if (!c || !PROPS[k]) return;
       mark();
       setProp(a[0], k, propVal(c, k) + +a[2] * PROPS[k].step);
@@ -5886,7 +5927,20 @@ function init$g() {
       draw();
     },
     fxOff: function(v) {
-      var a = v.split("|"), c = C(a[0]);
+      var a = v.split("|"), i = a[0].indexOf("::");
+      if (i >= 0) {
+        var cc = C(a[0].slice(0, i)), key = a[0].slice(i + 2);
+        if (!cc || !cc.fxx) return;
+        mark();
+        delete cc.fxx[key];
+        if (!Object.keys(cc.fxx).length) delete cc.fxx;
+        if (cc.fxOrder) cc.fxOrder = cc.fxOrder.filter(function(x) {
+          return x !== key;
+        });
+        changed();
+        return;
+      }
+      var c = C(a[0]);
       if (!c) return;
       mark();
       a[1].split(",").forEach(function(k) {
@@ -7244,7 +7298,7 @@ function motionForm(c) {
   return numRow("位置 X", c, "x") + numRow("位置 Y", c, "y") + numRow("拡大率", c, "scale") + numRow("回転", c, "rot") + numRow("不透明度", c, "op") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>";
 }
 function setProp(cid, key, v) {
-  var c = C(cid), p = PROPS[key];
+  var c = hostById(cid), p = PROPS[key];
   if (!c || !p || isNaN(v)) return;
   if (key === "fin" || key === "fout") v = Math.min(v, Math.max(0, cLen(c) - (key === "fin" ? fades(c)[1] : fades(c)[0])));
   v = Math.round(Math.max(p.min, Math.min(p.max, v)) / p.step) * p.step;
@@ -7276,7 +7330,7 @@ function setProp(cid, key, v) {
   }
 }
 function hotEdit(el) {
-  var cid = el.dataset.cid, key = el.dataset.k, c = C(cid);
+  var cid = el.dataset.cid, key = el.dataset.k, c = hostById(cid);
   if (!c) return;
   var inp = document.createElement("input");
   inp.className = "inp hotin";
@@ -8896,7 +8950,7 @@ function sync(t, play) {
     if (!c || Math.min(Math.abs(c.start - t), Math.abs(cEnd(c) - t)) > 30) dropEl(id);
   });
 }
-function drawFrame(cx, W, H, t) {
+function drawFrame(cx, W, H, t, skip) {
   cx.fillStyle = "#000";
   cx.fillRect(0, 0, W, H);
   vTracks().slice().reverse().forEach(function(tr) {
@@ -8906,6 +8960,7 @@ function drawFrame(cx, W, H, t) {
     P.clips.forEach(function(c) {
       if (c.tr !== tr.id || t < c.start - 1e-9 || t >= cEnd(c)) return;
       if (q && (c === q.a || c === q.b)) return;
+      if (skip && skip[c.id]) return;
       if (c.type === "title") drawTitleClip(cx, W, H, c, t);
       else if (c.type === "adj") adjust(cx, W, H, c, t);
       else drawClip(cx, W, H, c, t);
@@ -9248,7 +9303,11 @@ function drawTitle(cx, W, H, ti, t) {
 var UBUF = null;
 function runUnits(src, fw, fh, c, ord, cp, H, title) {
   var w0 = Math.max(1, Math.round(fw)), h0 = Math.max(1, Math.round(fh)), k = H / 1080;
-  var m = !title && ord.indexOf("stShadow") >= 0 ? shadowPad(c, k) : 0, w = w0 + 2 * m, h2 = h0 + 2 * m, rect = { x: m, y: m, w: w0, h: h0 };
+  var m = 0;
+  if (!title) ord.forEach(function(key) {
+    if (baseOf(key) === "stShadow") m += shadowPad(paramsOf(c, key), k);
+  });
+  var w = w0 + 2 * m, h2 = h0 + 2 * m, rect = { x: m, y: m, w: w0, h: h0 };
   UBUF = UBUF || document.createElement("canvas");
   if (UBUF.width !== w || UBUF.height !== h2) {
     UBUF.width = w;
@@ -9265,11 +9324,12 @@ function runUnits(src, fw, fh, c, ord, cp, H, title) {
       x.drawImage(z, 0, 0);
     }
   };
-  ord.forEach(function(u) {
+  ord.forEach(function(key) {
+    var u = baseOf(key), q = paramsOf(c, key);
     if (u === "color") gl(cp, null);
-    else if (u === "fxblur") gl(null, { blur: +c.fxBlur || 0, mosaic: +c.fxMosaic || 0, vig: 0 });
-    else if (u === "vig") gl(null, { blur: 0, mosaic: 0, vig: +c.fxVig || 0 });
-    else applyUnit(UBUF, c, u, k, title, rect);
+    else if (u === "fxblur") gl(null, { blur: +q.fxBlur || 0, mosaic: +q.fxMosaic || 0, vig: 0 });
+    else if (u === "vig") gl(null, { blur: 0, mosaic: 0, vig: +q.fxVig || 0 });
+    else applyUnit(UBUF, c, key, k, title, rect);
   });
   return UBUF;
 }
@@ -9277,10 +9337,63 @@ function idleRedraw() {
   if (!E.playing) redrawProg();
 }
 var AFTER = [];
+function topTitles(t) {
+  var L = vTracks(), out = [];
+  for (var i = 0; i < L.length; i++) {
+    var tr = L[i];
+    if (tr.hide) continue;
+    var cs = P.clips.filter(function(c) {
+      return c.tr === tr.id && t >= c.start - 1e-9 && t < cEnd(c);
+    });
+    if (!cs.length) continue;
+    if (cs.every(function(c) {
+      return c.type === "title";
+    })) out = cs.concat(out);
+    else break;
+  }
+  return out;
+}
+function topCanvas(c) {
+  var o = c.nextElementSibling;
+  if (!o || !o.hasAttribute("data-progtop")) {
+    o = document.createElement("canvas");
+    o.setAttribute("data-progtop", "");
+    o.style.cssText = "position:absolute;pointer-events:none";
+    c.parentNode.insertBefore(o, c.nextSibling);
+  }
+  o.style.left = c.offsetLeft + "px";
+  o.style.top = c.offsetTop + "px";
+  o.style.width = c.offsetWidth + "px";
+  o.style.height = c.offsetHeight + "px";
+  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(1, Math.round(r.width * d)), h2 = Math.max(1, Math.round(r.height * d));
+  if (o.width !== w || o.height !== h2) {
+    o.width = w;
+    o.height = h2;
+  }
+  return o;
+}
+function clearTops() {
+  [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
+    o.getContext("2d").clearRect(0, 0, o.width, o.height);
+  });
+}
 function redrawProg() {
-  if (X && X.run && !X.desk) return;
+  if (X && X.run && !X.desk) {
+    clearTops();
+    return;
+  }
+  var t = S.t.edit, tt = topTitles(t), skip = {};
+  tt.forEach(function(c) {
+    skip[c.id] = 1;
+  });
   [].forEach.call(document.querySelectorAll("canvas[data-prog]"), function(c) {
-    drawFrame(c.getContext("2d"), c.width, c.height, S.t.edit);
+    drawFrame(c.getContext("2d"), c.width, c.height, t, skip);
+    var o = topCanvas(c), x = o.getContext("2d");
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, o.width, o.height);
+    tt.forEach(function(tc0) {
+      drawTitleClip(x, o.width, o.height, tc0, t);
+    });
   });
   AFTER.forEach(function(f) {
     try {
@@ -11084,7 +11197,7 @@ function init$1() {
         changed();
       }
     } else if (k === "fxColor" || k === "fxSel" || k === "fxChk") {
-      var cc = C(e.target.dataset.cid);
+      var cc = hostById(e.target.dataset.cid);
       if (cc) {
         mark();
         var key = e.target.dataset.k;

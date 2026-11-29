@@ -8,7 +8,7 @@ import { HOST } from './desktop';
 import { toast } from './menus';
 import { applyMotionPreset } from '../core/keyframes';
 import { canFx } from './pages/fx';
-import { moveLast } from './deco';
+import { MULTI, addInstance, moveLast, unitOn } from './deco';
 import { S } from './state';
 
 /** 前の版の調整レイヤー（値がない）は、変える前に前と同じ値を入れておく（1 つ変えたら、ほかが 0 にならないように） */
@@ -51,6 +51,11 @@ export function fxApply(c, id) {
   if (!c) return toast('クリップを選んでください');
   if (!canFx(c, id)) return toast('このクリップには適用できません');
   var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' ? 'vig' : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
+  /* もう付いているエフェクトなら、もう 1 つ重ねる（2 つ目からは c.fxx に持つ） */
+  var INIT = { blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, 'st:border': { bdW: 8 }, 'st:shadow': { shOp: 60 }, 'st:crop': { cpL: 10, cpR: 10 }, 'st:maskRect': { mkS: 'rect' }, 'st:maskEllipse': { mkS: 'ellipse' }, 'st:grad': { grOp: 40 }, 'st:bevel': { bvW: 12 } };
+  if (unit && MULTI[unit] && (c.type === 'media' || c.type === 'title') && unitOn(c, unit, false)) {
+    mark(); var key = addInstance(c, unit, INIT[id]); moveLast(c, key); S.open['fx_' + key] = 1; changed(); return;
+  }
   /* 新しく付けたエフェクトは、掛ける順の最後へ */
   if (unit && (c.type === 'media' || c.type === 'title')) moveLast(c, unit);
   if (id.indexOf('cc:') === 0) return colorPreset(c.id, id.slice(3));
