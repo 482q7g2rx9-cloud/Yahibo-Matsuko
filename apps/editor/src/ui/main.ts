@@ -33,6 +33,7 @@ import { init as iUpd } from './updater';
 import { init as iRec } from './recorder';
 import { init as iTrack } from './tracking';
 import { init as iCpk } from './colorPicker';
+import { init as iCx } from './cxmenu';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -67,4 +68,5 @@ iUpd();
 iRec();
 iTrack();
 iCpk();
+iCx();
 i26();

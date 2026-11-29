@@ -560,7 +560,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$x() {
+function init$y() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1090,7 +1090,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$w() {
+function init$x() {
   P = sampleProject();
   uid = uid$1;
 }
@@ -1126,7 +1126,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$v() {
+function init$w() {
   S = {
     page: "edit",
     theme: "system",
@@ -1861,7 +1861,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$u() {
+function init$v() {
   IDB = {
     db: null,
     open: function() {
@@ -2212,7 +2212,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$t() {
+function init$u() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2537,7 +2537,7 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$s() {
+function init$t() {
   IMP = { total: 0, done: 0, cur: "" };
 }
 var PREF;
@@ -2610,7 +2610,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$r() {
+function init$s() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -2656,7 +2656,7 @@ function fit() {
   }
 }
 var ZOOM;
-function init$q() {
+function init$r() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -2797,7 +2797,7 @@ function startPreview(id) {
     })();
   })();
 }
-function init$p() {
+function init$q() {
   PV = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -2954,7 +2954,7 @@ function installUpdate() {
     render("error", String(e));
   });
 }
-function init$o() {
+function init$p() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -4028,7 +4028,7 @@ function onDown$1(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$n() {
+function init$o() {
   if (HOST && HOST.track) HOST.track.onJob(onJob$1);
   document.addEventListener("pointerdown", onDown$1);
   AFTER.push(drawOverlay);
@@ -4416,7 +4416,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$m() {
+function init$n() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -4478,7 +4478,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$l() {
+function init$m() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -4592,7 +4592,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$k() {
+function init$l() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -4623,7 +4623,7 @@ function init$k() {
         st = '<span class="row" style="gap:8px"><span class="prog" style="width:200px"><i data-q="' + q.id + '" style="width:' + q.p + '%"></i></span><span class="t-ac" style="white-space:nowrap" data-qt="' + q.id + '">' + Math.round(q.p) + "%" + (q.st === "pause" ? "（一時停止中）" : "") + "</span></span>";
         btns = (HOST ? "" : btn(q.st === "pause" ? "再開" : "一時停止", "xpause", q.id, "s")) + btn("中止", "xcancel", q.id, "s");
       }
-      return '<div class="row" style="height:43px;gap:12px;padding:0 16px;border-bottom:1px solid var(--dv)"><span style="width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(q.n) + '">' + h(q.n) + '</span><span class="grow">' + st + '</span><span class="row" style="gap:6px">' + btns + "</span></div>";
+      return '<div class="row" data-qrow="' + q.id + '" style="height:43px;gap:12px;padding:0 16px;border-bottom:1px solid var(--dv)"><span style="width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(q.n) + '">' + h(q.n) + '</span><span class="grow">' + st + '</span><span class="row" style="gap:6px">' + btns + "</span></div>";
     }).join("") : "") + '</div></div><div class="pn r" style="width:350px">' + ph("書き出し設定", '<span class="x">' + h(D.presets[S.preset].n) + "</span>") + '<div class="scroll" style="padding:4px 14px">' + [
       ["ファイル名", '<span class="row" style="gap:6px"><input class="inp grow" aria-label="ファイル名" data-in="xfile" value="' + h(x.file) + '"><span class="mu">.' + ext + "</span></span>"],
       ["範囲", sel("範囲", D.opts.range, x.range || "シーケンス全体", "width:100%", "xrange")],
@@ -4998,7 +4998,7 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$j() {
+function init$k() {
   document.addEventListener("pointerdown", onDown);
   document.addEventListener("pointerdown", onSecDown);
   document.addEventListener("pointerdown", onLibDown);
@@ -5490,7 +5490,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$i() {
+function init$j() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -5535,7 +5535,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$h() {
+function init$i() {
   ACT = {
     go,
     bin: function(v) {
@@ -7220,7 +7220,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$g() {
+function init$h() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -7660,7 +7660,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$f() {
+function init$g() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -8060,7 +8060,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$e() {
+function init$f() {
   EPS = 1e-6;
 }
 var KB;
@@ -8180,7 +8180,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$d() {
+function init$e() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -8305,9 +8305,7 @@ function openMenu(b) {
 }
 function openCx(x, y, list) {
   var c = document.getElementById("cx");
-  c.innerHTML = items(list || [["キーフレームを追加"], ["キーフレームを削除"], "-"].concat(["リニア", "ベジェ", "停止"].map(function(k) {
-    return [k, "kfm:" + k, "", S.kfMode === k];
-  })).concat(["-", ["イーズイン"], ["イーズアウト"], "-", ["コピー"], ["貼り付け", "", "", "", 1]]));
+  c.innerHTML = items(list || []);
   c.hidden = false;
   var w = c.offsetWidth, hh = c.offsetHeight;
   c.style.left = Math.min(x / SCALE, innerWidth / SCALE - w - 4) + "px";
@@ -8468,7 +8466,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$c() {
+function init$d() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -8865,7 +8863,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$b() {
+function init$c() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -9703,7 +9701,7 @@ function progStop() {
   redrawProg();
   syncPlayBtn();
 }
-function init$a() {
+function init$b() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -9921,7 +9919,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$9() {
+function init$a() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -10131,7 +10129,7 @@ function go(p) {
   persist();
   draw();
 }
-function init$8() {
+function init$9() {
   lastPage = null;
 }
 var PW, PW_DEF;
@@ -10152,7 +10150,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$7() {
+function init$8() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -10210,7 +10208,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$6() {
+function init$7() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -10286,7 +10284,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$5() {
+function init$6() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -10420,7 +10418,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$4() {
+function init$5() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -10512,7 +10510,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$3() {
+function init$4() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -11072,7 +11070,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$2() {
+function init$3() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -11280,12 +11278,6 @@ function init$2() {
       e.preventDefault();
       closeMenu();
       openCx(e.clientX, e.clientY, [["名前を変更", "binRen@" + bn.dataset.binid], ["削除", "binDel@" + bn.dataset.binid]]);
-      return;
-    }
-    if (e.target.closest("[data-kfarea]")) {
-      e.preventDefault();
-      closeMenu();
-      openCx(e.clientX, e.clientY);
       return;
     }
     var th = e.target.closest("[data-trh]");
@@ -11618,7 +11610,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init$1() {
+function init$2() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -11894,7 +11886,7 @@ function openPicker(btn2) {
   addEventListener("keydown", p.key, true);
   paint();
 }
-function init() {
+function init$1() {
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
@@ -11904,38 +11896,274 @@ function init() {
     if (POP) POP.btn = b;
   });
 }
-init$7();
+var TXT = null;
+var UNDO = [["元に戻す", "undo"], ["やり直し", "redo"]];
+function playItem() {
+  return [E.playing ? "停止" : "再生", "play"];
+}
+function canUse(m) {
+  return !!m && (m.url && !m.loading || m.sample && m.k !== "音声" && m.k !== "テイク");
+}
+function mediaItems(id) {
+  var m = M(id);
+  if (!m) return null;
+  var o = [["タイムラインに追加", "addtl@" + id, "", "", !canUse(m)]];
+  if (m.k === "映像" || m.k === "音声") o.push(["カットページのソースで開く", "cxSrc@" + id]);
+  if (S.page !== "media") o.push(["メディアページで見る", "cxMedia@" + id]);
+  if (HOST && m.missing) o.push(["リンクし直す…", "relink@" + id]);
+  o.push("-", ["削除", "mdel@" + id]);
+  return o;
+}
+function textItems(el) {
+  TXT = el;
+  var ro = el.readOnly || el.disabled, has = el.selectionStart !== el.selectionEnd && el.selectionStart != null || el.isContentEditable && String(getSelection());
+  return [["切り取り", "cxTxt@cut", "Ctrl+X", "", ro || !has], ["コピー", "cxTxt@copy", "Ctrl+C", "", !has], ["貼り付け", "cxTxt@paste", "Ctrl+V", "", ro], "-", ["すべて選択", "cxTxt@all", "Ctrl+A"]];
+}
+function fxSecItems(sec) {
+  var key = sec.dataset.fxu, x = sec.querySelector(".fxx"), o = [];
+  if (sec.hasAttribute("data-fxdrag")) {
+    var L = fxList(), i = L.indexOf(key);
+    o.push(["一番上へ", "cxFxMv@" + key + "|top", "", "", i <= 0], ["1 つ上へ", "cxFxMv@" + key + "|up", "", "", i <= 0], ["1 つ下へ", "cxFxMv@" + key + "|down", "", "", i < 0 || i >= L.length - 1], ["一番下へ", "cxFxMv@" + key + "|bottom", "", "", i < 0 || i >= L.length - 1]);
+  }
+  if (x) {
+    if (o.length) o.push("-");
+    o.push(["エフェクトを外す", "fxOff@" + x.dataset.v]);
+  }
+  return o.length ? o : null;
+}
+function fxList() {
+  return [].map.call(document.querySelectorAll("[data-fxu][data-fxdrag]"), function(s) {
+    return s.dataset.fxu;
+  });
+}
+function kfItems() {
+  var c = fxClip(), dis = !c;
+  return [
+    ["キーフレームを追加／削除", "kfToggle", "", "", dis],
+    ["前のキーフレームへ", "kfPrev", "", "", dis],
+    ["次のキーフレームへ", "kfNext", "", "", dis],
+    "-",
+    ["リニア", "kfEase@linear", "", "", dis],
+    ["ベジェ", "kfEase@ease", "", "", dis],
+    ["停止", "kfEase@hold", "", "", dis],
+    ["イン", "kfEase@in", "", "", dis],
+    ["アウト", "kfEase@out", "", "", dis],
+    "-",
+    ["このプロパティのキーフレームをすべて削除", "kfClear", "", "", dis]
+  ];
+}
+function monitorItems() {
+  if (S.page === "cut") return [playItem(), "-", ["イン点を設定", "setIn"], ["アウト点を設定", "setOut"], "-", ["インサート", "cutIns"], ["上書き", "cutOvr"]];
+  if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]];
+  if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3));
+  return [playItem()];
+}
+function pageItems() {
+  var p = S.page;
+  if (p === "media") return [["ファイルを読み込む…", "imp"], ["ビンを追加", "binAdd"], "-"].concat(UNDO);
+  if (p === "cut") return monitorItems().concat(["-"], UNDO);
+  if (p === "edit") return UNDO.concat(["-", ["貼り付け", "paste", "", "", !S.clipboard], ["すべて選択", "selAll"], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]]);
+  if (p === "fx") return UNDO.concat(["-"], kfItems().slice(0, 3));
+  if (p === "audio") return [[RC.on || RC.count ? "録音を止める" : "録音を始める", "recGo"], "-"].concat(UNDO);
+  if (p === "script") return [["台本を読み込む…", "scrPick"], "-"].concat(UNDO);
+  if (p === "export") return [["キューに追加", "qadd"], ["書き出し", "xrun"], "-"].concat(UNDO);
+  return UNDO;
+}
+function itemsFor(t) {
+  var q = function(s) {
+    return t.closest(s);
+  }, el;
+  el = q('input,textarea,[contenteditable="true"]');
+  if (el && (el.tagName === "TEXTAREA" || el.isContentEditable || /^(text|search|url|email|number|tel|password|)$/.test(el.type || ""))) return textItems(el);
+  if (q(".dd,#cx,.dlg,.cpkpop")) return [];
+  el = q('[data-a="mrow"],[data-am],[data-a="addtl"]');
+  if (el) {
+    var mid = el.dataset.am || el.dataset.v;
+    if (S.page === "media" && S.media !== mid) {
+      S.media = mid;
+      draw();
+    }
+    return mediaItems(mid);
+  }
+  el = q('[data-a="csrc"]');
+  if (el) {
+    var sm = M(el.dataset.v);
+    return [["ソースで開く", "csrc@" + el.dataset.v], ["タイムラインに追加", "addtl@" + el.dataset.v, "", "", !canUse(sm)], "-", ["選んでいるシーンに割り当てる", "cxAssign@" + el.dataset.v, "", "", !S.scene]];
+  }
+  el = q('[data-a="scene"]');
+  if (el) {
+    if (S.scene !== el.dataset.v) ACT.scene(el.dataset.v);
+    return [["選んでいるソースを割り当てる", "sceneAssign", "", "", !S.src], ["割り当てを外す", "sceneUnassign"]];
+  }
+  el = q("[data-rc]");
+  if (el) {
+    if (S.sel.indexOf(el.dataset.rc) < 0) ACT.rsel(el.dataset.rc);
+    return [["複製", "dup", "Ctrl+D"], ["コピー", "copy", "Ctrl+C"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["編集ページで見る", "go:edit"]];
+  }
+  el = q('[data-a="tLook"]');
+  if (el) return [["選んでいるテロップに適用", "tLook@" + el.dataset.v, "", "", !S.sel.some(function(id) {
+    var c = C(id);
+    return c && c.type === "title";
+  })], ["この形でテロップを追加", "cxTitle@" + el.dataset.v]];
+  el = q('[data-a="shapeAdd"]');
+  if (el) return [["再生ヘッドの位置に追加", "shapeAdd@" + el.dataset.v]];
+  el = q('[data-a="fxApply"]');
+  if (el) return [["選んでいるクリップに適用", "fxApply@" + el.dataset.v, "", "", !fxClip()]];
+  el = q("[data-fxu]");
+  if (el) {
+    var fs = fxSecItems(el);
+    if (fs) return fs;
+  }
+  if (q("[data-kfarea]")) {
+    var ka = q("[data-kfarea]");
+    if (ka.dataset.kfarea && S.kfProp !== ka.dataset.kfarea) {
+      S.kfProp = ka.dataset.kfarea;
+      draw();
+    }
+    return kfItems();
+  }
+  el = q('[data-a="recRow"]');
+  if (el) return [["この行を録音する", "recRow@" + el.dataset.v], [RC.on || RC.count ? "録音を止める" : "録音を始める", "recGo"]];
+  el = q('[data-a="takeSel"]');
+  if (el) {
+    var tk = el.dataset.v;
+    if (S.takeSel !== tk) ACT.takeSel(tk);
+    return [["試聴", "takePlay@" + tk], ["採用", "takeAdopt@" + tk], ["タイムラインに配置", "takePlace@" + tk], "-", ["削除", "takeDel@" + tk]];
+  }
+  el = q("[data-srow]");
+  if (el) {
+    var rid = el.dataset.srow;
+    return [["この行のクリップへ", "scrRow@" + rid, "", "", !linksOfRow(rid).length], ["選んでいるクリップと紐づける", "scrLink@" + rid, "", "", !S.sel.length], "-", ["紐づけをすべて外す", "cxUnlinkRow@" + rid, "", "", !linksOfRow(rid).length]];
+  }
+  el = q("[data-qrow]");
+  if (el) {
+    var j = S.queue.filter(function(x) {
+      return x.id === el.dataset.qrow;
+    })[0];
+    if (!j) return null;
+    if (j.st === "done") return [["再生", "xview@" + j.id]].concat(HOST ? [] : [["保存", "xsave@" + j.id]], ["-", ["一覧から消す", "xdel@" + j.id]]);
+    if (j.st === "wait") return [["取り消し", "xdel@" + j.id]];
+    if (j.st === "err") return [["一覧から消す", "xdel@" + j.id]];
+    return (HOST ? [] : [[j.st === "pause" ? "再開" : "一時停止", "xpause@" + j.id]]).concat([["中止", "xcancel@" + j.id]]);
+  }
+  if (q("canvas[data-prog],canvas[data-progtop],canvas[data-trov],[data-srcbox],[data-scrub],video,.mon")) return monitorItems();
+  return pageItems();
+}
+function init() {
+  addEventListener("contextmenu", function(e) {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    closeMenu();
+    var t = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+    if (!t || !t.closest) return;
+    var L = itemsFor(t);
+    if (L && L.length) openCx(e.clientX, e.clientY, L);
+  });
+  Object.assign(ACT, {
+    cxSrc: function(v) {
+      go("cut");
+      ACT.csrc(v);
+    },
+    cxMedia: function(v) {
+      S.media = v;
+      go("media");
+    },
+    cxAssign: function(v) {
+      ACT.csrc(v);
+      ACT.sceneAssign();
+    },
+    cxTitle: function(v) {
+      ACT.addTitle();
+      ACT.tLook(v);
+    },
+    cxUnlinkRow: function(v) {
+      mark();
+      P.links = links().filter(function(l) {
+        return l.rowId !== v;
+      });
+      changed();
+    },
+    cxFxMv: function(v) {
+      var a = v.split("|"), key = a[0], c = fxClip(), L = fxList(), i = L.indexOf(key);
+      if (!c || i < 0) return;
+      mark();
+      if (a[1] === "top") moveBefore(c, key, L[0]);
+      else if (a[1] === "up") moveBefore(c, key, L[i - 1]);
+      else if (a[1] === "down") {
+        if (L[i + 2]) moveBefore(c, key, L[i + 2]);
+        else moveLast(c, key);
+      } else moveLast(c, key);
+      changed();
+    },
+    cxTxt: function(v) {
+      var el = TXT;
+      if (!el) return;
+      el.focus();
+      if (v === "all") {
+        if (el.select) el.select();
+        else document.execCommand("selectAll");
+        return;
+      }
+      if (v === "paste") {
+        var put2 = function(s2) {
+          el.focus();
+          if (!document.execCommand("insertText", false, s2)) {
+            var a = el.selectionStart, b = el.selectionEnd;
+            el.value = el.value.slice(0, a) + s2 + el.value.slice(b);
+            el.selectionStart = el.selectionEnd = a + s2.length;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        };
+        if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(put2).catch(function() {
+          toast("貼り付けは Ctrl+V を使ってください");
+        });
+        else toast("貼り付けは Ctrl+V を使ってください");
+        return;
+      }
+      var s = el.value != null ? el.value.slice(el.selectionStart, el.selectionEnd) : String(getSelection());
+      var done = function() {
+        if (v === "cut") document.execCommand("delete");
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done).catch(function() {
+        document.execCommand(v);
+      });
+      else document.execCommand(v);
+    }
+  });
+}
+init$8();
+init$y();
 init$x();
 init$w();
-init$v();
-init$9();
-init$u();
-init$s();
-init$b();
 init$a();
+init$v();
 init$t();
-init$e();
-init$m();
-init$l();
-init$6();
-init$5();
-init$f();
-init$j();
-init$4();
-init$k();
-init$8();
 init$c();
-init$d();
-init$r();
-init$h();
-init$3();
-init$2();
-init$q();
-init$p();
-init$g();
-init$o();
-init$i();
+init$b();
+init$u();
+init$f();
 init$n();
-init();
+init$m();
+init$7();
+init$6();
+init$g();
+init$k();
+init$5();
+init$l();
+init$9();
+init$d();
+init$e();
+init$s();
+init$i();
+init$4();
+init$3();
+init$r();
+init$q();
+init$h();
+init$p();
+init$j();
+init$o();
 init$1();
+init();
+init$2();
 </script>

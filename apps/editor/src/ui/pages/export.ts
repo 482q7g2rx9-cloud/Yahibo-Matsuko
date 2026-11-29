@@ -55,7 +55,7 @@ R.export=function(){
       else if(q.st==='wait'){st='<span class="mu">待機中</span>';btns=btn('取り消し','xdel',q.id,'s');}
       else if(q.st==='err'){st='<span class="t-er">'+h(q.msg||'失敗しました')+'</span>';btns=btn('削除','xdel',q.id,'s');}
       else{st='<span class="row" style="gap:8px"><span class="prog" style="width:200px"><i data-q="'+q.id+'" style="width:'+q.p+'%"></i></span><span class="t-ac" style="white-space:nowrap" data-qt="'+q.id+'">'+Math.round(q.p)+'%'+(q.st==='pause'?'（一時停止中）':'')+'</span></span>';btns=(HOST?'':btn(q.st==='pause'?'再開':'一時停止','xpause',q.id,'s'))+btn('中止','xcancel',q.id,'s');}
-      return '<div class="row" style="height:43px;gap:12px;padding:0 16px;border-bottom:1px solid var(--dv)"><span style="width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+h(q.n)+'">'+h(q.n)+'</span><span class="grow">'+st+'</span><span class="row" style="gap:6px">'+btns+'</span></div>';}).join('')
+      return '<div class="row" data-qrow="'+q.id+'" style="height:43px;gap:12px;padding:0 16px;border-bottom:1px solid var(--dv)"><span style="width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+h(q.n)+'">'+h(q.n)+'</span><span class="grow">'+st+'</span><span class="row" style="gap:6px">'+btns+'</span></div>';}).join('')
       :'')+'</div></div>'+
   '<div class="pn r" style="width:350px">'+ph('書き出し設定','<span class="x">'+h(D.presets[S.preset].n)+'</span>')+'<div class="scroll" style="padding:4px 14px">'+
     [['ファイル名','<span class="row" style="gap:6px"><input class="inp grow" aria-label="ファイル名" data-in="xfile" value="'+h(x.file)+'"><span class="mu">.'+ext+'</span></span>'],
