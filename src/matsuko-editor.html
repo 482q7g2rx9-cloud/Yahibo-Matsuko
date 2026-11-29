@@ -562,10 +562,6 @@ body.cpkpicking .mon{cursor:crosshair}
 .cvted::selection{background:rgba(74,163,255,.38);color:transparent}
 body.cvmove,body.cvmove *{cursor:move!important}
 
-/* 選んだ文字の見た目のバー（canvasEdit.ts） */
-.rtbar{position:fixed;z-index:59;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--bg1);border:1px solid var(--bd2);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
-.rtbar .inp{height:26px;max-width:150px}
-.rtbar .cpk{width:26px;height:26px}
 
 </style>
 <div id="app">
@@ -5562,6 +5558,717 @@ function init$m() {
     return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" style="height:calc(290px + var(--xh,0px)*.5)"><canvas data-prog ' + canvasAttrs() + ' style="height:calc(270px + var(--xh,0px)*.5);width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : "pointer-events:none") + '"></canvas>' : "") + '</div><div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end"></span></div>' + kfBar(c) + kfTimeline(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
   };
 }
+function styleArray(label, runs) {
+  var n = String(label || "").length, a = new Array(n);
+  for (var i = 0; i < n; i++) a[i] = null;
+  (runs || []).forEach(function(r) {
+    for (var i2 = Math.max(0, r.s); i2 < Math.min(n, r.e); i2++) a[i2] = r.st;
+  });
+  return a;
+}
+function compress(a) {
+  var out = [], key = function(x) {
+    return x ? JSON.stringify(x) : "";
+  };
+  for (var i = 0; i < a.length; i++) {
+    var st = a[i] && Object.keys(a[i]).length ? a[i] : null;
+    if (!st) continue;
+    var last2 = out[out.length - 1];
+    if (last2 && last2.e === i && key(last2.st) === key(st)) last2.e = i + 1;
+    else out.push({ s: i, e: i + 1, st });
+  }
+  return out;
+}
+function setRun(c, s, e, patch) {
+  var a = styleArray(c.label, c.runs);
+  for (var i = Math.max(0, s); i < Math.min(a.length, e); i++) {
+    if (!patch) {
+      a[i] = null;
+      continue;
+    }
+    var o = Object.assign({}, a[i] || {});
+    Object.keys(patch).forEach(function(k) {
+      if (patch[k] == null) delete o[k];
+      else o[k] = patch[k];
+    });
+    a[i] = o;
+  }
+  var r = compress(a);
+  if (r.length) c.runs = r;
+  else delete c.runs;
+}
+function runAt(c, s) {
+  var a = styleArray(c.label, c.runs);
+  return a[Math.max(0, Math.min(a.length - 1, s))] || {};
+}
+function relabel(c, next) {
+  var old = String(c.label || "");
+  next = String(next || "");
+  if (!c.runs || !c.runs.length || old === next) {
+    c.label = next;
+    return;
+  }
+  var a = styleArray(old, c.runs), p = 0, q = 0;
+  while (p < old.length && p < next.length && old[p] === next[p]) p++;
+  while (q < old.length - p && q < next.length - p && old[old.length - 1 - q] === next[next.length - 1 - q]) q++;
+  var ins = next.length - p - q, inh = p > 0 ? a[p - 1] : null, b = a.slice(0, p);
+  for (var i = 0; i < ins; i++) b.push(inh);
+  b = b.concat(a.slice(old.length - q));
+  c.label = next;
+  var r = compress(b);
+  if (r.length) c.runs = r;
+  else delete c.runs;
+}
+var PRESET = ["#ffffff", "#d9d9d9", "#8c8c8c", "#404040", "#000000", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#30b0ff", "#007aff", "#5856d6", "#af52de", "#ff2d55", "#a2845e"];
+var POP = null;
+var DROP = '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><path d="M15.7 2.3a2.5 2.5 0 0 0-3.5 0l-2 2-.9-.9a.8.8 0 0 0-1.1 1.1l.6.6-6.1 6.1a1.6 1.6 0 0 0-.4.8L2 14.6l-.7.7a.8.8 0 0 0 1.1 1.1l.7-.7 2.6-.3a1.6 1.6 0 0 0 .8-.4l6.1-6.1.6.6a.8.8 0 0 0 1.1-1.1l-.9-.9 2-2a2.5 2.5 0 0 0 .3-3.2zM5.4 13.7l-1.8.2.2-1.8 6-6 1.6 1.6z"/></svg>';
+function hexToRgb(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
+  return [v >> 16 & 255, v >> 8 & 255, v & 255];
+}
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(function(x) {
+    return ("0" + Math.max(0, Math.min(255, Math.round(x))).toString(16)).slice(-2);
+  }).join("");
+}
+function hexToHsv(hex) {
+  var c = hexToRgb(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
+  if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [hh * 60, mx ? d / mx : 0, mx];
+}
+function hsvToHex(hh, s, v) {
+  var f = function(n) {
+    var k = (n + hh / 60) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return rgbToHex(f(5) * 255, f(3) * 255, f(1) * 255);
+}
+function recent() {
+  try {
+    return JSON.parse(localStorage.getItem("matsuko.recentColors") || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+function remember(hex) {
+  try {
+    var L = recent().filter(function(x) {
+      return x !== hex;
+    });
+    L.unshift(hex);
+    localStorage.setItem("matsuko.recentColors", JSON.stringify(L.slice(0, 8)));
+  } catch (e) {
+  }
+}
+function closePicker() {
+  if (!POP) return;
+  var p = POP;
+  POP = null;
+  stopPreviewPick();
+  p.el.remove();
+  removeEventListener("pointerdown", p.out, true);
+  removeEventListener("keydown", p.key, true);
+  if (p.dirty) {
+    remember(p.hex);
+    changed();
+  }
+}
+var PICK = null;
+function stopPreviewPick() {
+  if (!PICK) return;
+  removeEventListener("pointerdown", PICK, true);
+  PICK = null;
+  document.body.classList.remove("cpkpicking");
+}
+function previewPick(done) {
+  stopPreviewPick();
+  document.body.classList.add("cpkpicking");
+  PICK = function(e) {
+    var cv = e.target.closest && e.target.closest("canvas[data-prog],canvas[data-progtop],canvas[data-trov]");
+    if (!cv) {
+      if (!(e.target.closest && e.target.closest(".cpkpop"))) stopPreviewPick();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    var base = cv.hasAttribute("data-prog") ? cv : cv.parentElement.querySelector("canvas[data-prog]"), top = base.nextElementSibling && base.nextElementSibling.hasAttribute("data-progtop") ? base.nextElementSibling : null;
+    var at = function(c) {
+      var r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * c.width), y = Math.floor((e.clientY - r.top) / r.height * c.height);
+      if (x < 0 || y < 0 || x >= c.width || y >= c.height) return null;
+      return c.getContext("2d").getImageData(x, y, 1, 1).data;
+    };
+    var b = at(base) || [0, 0, 0, 255], t = top && at(top), a = t ? t[3] / 255 : 0;
+    var px = [b[0] * (1 - a) + (t ? t[0] : 0) * a, b[1] * (1 - a) + (t ? t[1] : 0) * a, b[2] * (1 - a) + (t ? t[2] : 0) * a];
+    stopPreviewPick();
+    done(rgbToHex(px[0], px[1], px[2]));
+  };
+  addEventListener("pointerdown", PICK, true);
+}
+function openPicker(btn2) {
+  closePicker();
+  var host = hostById(btn2.dataset.cid), key = btn2.dataset.k || "";
+  if (!host && !btn2._set) return;
+  var path = key.split("."), get = btn2._get || function() {
+    var o = host;
+    for (var i = 0; i < path.length; i++) {
+      if (o == null) return null;
+      o = o[path[i]];
+    }
+    return o;
+  };
+  var set = btn2._set || function(v) {
+    var o = host;
+    for (var i = 0; i < path.length - 1; i++) {
+      if (o[path[i]] == null || typeof o[path[i]] !== "object") o[path[i]] = {};
+      o = o[path[i]];
+    }
+    o[path[path.length - 1]] = v;
+  };
+  var hex = String(get() || btn2.dataset.v || "#ffffff").toLowerCase(), hsv = hexToHsv(hex);
+  var el = document.createElement("div");
+  el.className = "cpkpop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "色を選ぶ");
+  var sw = function(c) {
+    return '<button class="cpksw" style="--c:' + c + '" data-c="' + c + '" aria-label="' + c + '" title="' + c + '"></button>';
+  };
+  el.innerHTML = '<div class="cpkarea" role="slider" aria-label="鮮やかさと明るさ" tabindex="0"><div class="cpkh cpkah"><i></i></div></div><div class="cpkslider" role="slider" aria-label="色相" tabindex="0"><div class="cpkh cpksh"><i></i></div></div><div class="cpkfields"><label class="cpkf cpkfhex"><span>16 進数</span><input class="cpkin" data-f="hex" maxlength="7" spellcheck="false"></label><label class="cpkf"><span>R</span><input class="cpkin" data-f="r" inputmode="numeric"></label><label class="cpkf"><span>G</span><input class="cpkin" data-f="g" inputmode="numeric"></label><label class="cpkf"><span>B</span><input class="cpkin" data-f="b" inputmode="numeric"></label><button class="cpkdrop" aria-label="スポイト" title="スポイト">' + DROP + '</button></div><div class="cpkcap">スウォッチ</div><div class="cpkgrid">' + PRESET.map(sw).join("") + "</div>" + (recent().length ? '<div class="cpkcap">最近使った色</div><div class="cpkgrid">' + recent().map(sw).join("") + "</div>" : "");
+  document.body.appendChild(el);
+  var r = btn2.getBoundingClientRect(), w = el.offsetWidth, hgt = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+  el.style.top = (r.bottom + hgt + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)) + "px";
+  var area = el.querySelector(".cpkarea"), slider = el.querySelector(".cpkslider"), ah = el.querySelector(".cpkah"), sh = el.querySelector(".cpksh"), ins = el.querySelectorAll(".cpkin");
+  var p = POP = { el, hex, dirty: false };
+  function paint() {
+    area.style.setProperty("--hue", "hsl(" + hsv[0] + ",100%,50%)");
+    ah.style.left = hsv[1] * 100 + "%";
+    ah.style.top = (1 - hsv[2]) * 100 + "%";
+    ah.style.setProperty("--c", p.hex);
+    sh.style.left = hsv[0] / 360 * 100 + "%";
+    sh.style.setProperty("--c", "hsl(" + hsv[0] + ",100%,50%)");
+    var rgb2 = hexToRgb(p.hex);
+    ins.forEach(function(i) {
+      if (document.activeElement === i) return;
+      var f = i.dataset.f;
+      i.value = f === "hex" ? p.hex : rgb2["rgb".indexOf(f)];
+    });
+  }
+  function apply(h2, keepHsv) {
+    h2 = h2.toLowerCase();
+    if (!keepHsv) hsv = hexToHsv(h2);
+    if (h2 !== p.hex || !p.dirty) {
+      if (!p.dirty) {
+        mark();
+        p.dirty = true;
+      }
+      p.hex = h2;
+      set(h2);
+      btn2.style.background = h2;
+      btn2.dataset.v = h2;
+      redrawProg();
+      saveP();
+    }
+    paint();
+  }
+  function drag(target, handle, fn) {
+    target.addEventListener("pointerdown", function(e) {
+      e.preventDefault();
+      target.focus();
+      var rr = target.getBoundingClientRect();
+      handle.classList.add("drag");
+      var mv = function(ev) {
+        fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height)));
+      };
+      var up = function() {
+        handle.classList.remove("drag");
+        removeEventListener("pointermove", mv);
+        removeEventListener("pointerup", up);
+      };
+      mv(e);
+      addEventListener("pointermove", mv);
+      addEventListener("pointerup", up);
+    });
+  }
+  drag(area, ah, function(x, y) {
+    hsv[1] = x;
+    hsv[2] = 1 - y;
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+  });
+  drag(slider, sh, function(x) {
+    hsv[0] = x * 359.9;
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+  });
+  area.addEventListener("keydown", function(e) {
+    var d = e.shiftKey ? 0.1 : 0.01, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] }[e.key];
+    if (!m) return;
+    e.preventDefault();
+    hsv[1] = Math.max(0, Math.min(1, hsv[1] + m[0]));
+    hsv[2] = Math.max(0, Math.min(1, hsv[2] + m[1]));
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+  });
+  slider.addEventListener("keydown", function(e) {
+    var d = e.shiftKey ? 10 : 1, m = { ArrowLeft: -d, ArrowRight: d, ArrowDown: -d, ArrowUp: d }[e.key];
+    if (m == null) return;
+    e.preventDefault();
+    hsv[0] = (hsv[0] + m + 360) % 360;
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+  });
+  el.addEventListener("click", function(e) {
+    var b = e.target.closest(".cpksw");
+    if (b) return apply(b.dataset.c);
+    if (e.target.closest(".cpkdrop")) {
+      if (window.EyeDropper) {
+        new EyeDropper().open().then(function(res) {
+          if (POP === p && res && res.sRGBHex) apply(res.sRGBHex.slice(0, 7));
+        }).catch(function() {
+        });
+      } else {
+        toast("プレビューの上を押すと、その色を取ります");
+        previewPick(function(c) {
+          if (POP === p) apply(c);
+        });
+      }
+    }
+  });
+  ins.forEach(function(i) {
+    i.addEventListener("input", function() {
+      var f = i.dataset.f;
+      if (f === "hex") {
+        var v = i.value.trim();
+        if (v[0] !== "#") v = "#" + v;
+        if (/^#[0-9a-f]{6}$/i.test(v)) apply(v);
+        return;
+      }
+      var rgb2 = hexToRgb(p.hex), n = parseInt(i.value, 10);
+      if (isNaN(n)) return;
+      rgb2["rgb".indexOf(f)] = Math.max(0, Math.min(255, n));
+      apply(rgbToHex(rgb2[0], rgb2[1], rgb2[2]));
+    });
+    i.addEventListener("blur", paint);
+  });
+  p.out = function(e) {
+    if (PICK) return;
+    if (!el.contains(e.target) && e.target !== btn2) closePicker();
+  };
+  p.key = function(e) {
+    if (e.key === "Escape" || e.key === "Enter" && !e.target.closest(".cpkarea,.cpkslider")) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (PICK) stopPreviewPick();
+      else closePicker();
+    }
+  };
+  addEventListener("pointerdown", p.out, true);
+  addEventListener("keydown", p.key, true);
+  paint();
+}
+function init$l() {
+  document.addEventListener("click", function(e) {
+    var b = e.target.closest && e.target.closest("[data-cpk]");
+    if (!b) return;
+    e.preventDefault();
+    if (POP && POP.btn === b) return closePicker();
+    openPicker(b);
+    if (POP) POP.btn = b;
+  });
+}
+var SW = 640, SC = null;
+function scratch(w, h2) {
+  SC = SC || document.createElement("canvas");
+  if (SC.width !== w || SC.height !== h2) {
+    SC.width = w;
+    SC.height = h2;
+  }
+  var x = SC.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = "source-over";
+  x.clearRect(0, 0, w, h2);
+  return x;
+}
+function onPage() {
+  return S.page === "edit" || S.page === "fx";
+}
+function editable(c) {
+  return c && (c.type === "media" || c.type === "title" && c.st !== "credit") && !locked(c);
+}
+function layers(t) {
+  var out = [];
+  vTracks().forEach(function(tr) {
+    if (tr.hide) return;
+    P.clips.forEach(function(c) {
+      if (c.tr === tr.id && t >= c.start - 1e-9 && t < cEnd(c) && (c.type === "media" || c.type === "title")) out.push(c);
+    });
+  });
+  return out;
+}
+var AC = /* @__PURE__ */ new Map();
+function alphaOf(c, ar, t) {
+  var key = ar.toFixed(4) + "|" + t.toFixed(3) + "|" + JSON.stringify(c);
+  var hit = AC.get(key);
+  if (hit) return hit;
+  var w = SW, h2 = Math.max(1, Math.round(SW / ar)), x = scratch(w, h2);
+  if (c.type === "title") drawTitleClip(x, w, h2, c, t);
+  else drawClip(x, w, h2, c, t);
+  var d = x.getImageData(0, 0, w, h2).data, a = new Uint8Array(w * h2);
+  for (var i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  var r = { w, h: h2, a, b: null };
+  AC.set(key, r);
+  if (AC.size > 24) AC.delete(AC.keys().next().value);
+  return r;
+}
+function hitAt(fx, fy, ar, cw, ch) {
+  var t = S.t.edit, L = layers(t);
+  for (var i = 0; i < L.length; i++) {
+    if (L[i].type === "title") {
+      var g = geomOf(L[i], ar, cw || 640, ch || 360);
+      if (g && inPoly(fx, fy, [0, 2, 4, 6].map(function(k) {
+        return g.pts[k];
+      }), ar)) return L[i];
+      continue;
+    }
+    var r = alphaOf(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
+    if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
+    if (r.a[py * r.w + px] > 12) return L[i];
+  }
+  return null;
+}
+function inPoly(fx, fy, P2, ar) {
+  var inside = false, x = fx * ar, y = fy;
+  for (var i = 0, j = P2.length - 1; i < P2.length; j = i++) {
+    var xi = P2[i][0] * ar, yi = P2[i][1], xj = P2[j][0] * ar, yj = P2[j][1];
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function boundsOf(c, ar) {
+  var r = alphaOf(c, ar, S.t.edit);
+  if (r.b !== null) return r.b || null;
+  var x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+  for (var j = 0; j < r.h; j++) {
+    var row = j * r.w;
+    for (var i = 0; i < r.w; i++) if (r.a[row + i] > 12) {
+      if (i < x0) x0 = i;
+      if (i > x1) x1 = i;
+      if (j < y0) y0 = j;
+      if (j > y1) y1 = j;
+    }
+  }
+  r.b = x1 < 0 ? 0 : [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+  return r.b || null;
+}
+function selClip() {
+  var c = C(S.sel[0]);
+  return editable(c) && S.t.edit >= c.start - 1e-9 && S.t.edit < cEnd(c) ? c : null;
+}
+function fracOf(cv, e) {
+  var b = contentBox(cv), r = cv.getBoundingClientRect(), k = r.width / Math.max(1, cv.offsetWidth), ox = (b[0] - cv.offsetLeft) * k, oy = (b[1] - cv.offsetTop) * k;
+  return { fx: (e.clientX - r.left - ox) / (b[2] * k), fy: (e.clientY - r.top - oy) / (b[3] * k), bw: b[2] * k, bh: b[3] * k, left: r.left + ox, top: r.top + oy };
+}
+var GEO = null;
+function geomOf(c, ar, cw, ch) {
+  S.t.edit;
+  var kf = c.kf ? Object.assign({}, c.kf) : null;
+  if (kf) delete kf.rot;
+  var flat = Object.assign({}, c, { rot: 0, kf });
+  var b = boundsOf(flat, ar);
+  if (!b) return null;
+  var px = 0.5 + propVal(c, "x") / 100, py = 0.5 + propVal(c, "y") / 100, a = propVal(c, "rot") * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+  var rot = function(fx, fy) {
+    var ux = (fx - px) * ar, uy = fy - py;
+    return [px + (ux * co - uy * si) / ar, py + ux * si + uy * co];
+  };
+  var gx = 6 / Math.max(1, cw), gy = 6 / Math.max(1, ch), x0 = b[0] - gx, y0 = b[1] - gy, x1 = b[0] + b[2] + gx, y1 = b[1] + b[3] + gy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  var pts = [[x0, y0], [mx, y0], [x1, y0], [x1, my], [x1, y1], [mx, y1], [x0, y1], [x0, my]].map(function(q) {
+    return rot(q[0], q[1]);
+  });
+  var rh = rot(mx, my - Math.max((y1 - y0) / 3, 48 / Math.max(1, ch)));
+  return { id: c.id, ar, piv: [px, py], ctr: rot(mx, my), pts, rh, a };
+}
+function toPx(q, o) {
+  return [q[0] * o.width, q[1] * o.height];
+}
+function drawSel() {
+  GEO = null;
+  if (!onPage() || E.playing) return;
+  var c = selClip();
+  if (!c) return;
+  [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
+    var base = o.previousElementSibling;
+    if (!base || !base.hasAttribute("data-prog")) return;
+    var cb = contentBox(base), zk = base.getBoundingClientRect().width / Math.max(1, base.offsetWidth), g = geomOf(c, base.width / base.height, cb[2] * zk, cb[3] * zk);
+    if (!g) return;
+    GEO = g;
+    var x = o.getContext("2d"), d = window.devicePixelRatio || 1, P2 = g.pts.map(function(q) {
+      return toPx(q, o);
+    }), C0 = toPx(g.ctr, o), R2 = toPx(g.rh, o);
+    x.save();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    var line = function(fn) {
+      x.beginPath();
+      fn();
+      x.lineWidth = 3 * d;
+      x.strokeStyle = "rgba(0,0,0,.35)";
+      x.stroke();
+      x.lineWidth = 1.25 * d;
+      x.strokeStyle = "#fff";
+      x.stroke();
+    };
+    line(function() {
+      [0, 2, 4, 6].forEach(function(i, k) {
+        if (k) x.lineTo(P2[i][0], P2[i][1]);
+        else x.moveTo(P2[i][0], P2[i][1]);
+      });
+      x.closePath();
+    });
+    line(function() {
+      x.moveTo(C0[0], C0[1]);
+      x.lineTo(R2[0], R2[1]);
+    });
+    var dot = function(q, r) {
+      x.beginPath();
+      x.arc(q[0], q[1], r * d, 0, Math.PI * 2);
+      x.fillStyle = "#fff";
+      x.fill();
+      x.lineWidth = 1.5 * d;
+      x.strokeStyle = "#2f6f73";
+      x.stroke();
+    };
+    P2.forEach(function(q) {
+      dot(q, 5);
+    });
+    dot(R2, 5);
+    dot(C0, 7);
+    x.restore();
+  });
+}
+function handleAt(f) {
+  var g = GEO;
+  if (!g) return null;
+  var near = function(q, r) {
+    return Math.hypot((f.fx - q[0]) * f.bw, (f.fy - q[1]) * f.bh) <= r;
+  };
+  if (near(g.rh, 9)) return "r";
+  for (var i = 0; i < 8; i++) if (near(g.pts[i], 9)) return "s" + i;
+  if (near(g.ctr, 10)) return "m";
+  return null;
+}
+var CURS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"];
+var ED = null;
+function closeEditor(keep) {
+  if (!ED) return;
+  var e = ED;
+  ED = null;
+  removeEventListener("pointerdown", e.out, true);
+  closePicker();
+  if (!keep) {
+    e.c.label = e.old;
+    if (e.oldRuns) e.c.runs = e.oldRuns;
+    else delete e.c.runs;
+  }
+  e.ta.remove();
+  changed();
+}
+function openEditor(c, cv, e) {
+  closeEditor(true);
+  var f = fracOf(cv, e), ar = cv.width / cv.height;
+  var kf = c.kf ? Object.assign({}, c.kf) : null;
+  if (kf) delete kf.rot;
+  var b = boundsOf(Object.assign({}, c, { rot: 0, kf }), ar) || [0.4, 0.45, 0.2, 0.1];
+  mark();
+  var sc = Math.max(0.01, propVal(c, "scale") / 100), rot = propVal(c, "rot");
+  var fsz = c.fsz || { "小": 0.042, "中": 0.055, "大": 0.075 }[c.sz || "中"] * 1080 || 59, k = f.bh / 1080 * sc;
+  var fs = fsz * k, lh = fs * ((c.lh || 135) / 100), lines = String(c.label || "").split("\n").length;
+  var al = c.align || (c.st === "credit" || c.st === "sub" || c.st === "center" ? "center" : "left");
+  var bx = f.left + b[0] * f.bw, bw = b[2] * f.bw, cyy = f.top + (b[1] + b[3] / 2) * f.bh, W2 = Math.max(bw + 4 * fs, f.bw * 1.2);
+  var left = al === "left" ? bx : al === "right" ? bx + bw - W2 : bx + bw / 2 - W2 / 2, top = cyy - lh * lines / 2;
+  var px = f.left + (0.5 + propVal(c, "x") / 100) * f.bw, py = f.top + (0.5 + propVal(c, "y") / 100) * f.bh;
+  var ta = document.createElement("textarea");
+  ta.className = "cvted";
+  ta.value = c.label || "";
+  ta.setAttribute("aria-label", "テロップの文字");
+  ta.spellcheck = false;
+  ta.wrap = "off";
+  ta.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + W2 + "px;height:" + lh * lines + "px;font:" + titleFont(c.font, c.weight, fs) + ";line-height:" + lh + "px;text-align:" + al + ";letter-spacing:" + (c.ls || 0) * k + "px;transform-origin:" + (px - left) + "px " + (py - top) + "px;transform:rotate(" + rot + "deg);caret-color:" + (c.look && typeof c.look.fill === "string" && c.look.fill.toLowerCase() !== "#ffffff" ? c.look.fill : "#4aa3ff");
+  document.body.appendChild(ta);
+  ED = { c, ta, old: c.label || "", oldRuns: c.runs ? JSON.parse(JSON.stringify(c.runs)) : null, sel: null };
+  ta.addEventListener("input", function() {
+    relabel(c, ta.value);
+    ta.style.height = lh * ta.value.split("\n").length + "px";
+    saveP();
+    redrawProg();
+    trackSel();
+  });
+  ["select", "keyup", "mouseup"].forEach(function(ev) {
+    ta.addEventListener(ev, function() {
+      setTimeout(trackSel, 0);
+    });
+  });
+  ta.addEventListener("keydown", function(ev) {
+    ev.stopPropagation();
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeEditor(false);
+    } else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      closeEditor(true);
+    }
+  });
+  ED.out = function(ev) {
+    if (ev.target !== ta && !(ev.target.closest && ev.target.closest('.cpkpop,[data-a="tLook"],[data-a="tcat"],[data-a="etab"],[data-in="tlook"],[data-cpk][data-k="look.fill"]'))) closeEditor(true);
+  };
+  addEventListener("pointerdown", ED.out, true);
+  redrawProg();
+  ta.focus();
+  ta.select();
+}
+function trackSel() {
+  if (!ED) return;
+  var ta = ED.ta;
+  if (document.activeElement === ta) ED.sel = ta.selectionStart !== ta.selectionEnd ? [ta.selectionStart, ta.selectionEnd] : null;
+}
+function reselect() {
+  if (!ED) return;
+  ED.ta.focus();
+  if (ED.sel) ED.ta.setSelectionRange(ED.sel[0], ED.sel[1]);
+}
+function styleSelection(pr) {
+  if (!ED || !ED.sel) return false;
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null });
+  saveP();
+  redrawProg();
+  setTimeout(reselect, 0);
+  return true;
+}
+function unstyleSelection() {
+  if (!ED || !ED.sel) return false;
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: null, lookId: null, fill: null });
+  saveP();
+  redrawProg();
+  setTimeout(reselect, 0);
+  return true;
+}
+function onColorBtn(e) {
+  var b = e.target.closest && e.target.closest('[data-cpk][data-k="look.fill"]');
+  if (!b) return;
+  if (ED && ED.sel && b.dataset.cid === ED.c.id) {
+    var c = ED.c, s0 = ED.sel[0], e0 = ED.sel[1], base = c.look && typeof c.look.fill === "string" ? c.look.fill : "#ffffff";
+    b._get = function() {
+      return runAt(c, s0).fill || base;
+    };
+    b._set = function(v) {
+      setRun(c, s0, e0, { fill: v });
+      saveP();
+      redrawProg();
+    };
+  } else {
+    delete b._get;
+    delete b._set;
+  }
+}
+var LAST$2 = { id: null, t: 0 };
+function dragHandle(c, hd, f, e) {
+  var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, "scale"), r0 = propVal(c, "rot");
+  var d0 = Math.max(1, Math.hypot(e.clientX - piv[0], e.clientY - piv[1])), a0 = Math.atan2(e.clientY - piv[1], e.clientX - piv[0]), moved = false;
+  var mv = function(ev) {
+    if (!moved) {
+      moved = true;
+      mark();
+      document.body.style.cursor = hd === "r" ? "grabbing" : CURS[+hd.slice(1)];
+    }
+    if (hd === "r") {
+      var da = (Math.atan2(ev.clientY - piv[1], ev.clientX - piv[0]) - a0) * 180 / Math.PI, r = r0 + da;
+      r = ((r + 180) % 360 + 360) % 360 - 180;
+      if (ev.shiftKey) r = Math.round(r / 15) * 15;
+      setProp(c.id, "rot", +r.toFixed(1));
+    } else {
+      var k = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0, sc = s0 * k;
+      if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
+      setProp(c.id, "scale", +Math.max(1, sc).toFixed(1));
+    }
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    document.body.style.cursor = "";
+    if (moved) changed();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
+function onDown(e) {
+  if (!onPage() || e.button !== 0 || S.trSel || ED) return;
+  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
+  if (!cv) return;
+  var f = fracOf(cv, e);
+  var hd = handleAt(f), sc0 = selClip();
+  if (hd && sc0 && hd !== "m") {
+    e.preventDefault();
+    return dragHandle(sc0, hd, f, e);
+  }
+  if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
+  var c = hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) || (hd === "m" ? sc0 : null);
+  if (!c || !editable(c)) return;
+  e.preventDefault();
+  var now = Date.now(), dbl = LAST$2.id === c.id && now - LAST$2.t < 450;
+  LAST$2 = { id: c.id, t: now };
+  if (dbl && c.type === "title" && c.st !== "shape") {
+    LAST$2 = { id: null, t: 0 };
+    openEditor(c, document.querySelector("canvas[data-prog]") || cv, e);
+    return;
+  }
+  if (S.sel[0] !== c.id) {
+    S.sel = selIds(c.id);
+    draw();
+  }
+  var x0 = propVal(c, "x"), y0 = propVal(c, "y"), sx = e.clientX, sy = e.clientY, moved = false;
+  var mv = function(ev) {
+    var dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (!moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return;
+      moved = true;
+      mark();
+      document.body.classList.add("cvmove");
+    }
+    if (ev.shiftKey) {
+      if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+      else dx = 0;
+    }
+    setProp(c.id, "x", +(x0 + dx / f.bw * 100).toFixed(2));
+    setProp(c.id, "y", +(y0 + dy / f.bh * 100).toFixed(2));
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    document.body.classList.remove("cvmove");
+    if (moved) changed();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
+var HOV = 0;
+function onMove(e) {
+  if (!onPage() || e.buttons || ED) return;
+  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
+  if (!cv) return;
+  if (HOV) return;
+  HOV = requestAnimationFrame(function() {
+    HOV = 0;
+    var f = fracOf(cv, e), hd = !S.trSel && handleAt(f);
+    if (hd) {
+      cv.style.cursor = hd === "r" ? "grab" : hd === "m" ? "move" : CURS[+hd.slice(1)];
+      return;
+    }
+    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) : null;
+    cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
+  });
+}
+function init$k() {
+  AFTER.push(drawSel);
+  document.addEventListener("click", onColorBtn, true);
+  document.addEventListener("pointerdown", onDown);
+  document.addEventListener("pointermove", onMove);
+}
 var RC = { on: false, count: 0, t: 0, lv: [0, 0], devs: null, dev: "", at: null, row: null, play: null, playId: null, web: null };
 function loadDevices() {
   if (RC.devs) return;
@@ -5909,7 +6616,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$l() {
+function init$j() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -5954,7 +6661,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$k() {
+function init$i() {
   ACT = {
     go,
     bin: function(v) {
@@ -6849,6 +7556,7 @@ function init$k() {
     tLook: function(v) {
       var pr = presetById(v);
       if (!pr) return;
+      if (styleSelection(pr)) return toast("選んだ文字を「" + pr.name + "」にしました");
       var lk = function() {
         return JSON.parse(JSON.stringify(pr.look));
       };
@@ -6932,6 +7640,7 @@ function init$k() {
       changed();
     },
     tLookOff: function() {
+      if (unstyleSelection()) return toast("選んだ文字を全体と同じ見た目に戻しました");
       var L = S.sel.map(C).filter(function(c) {
         return c && c.type === "title" && c.look;
       });
@@ -7662,7 +8371,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$j() {
+function init$h() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -7997,7 +8706,10 @@ function titleForm(c) {
   }).join("") + "</span></div>") + '<div class="fg"><span>揃え</span><span class="seg">' + [["left", "左"], ["center", "中央"], ["right", "右"]].map(function(x) {
     var cur = c.align || (c.st === "credit" || c.st === "sub" || c.st === "center" ? "center" : "left");
     return btn(x[1], "tSet", "align|" + x[0], "s" + (cur === x[0] ? " on" : ""));
-  }).join("") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + '<div class="fg"><span>スタイル</span><span class="row" style="gap:8px;min-width:0">' + (c.look ? '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h((presetById(c.lookId) || { name: "カスタム" }).name) + "</span>" + btn("外す", "tLookOff", "", "s") : '<span class="mu">なし</span>') + '</span></div><div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
+  }).join("") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
+  '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>' + (c.look && !presetById(c.lookId) ? '<option value="custom" selected>カスタム</option>' : "") + TITLE_PRESETS.map(function(p) {
+    return '<option value="' + p.id + '"' + (c.look && c.lookId === p.id ? " selected" : "") + ">" + h(p.name) + "</option>";
+  }).join("") + '</select></div><div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
 }
 function fontRow(c) {
   var cur = c.font || "gothic", sys = systemFonts(), st = systemFontsState(), desk = !!HOST;
@@ -8127,7 +8839,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$i() {
+function init$g() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -8544,7 +9256,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$h() {
+function init$f() {
   EPS = 1e-6;
 }
 var KB;
@@ -8672,7 +9384,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$g() {
+function init$e() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -8958,7 +9670,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$f() {
+function init$d() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -9355,7 +10067,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$e() {
+function init$c() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -10335,7 +11047,7 @@ function progStop() {
   redrawProg();
   syncPlayBtn();
 }
-function init$d() {
+function init$b() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -10553,7 +11265,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$c() {
+function init$a() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -10768,11 +11480,11 @@ function go(p) {
   persist();
   draw();
 }
-function init$b() {
+function init$9() {
   lastPage = null;
 }
 var PW, PW_DEF;
-var DRAG$1 = null, LAST$2 = null;
+var DRAG$1 = null, LAST$1 = null;
 function pw(k) {
   return PW[k] || PW_DEF[k];
 }
@@ -10789,7 +11501,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$a() {
+function init$8() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -10805,14 +11517,14 @@ function init$a() {
     e.preventDefault();
     e.stopPropagation();
     var pn = h2.parentElement, now = Date.now();
-    if (LAST$2 && LAST$2.k === h2.dataset.split && now - LAST$2.t < 400) {
-      LAST$2 = null;
+    if (LAST$1 && LAST$1.k === h2.dataset.split && now - LAST$1.t < 400) {
+      LAST$1 = null;
       delete PW[h2.dataset.split];
       save();
       draw();
       return;
     }
-    LAST$2 = { k: h2.dataset.split, t: now };
+    LAST$1 = { k: h2.dataset.split, t: now };
     DRAG$1 = { k: h2.dataset.split, x: e.clientX, w: pn.getBoundingClientRect().width / SCALE, pn, h: h2, left: h2.classList.contains("l") };
     h2.classList.add("on");
     document.body.classList.add("resizing");
@@ -10831,7 +11543,7 @@ function init$a() {
     DRAG$1 = null;
     document.body.classList.remove("resizing");
     if (moved) {
-      LAST$2 = null;
+      LAST$1 = null;
       save();
       draw();
     }
@@ -10847,7 +11559,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$9() {
+function init$7() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -10923,7 +11635,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$8() {
+function init$6() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -11057,7 +11769,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$7() {
+function init$5() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -11149,7 +11861,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$6() {
+function init$4() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -11542,67 +12254,6 @@ function init$6() {
     changed();
   });
 }
-function styleArray(label, runs) {
-  var n = String(label || "").length, a = new Array(n);
-  for (var i = 0; i < n; i++) a[i] = null;
-  (runs || []).forEach(function(r) {
-    for (var i2 = Math.max(0, r.s); i2 < Math.min(n, r.e); i2++) a[i2] = r.st;
-  });
-  return a;
-}
-function compress(a) {
-  var out = [], key = function(x) {
-    return x ? JSON.stringify(x) : "";
-  };
-  for (var i = 0; i < a.length; i++) {
-    var st = a[i] && Object.keys(a[i]).length ? a[i] : null;
-    if (!st) continue;
-    var last2 = out[out.length - 1];
-    if (last2 && last2.e === i && key(last2.st) === key(st)) last2.e = i + 1;
-    else out.push({ s: i, e: i + 1, st });
-  }
-  return out;
-}
-function setRun(c, s, e, patch) {
-  var a = styleArray(c.label, c.runs);
-  for (var i = Math.max(0, s); i < Math.min(a.length, e); i++) {
-    if (!patch) {
-      a[i] = null;
-      continue;
-    }
-    var o = Object.assign({}, a[i] || {});
-    Object.keys(patch).forEach(function(k) {
-      if (patch[k] == null) delete o[k];
-      else o[k] = patch[k];
-    });
-    a[i] = o;
-  }
-  var r = compress(a);
-  if (r.length) c.runs = r;
-  else delete c.runs;
-}
-function runAt(c, s) {
-  var a = styleArray(c.label, c.runs);
-  return a[Math.max(0, Math.min(a.length - 1, s))] || {};
-}
-function relabel(c, next) {
-  var old = String(c.label || "");
-  next = String(next || "");
-  if (!c.runs || !c.runs.length || old === next) {
-    c.label = next;
-    return;
-  }
-  var a = styleArray(old, c.runs), p = 0, q = 0;
-  while (p < old.length && p < next.length && old[p] === next[p]) p++;
-  while (q < old.length - p && q < next.length - p && old[old.length - 1 - q] === next[next.length - 1 - q]) q++;
-  var ins = next.length - p - q, inh = p > 0 ? a[p - 1] : null, b = a.slice(0, p);
-  for (var i = 0; i < ins; i++) b.push(inh);
-  b = b.concat(a.slice(old.length - q));
-  c.label = next;
-  var r = compress(b);
-  if (r.length) c.runs = r;
-  else delete c.runs;
-}
 function dtHas(e, t) {
   return [].indexOf.call(e.dataTransfer.types, t) >= 0;
 }
@@ -11778,7 +12429,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$5() {
+function init$3() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -12138,6 +12789,11 @@ function init$5() {
         if (key === "mkS" && !cc.mkS) delete cc.mkS;
         changed();
       }
+    } else if (k === "tlook") {
+      var lv = e.target.value;
+      if (lv === "custom") return;
+      if (lv) ACT.tLook(lv);
+      else ACT.tLookOff();
     } else if (k === "trTarget") {
       S.trTarget = e.target.value;
     } else if (k === "kfProp") {
@@ -12323,7 +12979,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init$4() {
+function init$2() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -12372,260 +13028,7 @@ function init$4() {
     });
   });
 }
-var PRESET = ["#ffffff", "#d9d9d9", "#8c8c8c", "#404040", "#000000", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#30b0ff", "#007aff", "#5856d6", "#af52de", "#ff2d55", "#a2845e"];
-var POP = null;
-var DROP = '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><path d="M15.7 2.3a2.5 2.5 0 0 0-3.5 0l-2 2-.9-.9a.8.8 0 0 0-1.1 1.1l.6.6-6.1 6.1a1.6 1.6 0 0 0-.4.8L2 14.6l-.7.7a.8.8 0 0 0 1.1 1.1l.7-.7 2.6-.3a1.6 1.6 0 0 0 .8-.4l6.1-6.1.6.6a.8.8 0 0 0 1.1-1.1l-.9-.9 2-2a2.5 2.5 0 0 0 .3-3.2zM5.4 13.7l-1.8.2.2-1.8 6-6 1.6 1.6z"/></svg>';
-function hexToRgb(hex) {
-  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
-  return [v >> 16 & 255, v >> 8 & 255, v & 255];
-}
-function rgbToHex(r, g, b) {
-  return "#" + [r, g, b].map(function(x) {
-    return ("0" + Math.max(0, Math.min(255, Math.round(x))).toString(16)).slice(-2);
-  }).join("");
-}
-function hexToHsv(hex) {
-  var c = hexToRgb(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
-  if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [hh * 60, mx ? d / mx : 0, mx];
-}
-function hsvToHex(hh, s, v) {
-  var f = function(n) {
-    var k = (n + hh / 60) % 6;
-    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
-  };
-  return rgbToHex(f(5) * 255, f(3) * 255, f(1) * 255);
-}
-function recent() {
-  try {
-    return JSON.parse(localStorage.getItem("matsuko.recentColors") || "[]");
-  } catch (e) {
-    return [];
-  }
-}
-function remember(hex) {
-  try {
-    var L = recent().filter(function(x) {
-      return x !== hex;
-    });
-    L.unshift(hex);
-    localStorage.setItem("matsuko.recentColors", JSON.stringify(L.slice(0, 8)));
-  } catch (e) {
-  }
-}
-function closePicker() {
-  if (!POP) return;
-  var p = POP;
-  POP = null;
-  stopPreviewPick();
-  p.el.remove();
-  removeEventListener("pointerdown", p.out, true);
-  removeEventListener("keydown", p.key, true);
-  if (p.dirty) {
-    remember(p.hex);
-    changed();
-  }
-}
-var PICK = null;
-function stopPreviewPick() {
-  if (!PICK) return;
-  removeEventListener("pointerdown", PICK, true);
-  PICK = null;
-  document.body.classList.remove("cpkpicking");
-}
-function previewPick(done) {
-  stopPreviewPick();
-  document.body.classList.add("cpkpicking");
-  PICK = function(e) {
-    var cv = e.target.closest && e.target.closest("canvas[data-prog],canvas[data-progtop],canvas[data-trov]");
-    if (!cv) {
-      if (!(e.target.closest && e.target.closest(".cpkpop"))) stopPreviewPick();
-      return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-    var base = cv.hasAttribute("data-prog") ? cv : cv.parentElement.querySelector("canvas[data-prog]"), top = base.nextElementSibling && base.nextElementSibling.hasAttribute("data-progtop") ? base.nextElementSibling : null;
-    var at = function(c) {
-      var r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * c.width), y = Math.floor((e.clientY - r.top) / r.height * c.height);
-      if (x < 0 || y < 0 || x >= c.width || y >= c.height) return null;
-      return c.getContext("2d").getImageData(x, y, 1, 1).data;
-    };
-    var b = at(base) || [0, 0, 0, 255], t = top && at(top), a = t ? t[3] / 255 : 0;
-    var px = [b[0] * (1 - a) + (t ? t[0] : 0) * a, b[1] * (1 - a) + (t ? t[1] : 0) * a, b[2] * (1 - a) + (t ? t[2] : 0) * a];
-    stopPreviewPick();
-    done(rgbToHex(px[0], px[1], px[2]));
-  };
-  addEventListener("pointerdown", PICK, true);
-}
-function openPicker(btn2) {
-  closePicker();
-  var host = hostById(btn2.dataset.cid), key = btn2.dataset.k || "";
-  if (!host && !btn2._set) return;
-  var path = key.split("."), get = btn2._get || function() {
-    var o = host;
-    for (var i = 0; i < path.length; i++) {
-      if (o == null) return null;
-      o = o[path[i]];
-    }
-    return o;
-  };
-  var set = btn2._set || function(v) {
-    var o = host;
-    for (var i = 0; i < path.length - 1; i++) {
-      if (o[path[i]] == null || typeof o[path[i]] !== "object") o[path[i]] = {};
-      o = o[path[i]];
-    }
-    o[path[path.length - 1]] = v;
-  };
-  var hex = String(get() || btn2.dataset.v || "#ffffff").toLowerCase(), hsv = hexToHsv(hex);
-  var el = document.createElement("div");
-  el.className = "cpkpop";
-  el.setAttribute("role", "dialog");
-  el.setAttribute("aria-label", "色を選ぶ");
-  var sw = function(c) {
-    return '<button class="cpksw" style="--c:' + c + '" data-c="' + c + '" aria-label="' + c + '" title="' + c + '"></button>';
-  };
-  el.innerHTML = '<div class="cpkarea" role="slider" aria-label="鮮やかさと明るさ" tabindex="0"><div class="cpkh cpkah"><i></i></div></div><div class="cpkslider" role="slider" aria-label="色相" tabindex="0"><div class="cpkh cpksh"><i></i></div></div><div class="cpkfields"><label class="cpkf cpkfhex"><span>16 進数</span><input class="cpkin" data-f="hex" maxlength="7" spellcheck="false"></label><label class="cpkf"><span>R</span><input class="cpkin" data-f="r" inputmode="numeric"></label><label class="cpkf"><span>G</span><input class="cpkin" data-f="g" inputmode="numeric"></label><label class="cpkf"><span>B</span><input class="cpkin" data-f="b" inputmode="numeric"></label><button class="cpkdrop" aria-label="スポイト" title="スポイト">' + DROP + '</button></div><div class="cpkcap">スウォッチ</div><div class="cpkgrid">' + PRESET.map(sw).join("") + "</div>" + (recent().length ? '<div class="cpkcap">最近使った色</div><div class="cpkgrid">' + recent().map(sw).join("") + "</div>" : "");
-  document.body.appendChild(el);
-  var r = btn2.getBoundingClientRect(), w = el.offsetWidth, hgt = el.offsetHeight;
-  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
-  el.style.top = (r.bottom + hgt + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)) + "px";
-  var area = el.querySelector(".cpkarea"), slider = el.querySelector(".cpkslider"), ah = el.querySelector(".cpkah"), sh = el.querySelector(".cpksh"), ins = el.querySelectorAll(".cpkin");
-  var p = POP = { el, hex, dirty: false };
-  function paint() {
-    area.style.setProperty("--hue", "hsl(" + hsv[0] + ",100%,50%)");
-    ah.style.left = hsv[1] * 100 + "%";
-    ah.style.top = (1 - hsv[2]) * 100 + "%";
-    ah.style.setProperty("--c", p.hex);
-    sh.style.left = hsv[0] / 360 * 100 + "%";
-    sh.style.setProperty("--c", "hsl(" + hsv[0] + ",100%,50%)");
-    var rgb2 = hexToRgb(p.hex);
-    ins.forEach(function(i) {
-      if (document.activeElement === i) return;
-      var f = i.dataset.f;
-      i.value = f === "hex" ? p.hex : rgb2["rgb".indexOf(f)];
-    });
-  }
-  function apply(h2, keepHsv) {
-    h2 = h2.toLowerCase();
-    if (!keepHsv) hsv = hexToHsv(h2);
-    if (h2 !== p.hex || !p.dirty) {
-      if (!p.dirty) {
-        mark();
-        p.dirty = true;
-      }
-      p.hex = h2;
-      set(h2);
-      btn2.style.background = h2;
-      btn2.dataset.v = h2;
-      redrawProg();
-      saveP();
-    }
-    paint();
-  }
-  function drag(target, handle, fn) {
-    target.addEventListener("pointerdown", function(e) {
-      e.preventDefault();
-      target.focus();
-      var rr = target.getBoundingClientRect();
-      handle.classList.add("drag");
-      var mv = function(ev) {
-        fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height)));
-      };
-      var up = function() {
-        handle.classList.remove("drag");
-        removeEventListener("pointermove", mv);
-        removeEventListener("pointerup", up);
-      };
-      mv(e);
-      addEventListener("pointermove", mv);
-      addEventListener("pointerup", up);
-    });
-  }
-  drag(area, ah, function(x, y) {
-    hsv[1] = x;
-    hsv[2] = 1 - y;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
-  });
-  drag(slider, sh, function(x) {
-    hsv[0] = x * 359.9;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
-  });
-  area.addEventListener("keydown", function(e) {
-    var d = e.shiftKey ? 0.1 : 0.01, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] }[e.key];
-    if (!m) return;
-    e.preventDefault();
-    hsv[1] = Math.max(0, Math.min(1, hsv[1] + m[0]));
-    hsv[2] = Math.max(0, Math.min(1, hsv[2] + m[1]));
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
-  });
-  slider.addEventListener("keydown", function(e) {
-    var d = e.shiftKey ? 10 : 1, m = { ArrowLeft: -d, ArrowRight: d, ArrowDown: -d, ArrowUp: d }[e.key];
-    if (m == null) return;
-    e.preventDefault();
-    hsv[0] = (hsv[0] + m + 360) % 360;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
-  });
-  el.addEventListener("click", function(e) {
-    var b = e.target.closest(".cpksw");
-    if (b) return apply(b.dataset.c);
-    if (e.target.closest(".cpkdrop")) {
-      if (window.EyeDropper) {
-        new EyeDropper().open().then(function(res) {
-          if (POP === p && res && res.sRGBHex) apply(res.sRGBHex.slice(0, 7));
-        }).catch(function() {
-        });
-      } else {
-        toast("プレビューの上を押すと、その色を取ります");
-        previewPick(function(c) {
-          if (POP === p) apply(c);
-        });
-      }
-    }
-  });
-  ins.forEach(function(i) {
-    i.addEventListener("input", function() {
-      var f = i.dataset.f;
-      if (f === "hex") {
-        var v = i.value.trim();
-        if (v[0] !== "#") v = "#" + v;
-        if (/^#[0-9a-f]{6}$/i.test(v)) apply(v);
-        return;
-      }
-      var rgb2 = hexToRgb(p.hex), n = parseInt(i.value, 10);
-      if (isNaN(n)) return;
-      rgb2["rgb".indexOf(f)] = Math.max(0, Math.min(255, n));
-      apply(rgbToHex(rgb2[0], rgb2[1], rgb2[2]));
-    });
-    i.addEventListener("blur", paint);
-  });
-  p.out = function(e) {
-    if (PICK) return;
-    if (!el.contains(e.target) && e.target !== btn2) closePicker();
-  };
-  p.key = function(e) {
-    if (e.key === "Escape" || e.key === "Enter" && !e.target.closest(".cpkarea,.cpkslider")) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (PICK) stopPreviewPick();
-      else closePicker();
-    }
-  };
-  addEventListener("pointerdown", p.out, true);
-  addEventListener("keydown", p.key, true);
-  paint();
-}
-function init$3() {
-  document.addEventListener("click", function(e) {
-    var b = e.target.closest && e.target.closest("[data-cpk]");
-    if (!b) return;
-    e.preventDefault();
-    if (POP && POP.btn === b) return closePicker();
-    openPicker(b);
-    if (POP) POP.btn = b;
-  });
-}
-var LAST$1 = null;
+var LAST = null;
 var W = null;
 function canPreview(m) {
   return !!m && !!m.url && !m.loading && (m.k === "映像" || m.k === "音声" || m.k === "テイク");
@@ -12654,18 +13057,18 @@ function openPlayer(id, key) {
   if (!canPreview(m)) return toast(m.url || m.loading ? "この素材は再生できません" : "ファイルを読み込んでいない素材は再生できません");
   stopAll();
   if (HOST && HOST.player) {
-    if (key && LAST$1 === id) {
+    if (key && LAST === id) {
       HOST.player.toggle().then(function(ok) {
         if (!ok) {
-          LAST$1 = null;
+          LAST = null;
           openPlayer(id);
         }
       });
       return;
     }
-    LAST$1 = id;
+    LAST = id;
     HOST.player.open(m.url, m.n, m.k !== "映像").catch(function(e) {
-      LAST$1 = null;
+      LAST = null;
       toast(String(e));
     });
     return;
@@ -12716,7 +13119,7 @@ function openPlayer(id, key) {
     addEventListener("pointerup", up);
   });
 }
-function init$2() {
+function init$1() {
   addEventListener("keydown", function(e) {
     if (!W) return;
     var t = e.target, tag = t && t.tagName;
@@ -12889,7 +13292,7 @@ function itemsFor(t) {
   if (q("canvas[data-prog],canvas[data-progtop],canvas[data-trov],[data-srcbox],[data-scrub],video,.mon")) return monitorItems();
   return pageItems();
 }
-function init$1() {
+function init() {
   addEventListener("contextmenu", function(e) {
     if (e.defaultPrevented) return;
     e.preventDefault();
@@ -12993,472 +13396,41 @@ function init$1() {
     }
   });
 }
-var SW = 640, SC = null;
-function scratch(w, h2) {
-  SC = SC || document.createElement("canvas");
-  if (SC.width !== w || SC.height !== h2) {
-    SC.width = w;
-    SC.height = h2;
-  }
-  var x = SC.getContext("2d");
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  x.globalAlpha = 1;
-  x.globalCompositeOperation = "source-over";
-  x.clearRect(0, 0, w, h2);
-  return x;
-}
-function onPage() {
-  return S.page === "edit" || S.page === "fx";
-}
-function editable(c) {
-  return c && (c.type === "media" || c.type === "title" && c.st !== "credit") && !locked(c);
-}
-function layers(t) {
-  var out = [];
-  vTracks().forEach(function(tr) {
-    if (tr.hide) return;
-    P.clips.forEach(function(c) {
-      if (c.tr === tr.id && t >= c.start - 1e-9 && t < cEnd(c) && (c.type === "media" || c.type === "title")) out.push(c);
-    });
-  });
-  return out;
-}
-var AC = /* @__PURE__ */ new Map();
-function alphaOf(c, ar, t) {
-  var key = ar.toFixed(4) + "|" + t.toFixed(3) + "|" + JSON.stringify(c);
-  var hit = AC.get(key);
-  if (hit) return hit;
-  var w = SW, h2 = Math.max(1, Math.round(SW / ar)), x = scratch(w, h2);
-  if (c.type === "title") drawTitleClip(x, w, h2, c, t);
-  else drawClip(x, w, h2, c, t);
-  var d = x.getImageData(0, 0, w, h2).data, a = new Uint8Array(w * h2);
-  for (var i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
-  var r = { w, h: h2, a, b: null };
-  AC.set(key, r);
-  if (AC.size > 24) AC.delete(AC.keys().next().value);
-  return r;
-}
-function hitAt(fx, fy, ar, cw, ch) {
-  var t = S.t.edit, L = layers(t);
-  for (var i = 0; i < L.length; i++) {
-    if (L[i].type === "title") {
-      var g = geomOf(L[i], ar, cw || 640, ch || 360);
-      if (g && inPoly(fx, fy, [0, 2, 4, 6].map(function(k) {
-        return g.pts[k];
-      }), ar)) return L[i];
-      continue;
-    }
-    var r = alphaOf(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
-    if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
-    if (r.a[py * r.w + px] > 12) return L[i];
-  }
-  return null;
-}
-function inPoly(fx, fy, P2, ar) {
-  var inside = false, x = fx * ar, y = fy;
-  for (var i = 0, j = P2.length - 1; i < P2.length; j = i++) {
-    var xi = P2[i][0] * ar, yi = P2[i][1], xj = P2[j][0] * ar, yj = P2[j][1];
-    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-function boundsOf(c, ar) {
-  var r = alphaOf(c, ar, S.t.edit);
-  if (r.b !== null) return r.b || null;
-  var x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
-  for (var j = 0; j < r.h; j++) {
-    var row = j * r.w;
-    for (var i = 0; i < r.w; i++) if (r.a[row + i] > 12) {
-      if (i < x0) x0 = i;
-      if (i > x1) x1 = i;
-      if (j < y0) y0 = j;
-      if (j > y1) y1 = j;
-    }
-  }
-  r.b = x1 < 0 ? 0 : [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
-  return r.b || null;
-}
-function selClip() {
-  var c = C(S.sel[0]);
-  return editable(c) && S.t.edit >= c.start - 1e-9 && S.t.edit < cEnd(c) ? c : null;
-}
-function fracOf(cv, e) {
-  var b = contentBox(cv), r = cv.getBoundingClientRect(), k = r.width / Math.max(1, cv.offsetWidth), ox = (b[0] - cv.offsetLeft) * k, oy = (b[1] - cv.offsetTop) * k;
-  return { fx: (e.clientX - r.left - ox) / (b[2] * k), fy: (e.clientY - r.top - oy) / (b[3] * k), bw: b[2] * k, bh: b[3] * k, left: r.left + ox, top: r.top + oy };
-}
-var GEO = null;
-function geomOf(c, ar, cw, ch) {
-  S.t.edit;
-  var kf = c.kf ? Object.assign({}, c.kf) : null;
-  if (kf) delete kf.rot;
-  var flat = Object.assign({}, c, { rot: 0, kf });
-  var b = boundsOf(flat, ar);
-  if (!b) return null;
-  var px = 0.5 + propVal(c, "x") / 100, py = 0.5 + propVal(c, "y") / 100, a = propVal(c, "rot") * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
-  var rot = function(fx, fy) {
-    var ux = (fx - px) * ar, uy = fy - py;
-    return [px + (ux * co - uy * si) / ar, py + ux * si + uy * co];
-  };
-  var gx = 6 / Math.max(1, cw), gy = 6 / Math.max(1, ch), x0 = b[0] - gx, y0 = b[1] - gy, x1 = b[0] + b[2] + gx, y1 = b[1] + b[3] + gy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  var pts = [[x0, y0], [mx, y0], [x1, y0], [x1, my], [x1, y1], [mx, y1], [x0, y1], [x0, my]].map(function(q) {
-    return rot(q[0], q[1]);
-  });
-  var rh = rot(mx, my - Math.max((y1 - y0) / 3, 48 / Math.max(1, ch)));
-  return { id: c.id, ar, piv: [px, py], ctr: rot(mx, my), pts, rh, a };
-}
-function toPx(q, o) {
-  return [q[0] * o.width, q[1] * o.height];
-}
-function drawSel() {
-  GEO = null;
-  if (!onPage() || E.playing) return;
-  var c = selClip();
-  if (!c) return;
-  [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
-    var base = o.previousElementSibling;
-    if (!base || !base.hasAttribute("data-prog")) return;
-    var cb = contentBox(base), zk = base.getBoundingClientRect().width / Math.max(1, base.offsetWidth), g = geomOf(c, base.width / base.height, cb[2] * zk, cb[3] * zk);
-    if (!g) return;
-    GEO = g;
-    var x = o.getContext("2d"), d = window.devicePixelRatio || 1, P2 = g.pts.map(function(q) {
-      return toPx(q, o);
-    }), C0 = toPx(g.ctr, o), R2 = toPx(g.rh, o);
-    x.save();
-    x.setTransform(1, 0, 0, 1, 0, 0);
-    var line = function(fn) {
-      x.beginPath();
-      fn();
-      x.lineWidth = 3 * d;
-      x.strokeStyle = "rgba(0,0,0,.35)";
-      x.stroke();
-      x.lineWidth = 1.25 * d;
-      x.strokeStyle = "#fff";
-      x.stroke();
-    };
-    line(function() {
-      [0, 2, 4, 6].forEach(function(i, k) {
-        if (k) x.lineTo(P2[i][0], P2[i][1]);
-        else x.moveTo(P2[i][0], P2[i][1]);
-      });
-      x.closePath();
-    });
-    line(function() {
-      x.moveTo(C0[0], C0[1]);
-      x.lineTo(R2[0], R2[1]);
-    });
-    var dot = function(q, r) {
-      x.beginPath();
-      x.arc(q[0], q[1], r * d, 0, Math.PI * 2);
-      x.fillStyle = "#fff";
-      x.fill();
-      x.lineWidth = 1.5 * d;
-      x.strokeStyle = "#2f6f73";
-      x.stroke();
-    };
-    P2.forEach(function(q) {
-      dot(q, 5);
-    });
-    dot(R2, 5);
-    dot(C0, 7);
-    x.restore();
-  });
-}
-function handleAt(f) {
-  var g = GEO;
-  if (!g) return null;
-  var near = function(q, r) {
-    return Math.hypot((f.fx - q[0]) * f.bw, (f.fy - q[1]) * f.bh) <= r;
-  };
-  if (near(g.rh, 9)) return "r";
-  for (var i = 0; i < 8; i++) if (near(g.pts[i], 9)) return "s" + i;
-  if (near(g.ctr, 10)) return "m";
-  return null;
-}
-var CURS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"];
-var ED = null;
-function closeEditor(keep) {
-  if (!ED) return;
-  var e = ED;
-  ED = null;
-  removeEventListener("pointerdown", e.out, true);
-  closePicker();
-  if (e.bar) e.bar.remove();
-  if (!keep) {
-    e.c.label = e.old;
-    if (e.oldRuns) e.c.runs = e.oldRuns;
-    else delete e.c.runs;
-  }
-  e.ta.remove();
-  changed();
-}
-function openEditor(c, cv, e) {
-  closeEditor(true);
-  var f = fracOf(cv, e), ar = cv.width / cv.height;
-  var kf = c.kf ? Object.assign({}, c.kf) : null;
-  if (kf) delete kf.rot;
-  var b = boundsOf(Object.assign({}, c, { rot: 0, kf }), ar) || [0.4, 0.45, 0.2, 0.1];
-  mark();
-  var sc = Math.max(0.01, propVal(c, "scale") / 100), rot = propVal(c, "rot");
-  var fsz = c.fsz || { "小": 0.042, "中": 0.055, "大": 0.075 }[c.sz || "中"] * 1080 || 59, k = f.bh / 1080 * sc;
-  var fs = fsz * k, lh = fs * ((c.lh || 135) / 100), lines = String(c.label || "").split("\n").length;
-  var al = c.align || (c.st === "credit" || c.st === "sub" || c.st === "center" ? "center" : "left");
-  var bx = f.left + b[0] * f.bw, bw = b[2] * f.bw, cyy = f.top + (b[1] + b[3] / 2) * f.bh, W2 = Math.max(bw + 4 * fs, f.bw * 1.2);
-  var left = al === "left" ? bx : al === "right" ? bx + bw - W2 : bx + bw / 2 - W2 / 2, top = cyy - lh * lines / 2;
-  var px = f.left + (0.5 + propVal(c, "x") / 100) * f.bw, py = f.top + (0.5 + propVal(c, "y") / 100) * f.bh;
-  var ta = document.createElement("textarea");
-  ta.className = "cvted";
-  ta.value = c.label || "";
-  ta.setAttribute("aria-label", "テロップの文字");
-  ta.spellcheck = false;
-  ta.wrap = "off";
-  ta.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + W2 + "px;height:" + lh * lines + "px;font:" + titleFont(c.font, c.weight, fs) + ";line-height:" + lh + "px;text-align:" + al + ";letter-spacing:" + (c.ls || 0) * k + "px;transform-origin:" + (px - left) + "px " + (py - top) + "px;transform:rotate(" + rot + "deg);caret-color:" + (c.look && typeof c.look.fill === "string" && c.look.fill.toLowerCase() !== "#ffffff" ? c.look.fill : "#4aa3ff");
-  document.body.appendChild(ta);
-  ED = { c, ta, old: c.label || "", oldRuns: c.runs ? JSON.parse(JSON.stringify(c.runs)) : null, sel: null };
-  ta.addEventListener("input", function() {
-    relabel(c, ta.value);
-    ta.style.height = lh * ta.value.split("\n").length + "px";
-    saveP();
-    redrawProg();
-    syncBar();
-  });
-  ["select", "keyup", "mouseup"].forEach(function(ev) {
-    ta.addEventListener(ev, function() {
-      setTimeout(syncBar, 0);
-    });
-  });
-  ta.addEventListener("keydown", function(ev) {
-    ev.stopPropagation();
-    if (ev.key === "Escape") {
-      ev.preventDefault();
-      closeEditor(false);
-    } else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
-      ev.preventDefault();
-      closeEditor(true);
-    }
-  });
-  ED.out = function(ev) {
-    if (ev.target !== ta && !(ev.target.closest && ev.target.closest(".rtbar,.cpkpop"))) closeEditor(true);
-  };
-  addEventListener("pointerdown", ED.out, true);
-  redrawProg();
-  ta.focus();
-  ta.select();
-}
-function syncBar() {
-  if (!ED) return;
-  var ta = ED.ta, s = ta.selectionStart, e = ta.selectionEnd;
-  if (document.activeElement === ta) ED.sel = s !== e ? [s, e] : null;
-  if (!ED.sel) {
-    if (ED.bar) {
-      ED.bar.remove();
-      ED.bar = null;
-    }
-    return;
-  }
-  var c = ED.c, st = runAt(c, ED.sel[0]);
-  var bar = ED.bar;
-  if (!bar) {
-    bar = ED.bar = document.createElement("div");
-    bar.className = "rtbar";
-    bar.setAttribute("role", "toolbar");
-    bar.setAttribute("aria-label", "選んだ文字の見た目");
-    document.body.appendChild(bar);
-    bar.addEventListener("change", onBar);
-    bar.addEventListener("click", onBar);
-  }
-  var fill = st.fill || (c.look && typeof c.look.fill === "string" ? c.look.fill : "#ffffff"), opt = function(v, l, cur) {
-    return '<option value="' + v + '"' + (String(cur) === String(v) ? " selected" : "") + ">" + l + "</option>";
-  };
-  bar.innerHTML = '<button class="cpk rtc" aria-label="選んだ文字の色" title="色" style="background:' + fill + '"></button><select class="inp" data-rt="font" aria-label="フォント">' + opt("", "フォント", st.font || "") + TITLE_FONTS.map(function(f) {
-    return opt(f.id, f.name.replace(/（.*）/, ""), st.font || "");
-  }).join("") + '</select><select class="inp" data-rt="weight" aria-label="太さ">' + opt("", "太さ", st.weight || "") + [[400, "細め"], [700, "標準"], [900, "極太"]].map(function(w) {
-    return opt(w[0], w[1], st.weight || "");
-  }).join("") + '</select><select class="inp" data-rt="size" aria-label="大きさ">' + [50, 75, 100, 125, 150, 200, 300].map(function(z) {
-    return opt(z, z + "%", st.size || 100);
-  }).join("") + '</select><select class="inp" data-rt="look" aria-label="スタイル">' + opt("", "スタイル", st.lookId || "") + TITLE_PRESETS.map(function(p) {
-    return opt(p.id, p.name, st.lookId || "");
-  }).join("") + '</select><button class="b s" data-rt="reset" aria-label="選んだ文字を全体と同じ見た目に戻す">戻す</button>';
-  var cb = bar.querySelector(".rtc");
-  cb._get = function() {
-    return runAt(ED.c, ED.sel[0]).fill || fill;
-  };
-  cb._set = function(v) {
-    applyRun({ fill: v }, true);
-  };
-  cb.dataset.cpk = "";
-  cb.dataset.v = fill;
-  var r = ta.getBoundingClientRect(), bw = bar.offsetWidth, bh = bar.offsetHeight;
-  bar.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + "px";
-  bar.style.top = (r.top - bh - 44 > 8 ? r.top - bh - 44 : r.bottom + 12) + "px";
-}
-function applyRun(patch, live) {
-  if (!ED || !ED.sel) return;
-  var c = ED.c;
-  setRun(c, ED.sel[0], ED.sel[1], patch);
-  saveP();
-  redrawProg();
-  if (!live) {
-    ED.ta.focus();
-    ED.ta.setSelectionRange(ED.sel[0], ED.sel[1]);
-    syncBar();
-  }
-}
-function onBar(e) {
-  var t = e.target, k = t.dataset && t.dataset.rt;
-  if (!k) return;
-  if (e.type === "click" && k !== "reset") return;
-  if (k === "reset") return applyRun(null);
-  var v = t.value;
-  if (k === "font") {
-    var pf = { font: v || null };
-    if (v && fontById(v).weight) pf.weight = null;
-    applyRun(pf);
-  } else if (k === "weight") applyRun({ weight: v ? +v : null });
-  else if (k === "size") applyRun({ size: +v === 100 ? null : +v });
-  else if (k === "look") {
-    var pr = TITLE_PRESETS.filter(function(p) {
-      return p.id === v;
-    })[0];
-    applyRun(pr ? { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null } : { look: null, lookId: null });
-  }
-}
-var LAST = { id: null, t: 0 };
-function dragHandle(c, hd, f, e) {
-  var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, "scale"), r0 = propVal(c, "rot");
-  var d0 = Math.max(1, Math.hypot(e.clientX - piv[0], e.clientY - piv[1])), a0 = Math.atan2(e.clientY - piv[1], e.clientX - piv[0]), moved = false;
-  var mv = function(ev) {
-    if (!moved) {
-      moved = true;
-      mark();
-      document.body.style.cursor = hd === "r" ? "grabbing" : CURS[+hd.slice(1)];
-    }
-    if (hd === "r") {
-      var da = (Math.atan2(ev.clientY - piv[1], ev.clientX - piv[0]) - a0) * 180 / Math.PI, r = r0 + da;
-      r = ((r + 180) % 360 + 360) % 360 - 180;
-      if (ev.shiftKey) r = Math.round(r / 15) * 15;
-      setProp(c.id, "rot", +r.toFixed(1));
-    } else {
-      var k = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0, sc = s0 * k;
-      if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
-      setProp(c.id, "scale", +Math.max(1, sc).toFixed(1));
-    }
-  };
-  var up = function() {
-    removeEventListener("pointermove", mv);
-    removeEventListener("pointerup", up);
-    document.body.style.cursor = "";
-    if (moved) changed();
-  };
-  addEventListener("pointermove", mv);
-  addEventListener("pointerup", up);
-}
-function onDown(e) {
-  if (!onPage() || e.button !== 0 || S.trSel || ED) return;
-  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
-  if (!cv) return;
-  var f = fracOf(cv, e);
-  var hd = handleAt(f), sc0 = selClip();
-  if (hd && sc0 && hd !== "m") {
-    e.preventDefault();
-    return dragHandle(sc0, hd, f, e);
-  }
-  if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
-  var c = hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) || (hd === "m" ? sc0 : null);
-  if (!c || !editable(c)) return;
-  e.preventDefault();
-  var now = Date.now(), dbl = LAST.id === c.id && now - LAST.t < 450;
-  LAST = { id: c.id, t: now };
-  if (dbl && c.type === "title" && c.st !== "shape") {
-    LAST = { id: null, t: 0 };
-    openEditor(c, document.querySelector("canvas[data-prog]") || cv, e);
-    return;
-  }
-  if (S.sel[0] !== c.id) {
-    S.sel = selIds(c.id);
-    draw();
-  }
-  var x0 = propVal(c, "x"), y0 = propVal(c, "y"), sx = e.clientX, sy = e.clientY, moved = false;
-  var mv = function(ev) {
-    var dx = ev.clientX - sx, dy = ev.clientY - sy;
-    if (!moved) {
-      if (Math.abs(dx) + Math.abs(dy) < 4) return;
-      moved = true;
-      mark();
-      document.body.classList.add("cvmove");
-    }
-    if (ev.shiftKey) {
-      if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-      else dx = 0;
-    }
-    setProp(c.id, "x", +(x0 + dx / f.bw * 100).toFixed(2));
-    setProp(c.id, "y", +(y0 + dy / f.bh * 100).toFixed(2));
-  };
-  var up = function() {
-    removeEventListener("pointermove", mv);
-    removeEventListener("pointerup", up);
-    document.body.classList.remove("cvmove");
-    if (moved) changed();
-  };
-  addEventListener("pointermove", mv);
-  addEventListener("pointerup", up);
-}
-var HOV = 0;
-function onMove(e) {
-  if (!onPage() || e.buttons || ED) return;
-  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
-  if (!cv) return;
-  if (HOV) return;
-  HOV = requestAnimationFrame(function() {
-    HOV = 0;
-    var f = fracOf(cv, e), hd = !S.trSel && handleAt(f);
-    if (hd) {
-      cv.style.cursor = hd === "r" ? "grab" : hd === "m" ? "move" : CURS[+hd.slice(1)];
-      return;
-    }
-    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) : null;
-    cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
-  });
-}
-function init() {
-  AFTER.push(drawSel);
-  document.addEventListener("pointerdown", onDown);
-  document.addEventListener("pointermove", onMove);
-}
-init$a();
+init$8();
 init$A();
 init$z();
 init$y();
-init$c();
+init$a();
 init$x();
 init$v();
-init$e();
-init$d();
+init$c();
+init$b();
 init$w();
-init$h();
+init$f();
 init$p();
 init$o();
-init$9();
-init$8();
-init$i();
-init$m();
 init$7();
-init$n();
-init$b();
-init$f();
-init$g();
-init$u();
-init$k();
 init$6();
+init$g();
+init$m();
 init$5();
+init$n();
+init$9();
+init$d();
+init$e();
+init$u();
+init$i();
+init$4();
+init$3();
 init$t();
 init$s();
-init$j();
+init$h();
 init$r();
-init$l();
+init$j();
 init$q();
-init$3();
-init$1();
-init$2();
+init$l();
 init();
-init$4();
+init$1();
+init$k();
+init$2();
 </script>
