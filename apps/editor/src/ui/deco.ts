@@ -9,7 +9,8 @@
    値はクリップに平らに持つ（数値の欄・キーフレームと同じ形）
    ================================================================ */
 
-import { C } from './project';
+import { C, M } from './project';
+import { imgFor } from './engine';
 
 /* ---------- 同じエフェクトを重ねる ----------
    1 つ目の値はクリップに平らに持ち、2 つ目からは c.fxx に { 'stShadow~2': { shOp: 60, ... } } の形で持つ。
@@ -34,7 +35,7 @@ export function addInstance(c, u, init) {
 
 /** 既定の値 */
 export var DECO_DEF = {
-  bdW: 0, bdC: '#ffffff',
+  bdW: 0, bdC: '#ffffff', bdT: 'color', bdC2: '#ff8a00', bdAng: 90, bdImg: '',
   shOp: 0, shX: 12, shY: 12, shB: 16, shC: '#000000',
   cpL: 0, cpR: 0, cpT: 0, cpB: 0,
   mkS: '', mkX: 0, mkY: 0, mkW: 60, mkH: 60, mkF: 20, mkInv: 0,
@@ -90,13 +91,26 @@ export function moveLast(c, u) { var o = fxOrder(c).filter(function (x) { return
 /** u を before の前に移す（before が null なら最後） */
 export function moveBefore(c, u, before) { var o = fxOrder(c).filter(function (x) { return x !== u; }), i = before ? o.indexOf(before) : -1; if (i < 0) o.push(u); else o.splice(i, 0, u); c.fxOrder = o; }
 
-var OVER_KEYS = { stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grA', 'grB', 'grAng', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'] }, MASK_KEYS = { stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'] };
+var OVER_KEYS = { stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grA', 'grB', 'grAng', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'] }, MASK_KEYS = { stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'] };
 function keyOf(c, keys, w, h, k) { return keys.map(function (x) { return dv(c, x); }).join('|') + '@' + w + 'x' + h + '@' + k.toFixed(4); }
 
+/** 縁取りの色を塗る：単色・グラデーション（2 色と角度）・画像（素材の画像を範囲いっぱいに）。
+    ctx の今の合成のしかた（source-in など）で、範囲 x0・y0・w・h に塗る。画像がまだ読み込めていなければ単色 */
+function borderImg(c) { var id = dv(c, 'bdImg'), m = id && M(id); if (!m || !m.url) return null; var im = imgFor(m); return im.complete && im.naturalWidth ? im : null; }
+export function paintBorder(ctx, c, x0, y0, w, h) {
+  var t = dv(c, 'bdT');
+  if (t === 'image') { var im = borderImg(c); if (im) { var s = Math.max(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s; ctx.drawImage(im, x0 + (w - iw) / 2, y0 + (h - ih) / 2, iw, ih); return; } }
+  if (t === 'grad') {
+    var a = dv(c, 'bdAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h * dy), cx0 = x0 + w / 2, cy0 = y0 + h / 2;
+    var g = ctx.createLinearGradient(cx0 - dx * L / 2, cy0 - dy * L / 2, cx0 + dx * L / 2, cy0 + dy * L / 2);
+    g.addColorStop(0, rgba(dv(c, 'bdC'), 1)); g.addColorStop(1, rgba(dv(c, 'bdC2'), 1)); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h); return;
+  }
+  ctx.fillStyle = rgba(dv(c, 'bdC'), 1); ctx.fillRect(x0, y0, w, h);
+}
 /** 上に重ねる絵（w×h、k は 1080p に対する倍率）。u：stBorder・stGrad・stBevel */
 export function overCanvas(c, u, w, h, k) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-  return cached('o' + u + keyOf(c, OVER_KEYS[u], w, h, k), function () {
+  return cached('o' + u + keyOf(c, OVER_KEYS[u], w, h, k) + (u === 'stBorder' && dv(c, 'bdT') === 'image' ? (borderImg(c) ? '+' : '-') : ''), function () {
     /* 縁取りは絵の外側に付ける：絵より上下左右に縁の太さ（borderPad）だけ大きい絵 */
     var bp = u === 'stBorder' ? borderPad(c, k) : 0;
     var cv = document.createElement('canvas'); cv.width = w + 2 * bp; cv.height = h + 2 * bp; var x = cv.getContext('2d');
@@ -109,7 +123,9 @@ export function overCanvas(c, u, w, h, k) {
       poly([[w, 0], [w, h], [w - bw, h - bw], [w - bw, bw]], 'rgba(0,0,0,' + 0.45 * bl + ')');
       poly([[0, h], [bw, h - bw], [w - bw, h - bw], [w, h]], 'rgba(0,0,0,' + 0.75 * bl + ')');
     } else {
-      x.lineWidth = bp; x.lineJoin = 'miter'; x.strokeStyle = rgba(dv(c, 'bdC'), 1); x.strokeRect(bp / 2, bp / 2, w + bp, h + bp);
+      /* 縁の形を描いてから、その形の中だけを色・グラデーション・画像で塗る */
+      x.lineWidth = bp; x.lineJoin = 'miter'; x.strokeStyle = '#fff'; x.strokeRect(bp / 2, bp / 2, w + bp, h + bp);
+      x.globalCompositeOperation = 'source-in'; paintBorder(x, c, 0, 0, w + 2 * bp, h + 2 * bp); x.globalCompositeOperation = 'source-over';
     }
     return cv;
   });
@@ -236,18 +252,31 @@ function shadowUnit(buf, x, c, k) {
   x.save(); x.clearRect(0, 0, w, h); setShadow(x, c, k); x.shadowOffsetX = Math.round(dv(c, 'shX') * k); x.shadowOffsetY = Math.round(dv(c, 'shY') * k); x.drawImage(TMP, 0, 0); x.restore();
 }
 /* テロップ：縁取りは文字の形に沿ったふち（後ろに、まわりへずらした形を重ねる）、グラデーションは文字の部分だけ（文字の範囲に合わせる） */
-var TMP = null;
+var TMP = null, BR = null;
+/** 透明でない範囲（4 分の 1 に縮めて調べる）：[左, 上, 幅, 高さ] */
+function alphaBox(ctx, w, h) {
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4)), sm = document.createElement('canvas'); sm.width = q; sm.height = qh; var sx = sm.getContext('2d'); sx.drawImage(ctx.canvas, 0, 0, q, qh);
+  var d = sx.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i = 0; i < q; i++) if (d[(j * q + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+  return x1 < 0 ? null : [x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4];
+}
 function titleUnit(buf, x, c, u, k) {
   var w = buf.width, h = buf.height;
   TMP = TMP || document.createElement('canvas'); if (TMP.width !== w || TMP.height !== h) { TMP.width = w; TMP.height = h; }
   var t = TMP.getContext('2d');
   if (u === 'stBorder') {
     var r = dv(c, 'bdW') * k; if (r < 0.25) return;
-    t.save(); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = rgba(dv(c, 'bdC'), 1); t.fillRect(0, 0, w, h); t.restore();
-    x.save(); x.globalCompositeOperation = 'destination-over';
+    /* 文字の形をまわりへずらして重ね（ふちの形）、その中を色・グラデーション・画像で塗って、文字の後ろに置く */
+    t.save(); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = '#fff'; t.fillRect(0, 0, w, h); t.restore();
+    BR = BR || document.createElement('canvas'); if (BR.width !== w || BR.height !== h) { BR.width = w; BR.height = h; }
+    var rb = BR.getContext('2d'); rb.save(); rb.clearRect(0, 0, w, h);
     var n = Math.max(16, Math.min(48, Math.round(r * 2)));
-    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; x.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr); }
-    x.restore();
+    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; rb.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr); }
+    var bb = alphaBox(rb, w, h);
+    rb.globalCompositeOperation = 'source-in';
+    if (bb) paintBorder(rb, c, bb[0], bb[1], bb[2], bb[3]); else paintBorder(rb, c, 0, 0, w, h);
+    rb.restore();
+    x.save(); x.globalCompositeOperation = 'destination-over'; x.drawImage(BR, 0, 0); x.restore();
     return;
   }
   if (u === 'stBevel') {

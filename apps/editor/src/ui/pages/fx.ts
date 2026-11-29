@@ -163,7 +163,7 @@ function trackForm(c) {
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
 var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
+var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
@@ -173,7 +173,11 @@ function unitBody(c, u) {
     case 'rblur': return numRow('量', c, 'rbA') + numRow('中心 X', c, 'rbX') + numRow('中心 Y', c, 'rbY');
     case 'lblur': return numRow('半径', c, 'lbR');
     case 'mblur': return numRow('シャッター角', c, 'mb');
-    case 'stBorder': return numRow('太さ', c, 'bdW') + colorRow('色', c, 'bdC');
+    case 'stBorder': var bt = dv(c, 'bdT'), imgs = P.media.filter(function (m) { return m.k === '画像' && m.url; });
+      return numRow('太さ', c, 'bdW') +
+        '<div class="fg"><span>塗り</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="bdT" aria-label="縁取りの塗り">' + [['color', '単色'], ['grad', 'グラデーション'], ['image', '画像']].map(function (x) { return '<option value="' + x[0] + '"' + (bt === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+        (bt === 'image' ? '<div class="fg"><span>画像</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="bdImg" aria-label="縁取りの画像"><option value="">（選ぶ）</option>' + imgs.map(function (m) { return '<option value="' + m.id + '"' + (dv(c, 'bdImg') === m.id ? ' selected' : '') + '>' + h(m.n) + '</option>'; }).join('') + '</select></div>' + (imgs.length ? '' : '<div class="mu" style="padding:2px 0 6px">画像の素材がありません</div>') :
+         bt === 'grad' ? colorRow('始まりの色', c, 'bdC') + colorRow('終わりの色', c, 'bdC2') + numRow('角度', c, 'bdAng') : colorRow('色', c, 'bdC'));
     case 'stShadow': return numRow('不透明度', c, 'shOp') + numRow('ずれ X', c, 'shX') + numRow('ずれ Y', c, 'shY') + numRow('ぼかし', c, 'shB') + colorRow('色', c, 'shC');
     case 'stCrop': return numRow('左', c, 'cpL') + numRow('右', c, 'cpR') + numRow('上', c, 'cpT') + numRow('下', c, 'cpB');
     case 'stMask': return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [['rect', '四角'], ['ellipse', '円']].map(function (x) { return '<option value="' + x[0] + '"' + (c.mkS === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +

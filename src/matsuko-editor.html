@@ -3783,6 +3783,10 @@ function addInstance(c, u, init2) {
 var DECO_DEF = {
   bdW: 0,
   bdC: "#ffffff",
+  bdT: "color",
+  bdC2: "#ff8a00",
+  bdAng: 90,
+  bdImg: "",
   shOp: 0,
   shX: 12,
   shY: 12,
@@ -3897,16 +3901,44 @@ function moveBefore(c, u, before) {
   else o.splice(i, 0, u);
   c.fxOrder = o;
 }
-var OVER_KEYS = { stBorder: ["bdW", "bdC"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
+var OVER_KEYS = { stBorder: ["bdW", "bdC", "bdT", "bdC2", "bdAng", "bdImg"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
 function keyOf$1(c, keys, w, h2, k) {
   return keys.map(function(x) {
     return dv(c, x);
   }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
 }
+function borderImg(c) {
+  var id = dv(c, "bdImg"), m = id && M(id);
+  if (!m || !m.url) return null;
+  var im = imgFor(m);
+  return im.complete && im.naturalWidth ? im : null;
+}
+function paintBorder(ctx2, c, x0, y0, w, h2) {
+  var t = dv(c, "bdT");
+  if (t === "image") {
+    var im = borderImg(c);
+    if (im) {
+      var s = Math.max(w / im.naturalWidth, h2 / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+      ctx2.drawImage(im, x0 + (w - iw) / 2, y0 + (h2 - ih) / 2, iw, ih);
+      return;
+    }
+  }
+  if (t === "grad") {
+    var a = dv(c, "bdAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy), cx0 = x0 + w / 2, cy0 = y0 + h2 / 2;
+    var g = ctx2.createLinearGradient(cx0 - dx * L / 2, cy0 - dy * L / 2, cx0 + dx * L / 2, cy0 + dy * L / 2);
+    g.addColorStop(0, rgba(dv(c, "bdC"), 1));
+    g.addColorStop(1, rgba(dv(c, "bdC2"), 1));
+    ctx2.fillStyle = g;
+    ctx2.fillRect(x0, y0, w, h2);
+    return;
+  }
+  ctx2.fillStyle = rgba(dv(c, "bdC"), 1);
+  ctx2.fillRect(x0, y0, w, h2);
+}
 function overCanvas(c, u, w, h2, k) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
-  return cached("o" + u + keyOf$1(c, OVER_KEYS[u], w, h2, k), function() {
+  return cached("o" + u + keyOf$1(c, OVER_KEYS[u], w, h2, k) + (u === "stBorder" && dv(c, "bdT") === "image" ? borderImg(c) ? "+" : "-" : ""), function() {
     var bp = u === "stBorder" ? borderPad(c, k) : 0;
     var cv = document.createElement("canvas");
     cv.width = w + 2 * bp;
@@ -3933,8 +3965,11 @@ function overCanvas(c, u, w, h2, k) {
     } else {
       x.lineWidth = bp;
       x.lineJoin = "miter";
-      x.strokeStyle = rgba(dv(c, "bdC"), 1);
+      x.strokeStyle = "#fff";
       x.strokeRect(bp / 2, bp / 2, w + bp, h2 + bp);
+      x.globalCompositeOperation = "source-in";
+      paintBorder(x, c, 0, 0, w + 2 * bp, h2 + 2 * bp);
+      x.globalCompositeOperation = "source-over";
     }
     return cv;
   });
@@ -4132,7 +4167,22 @@ function shadowUnit(buf, x, c, k) {
   x.drawImage(TMP, 0, 0);
   x.restore();
 }
-var TMP = null;
+var TMP = null, BR = null;
+function alphaBox(ctx2, w, h2) {
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4)), sm = document.createElement("canvas");
+  sm.width = q;
+  sm.height = qh;
+  var sx = sm.getContext("2d");
+  sx.drawImage(ctx2.canvas, 0, 0, q, qh);
+  var d = sx.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i = 0; i < q; i++) if (d[(j * q + i) * 4 + 3] > 8) {
+    if (i < x0) x0 = i;
+    if (i > x1) x1 = i;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  return x1 < 0 ? null : [x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4];
+}
 function titleUnit(buf, x, c, u, k) {
   var w = buf.width, h2 = buf.height;
   TMP = TMP || document.createElement("canvas");
@@ -4148,16 +4198,30 @@ function titleUnit(buf, x, c, u, k) {
     t.clearRect(0, 0, w, h2);
     t.drawImage(buf, 0, 0);
     t.globalCompositeOperation = "source-in";
-    t.fillStyle = rgba(dv(c, "bdC"), 1);
+    t.fillStyle = "#fff";
     t.fillRect(0, 0, w, h2);
     t.restore();
-    x.save();
-    x.globalCompositeOperation = "destination-over";
+    BR = BR || document.createElement("canvas");
+    if (BR.width !== w || BR.height !== h2) {
+      BR.width = w;
+      BR.height = h2;
+    }
+    var rb = BR.getContext("2d");
+    rb.save();
+    rb.clearRect(0, 0, w, h2);
     var n = Math.max(16, Math.min(48, Math.round(r * 2)));
     for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) {
       var a = i / n * Math.PI * 2;
-      x.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr);
+      rb.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr);
     }
+    var bb = alphaBox(rb, w, h2);
+    rb.globalCompositeOperation = "source-in";
+    if (bb) paintBorder(rb, c, bb[0], bb[1], bb[2], bb[3]);
+    else paintBorder(rb, c, 0, 0, w, h2);
+    rb.restore();
+    x.save();
+    x.globalCompositeOperation = "destination-over";
+    x.drawImage(BR, 0, 0);
     x.restore();
     return;
   }
@@ -5415,7 +5479,7 @@ var UNIT_KEYS = {
   lblur: ["lbR"],
   mblur: ["mb"],
   vig: ["fxVig"],
-  stBorder: ["bdW", "bdC"],
+  stBorder: ["bdW", "bdC", "bdT", "bdC2", "bdAng", "bdImg"],
   stGrad: ["grOp", "grAng", "grA", "grB", "grT", "grX", "grY", "grS", "grAo", "grBo"],
   stBevel: ["bvW", "bvL"],
   stCrop: ["cpL", "cpR", "cpT", "cpB"],
@@ -5437,7 +5501,14 @@ function unitBody(c, u) {
     case "mblur":
       return numRow("シャッター角", c, "mb");
     case "stBorder":
-      return numRow("太さ", c, "bdW") + colorRow("色", c, "bdC");
+      var bt = dv(c, "bdT"), imgs = P.media.filter(function(m) {
+        return m.k === "画像" && m.url;
+      });
+      return numRow("太さ", c, "bdW") + '<div class="fg"><span>塗り</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="bdT" aria-label="縁取りの塗り">' + [["color", "単色"], ["grad", "グラデーション"], ["image", "画像"]].map(function(x) {
+        return '<option value="' + x[0] + '"' + (bt === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+      }).join("") + "</select></div>" + (bt === "image" ? '<div class="fg"><span>画像</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="bdImg" aria-label="縁取りの画像"><option value="">（選ぶ）</option>' + imgs.map(function(m) {
+        return '<option value="' + m.id + '"' + (dv(c, "bdImg") === m.id ? " selected" : "") + ">" + h(m.n) + "</option>";
+      }).join("") + "</select></div>" + (imgs.length ? "" : '<div class="mu" style="padding:2px 0 6px">画像の素材がありません</div>') : bt === "grad" ? colorRow("始まりの色", c, "bdC") + colorRow("終わりの色", c, "bdC2") + numRow("角度", c, "bdAng") : colorRow("色", c, "bdC"));
     case "stShadow":
       return numRow("不透明度", c, "shOp") + numRow("ずれ X", c, "shX") + numRow("ずれ Y", c, "shY") + numRow("ぼかし", c, "shB") + colorRow("色", c, "shC");
     case "stCrop":
@@ -9140,6 +9211,7 @@ function init$h() {
     spSW: { min: 0, max: 540, step: 0.5, unit: "px", def: 0, dec: 1 },
     spSz: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
     mb: { min: 0, max: 360, step: 1, unit: "°", def: 180, dec: 0 },
+    bdAng: { min: 0, max: 360, step: 1, unit: "°", def: 90, dec: 0 },
     bw1: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
     bw2: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
     rbA: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
@@ -10380,7 +10452,10 @@ function imgFor(m) {
   if (!e || e._src !== m.url) {
     e = new Image();
     if (HOST) e.crossOrigin = "anonymous";
-    e.onload = redrawProg;
+    e.onload = function() {
+      clearFxCache();
+      redrawProg();
+    };
     e._src = m.url;
     e.src = m.url;
     E.imgs[m.id] = e;
