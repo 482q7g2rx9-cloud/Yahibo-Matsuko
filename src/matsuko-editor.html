@@ -12185,25 +12185,36 @@ function rowAt(y) {
   return ROWS[ROWS.length - 1];
 }
 function snapPts(skip) {
-  var p = [0, S.t.edit];
-  if (P.pin != null) p.push(P.pin);
-  if (P.pout != null) p.push(P.pout);
+  var p = [];
   P.clips.forEach(function(c) {
     if (skip[c.id]) return;
     p.push(c.start, cEnd(c));
   });
+  var hard = p.length;
+  p.push(0, S.t.edit);
+  if (P.pin != null) p.push(P.pin);
+  if (P.pout != null) p.push(P.pout);
+  p.hard = hard;
   return p;
 }
 function snapBy(times, pts) {
   if (!S.snap) return null;
-  var thr = 8 / (S.pps || 10), best = null;
-  times.forEach(function(t) {
-    pts.forEach(function(p) {
-      var d = p - t;
-      if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, p };
+  var thr = 10 / (S.pps || 10), hard = pts.hard == null ? pts.length : pts.hard;
+  var pick2 = function(a, b) {
+    var best = null;
+    times.forEach(function(t) {
+      for (var i = a; i < b; i++) {
+        var d = pts[i] - t;
+        if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, p: pts[i] };
+      }
     });
-  });
-  return best;
+    return best;
+  };
+  return pick2(0, hard) || pick2(hard, pts.length);
+}
+function toFrame(t) {
+  var f = frameSec() || 1 / 30;
+  return Math.round(t / f) * f;
 }
 function showSnap(p) {
   var l = document.querySelector("[data-snapl]");
@@ -12497,6 +12508,9 @@ function init$5() {
       if (sb && mn + dt + sb.d >= 0) {
         dt += sb.d;
         sp = sb.p;
+      } else {
+        dt = toFrame(mn + dt) - mn;
+        if (mn + dt < 0) dt = -mn;
       }
       L.forEach(function(c) {
         c.start += dt;
@@ -12520,13 +12534,16 @@ function init$5() {
           hi = Math.min(hi, srcMax(c) - c.out, d.ripple ? 1e9 : nextStart(c) - cEnd(c));
         }
       });
+      var edge = d.side === "l" ? c0.start : cEnd(c0), snapped = false;
       if (!(d.side === "l" && d.ripple)) {
-        var edge = d.side === "l" ? c0.start : cEnd(c0), sb2 = snapBy([edge + dt], snapPts(skip));
+        var sb2 = snapBy([edge + dt], snapPts(skip));
         if (sb2 && dt + sb2.d >= lo && dt + sb2.d <= hi) {
           dt += sb2.d;
           sp = sb2.p;
+          snapped = true;
         }
       }
+      if (!snapped) dt = toFrame(edge + dt) - edge;
       dt = Math.max(lo, Math.min(hi, dt));
       L.forEach(function(c) {
         var oe = cEnd(c);

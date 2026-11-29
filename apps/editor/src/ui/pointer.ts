@@ -10,6 +10,7 @@ import { PROPS, ROWS, drawTL, hotEdit, propVal, setProp } from './pages/edit';
 import { draw } from './render';
 import { toast } from './menus';
 import { SCALE } from './fit';
+import { frameSec } from './projectSettings';
 
 /* ---------- タイムラインのマウス操作 ----------
    移動・トラック間の移動・トリミング・囲んで選択・再生位置・ハンド。
@@ -17,8 +18,14 @@ import { SCALE } from './fit';
 export var DRAG;
 export function bodyPos(e){var b=document.querySelector('[data-body]'),r=b.getBoundingClientRect();return {x:(e.clientX-r.left)/SCALE+b.scrollLeft,y:(e.clientY-r.top)/SCALE+b.scrollTop,b:b};}
 export function rowAt(y){for(var i=0;i<ROWS.length;i++)if(y<ROWS[i].y+ROWS[i].h+2)return ROWS[i];return ROWS[ROWS.length-1];}
-export function snapPts(skip){var p=[0,S.t.edit];if(P.pin!=null)p.push(P.pin);if(P.pout!=null)p.push(P.pout);P.clips.forEach(function(c){if(skip[c.id])return;p.push(c.start,cEnd(c));});return p;}
-export function snapBy(times,pts){if(!S.snap)return null;var thr=8/(S.pps||10),best=null;times.forEach(function(t){pts.forEach(function(p){var d=p-t;if(Math.abs(d)<=thr&&(!best||Math.abs(d)<Math.abs(best.d)))best={d:d,p:p};});});return best;}
+/* スナップする所：クリップの頭と終わりを先に（同じくらい近ければ、再生ヘッドやイン・アウト点よりクリップの端にそろえる）。
+   p.soft は、後回しにする点（0 秒・再生ヘッド・イン点・アウト点）の数 */
+export function snapPts(skip){var p=[];P.clips.forEach(function(c){if(skip[c.id])return;p.push(c.start,cEnd(c));});var hard=p.length;p.push(0,S.t.edit);if(P.pin!=null)p.push(P.pin);if(P.pout!=null)p.push(P.pout);p.hard=hard;return p;}
+export function snapBy(times,pts){if(!S.snap)return null;var thr=10/(S.pps||10),hard=pts.hard==null?pts.length:pts.hard;
+  var pick=function(a,b){var best=null;times.forEach(function(t){for(var i=a;i<b;i++){var d=pts[i]-t;if(Math.abs(d)<=thr&&(!best||Math.abs(d)<Math.abs(best.d)))best={d:d,p:pts[i]};}});return best;};
+  return pick(0,hard)||pick(hard,pts.length);}
+/** 時刻をフレームの区切りにそろえる（スナップしなかったときも、端がフレームの途中にならないように） */
+function toFrame(t){var f=frameSec()||1/30;return Math.round(t/f)*f;}
 export function showSnap(p){var l=document.querySelector('[data-snapl]');if(!l)return;if(p==null){l.hidden=true;return;}l.hidden=false;l.style.left=(p*(S.pps||10))+'px';}
 export function prevEnd(c){return P.clips.reduce(function(a,x){return x!==c&&x.tr===c.tr&&cEnd(x)<=c.start+EPS?Math.max(a,cEnd(x)):a;},0);}
 /* ゲインライン・フェードをドラッグしている間の表示（音量は「いまの値（変えた量）」） */
@@ -95,11 +102,14 @@ document.addEventListener('pointermove',function(e){if(!DRAG)return;var d=DRAG;
     if(L.some(function(c){return T(c.tr).kind===pk&&kr[kr.indexOf(T(c.tr))+dj].lock;}))dj=0;
     var mn=Math.min.apply(null,L.map(function(c){return c.start;}));if(mn+dt<0)dt=-mn;
     var sb=snapBy([].concat.apply([],L.map(function(c){return [c.start+dt,cEnd(c)+dt];})),snapPts(skip));if(sb&&mn+dt+sb.d>=0){dt+=sb.d;sp=sb.p;}
+    else{dt=toFrame(mn+dt)-mn;if(mn+dt<0)dt=-mn;}
     L.forEach(function(c){c.start+=dt;if(T(c.tr).kind===pk)c.tr=kr[kr.indexOf(T(c.tr))+dj].id;});d.dt=dt;d.dj=dj;}
   else{var c0=L[0],lo=-1e9,hi=1e9;
     L.forEach(function(c){if(d.side==='l'){if(d.ripple){lo=Math.max(lo,srcMin(c)-c.in);hi=Math.min(hi,cLen(c)-0.1);}else{lo=Math.max(lo,-c.start,srcMin(c)-c.in,prevEnd(c)-c.start);hi=Math.min(hi,cLen(c)-0.1);}}
       else{lo=Math.max(lo,0.1-cLen(c));hi=Math.min(hi,srcMax(c)-c.out,d.ripple?1e9:nextStart(c)-cEnd(c));}});
-    if(!(d.side==='l'&&d.ripple)){var edge=d.side==='l'?c0.start:cEnd(c0),sb2=snapBy([edge+dt],snapPts(skip));if(sb2&&dt+sb2.d>=lo&&dt+sb2.d<=hi){dt+=sb2.d;sp=sb2.p;}}
+    var edge=d.side==='l'?c0.start:cEnd(c0),snapped=false;
+    if(!(d.side==='l'&&d.ripple)){var sb2=snapBy([edge+dt],snapPts(skip));if(sb2&&dt+sb2.d>=lo&&dt+sb2.d<=hi){dt+=sb2.d;sp=sb2.p;snapped=true;}}
+    if(!snapped)dt=toFrame(edge+dt)-edge;
     dt=Math.max(lo,Math.min(hi,dt));
     L.forEach(function(c){var oe=cEnd(c);if(d.side==='l'){c.in+=dt;if(d.ripple)P.clips.forEach(function(x){if(x.tr===c.tr&&!skip[x.id]&&x.start>=oe-EPS)x.start-=dt;});else c.start+=dt;}
       else{c.out+=dt;if(d.ripple)P.clips.forEach(function(x){if(x.tr===c.tr&&!skip[x.id]&&x.start>=oe-EPS)x.start+=dt;});}});}
