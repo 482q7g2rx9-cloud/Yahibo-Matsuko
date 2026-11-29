@@ -149,7 +149,8 @@ export function init() {
   addEventListener('blur', function () { closeMenu(); });
   addEventListener('wheel', function (e) { if (!(e.target.closest && e.target.closest('#cx,.dd'))) { var c = document.getElementById('cx'); if (!c.hidden) closeMenu(); } }, { capture: true, passive: true });
   Object.assign(ACT, {
-    mPlay: function (v) { openPlayer(v); },
+    mPlay: function (v) { openPlayer(v, false); },
+    mKey: function (v) { openPlayer(v, true); },
     cxSrc: function (v) { go('cut'); ACT.csrc(v); },
     cxMedia: function (v) { S.media = v; go('media'); },
     cxAssign: function (v) { ACT.csrc(v); ACT.sceneAssign(); },

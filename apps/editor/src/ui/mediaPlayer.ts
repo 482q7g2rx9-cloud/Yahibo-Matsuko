@@ -9,6 +9,10 @@ import { S } from './state';
 import { h } from './util';
 import { stopAll } from './source';
 import { toast } from './menus';
+import { HOST } from './desktop';
+
+/* デスクトップ版：別の OS のウィンドウ（Rust の player.rs）で開く。最後に開いた素材を覚えておき、同じ素材ならスペースで再生／一時停止 */
+var LAST = null;
 
 var W = null;
 export function canPreview(m) { return !!m && !!m.url && !m.loading && (m.k === '映像' || m.k === '音声' || m.k === 'テイク'); }
@@ -17,11 +21,17 @@ export function closePlayer() { if (!W) return; var el = W.querySelector('video,
 /** 開いているウィンドウの再生／一時停止 */
 export function togglePlayer() { var el = W && W.querySelector('video,audio'); if (!el) return; if (el.paused) el.play().catch(function () {}); else el.pause(); }
 
-export function openPlayer(id) {
+export function openPlayer(id, key) {
   var m = M(id);
   if (!m) return;
   if (!canPreview(m)) return toast(m.url || m.loading ? 'この素材は再生できません' : 'ファイルを読み込んでいない素材は再生できません');
   stopAll();
+  if (HOST && HOST.player) {
+    if (key && LAST === id) { HOST.player.toggle().then(function (ok) { if (!ok) { LAST = null; openPlayer(id); } }); return; }
+    LAST = id;
+    HOST.player.open(m.url, m.n, m.k !== '映像').catch(function (e) { LAST = null; toast(String(e)); });
+    return;
+  }
   var pos = W ? { l: W.style.left, t: W.style.top, w: W.style.width, h: W.style.height } : null;
   closePlayer();
   var vid = m.k === '映像';

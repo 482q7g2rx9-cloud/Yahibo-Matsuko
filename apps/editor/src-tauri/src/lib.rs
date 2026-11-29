@@ -15,6 +15,7 @@ mod files;
 mod history;
 mod media;
 mod menu;
+mod player;
 mod project;
 mod rec;
 mod script;
@@ -65,6 +66,10 @@ pub fn run() {
         .on_window_event(|w, e| {
             // OS からのドロップは Rust で受け、使ってよいファイルとして覚えてから画面に知らせる
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) = e {
+                // 再生ウィンドウへのドロップは受けない
+                if w.label() != "main" {
+                    return;
+                }
                 let scale = w.scale_factor().unwrap_or(1.0);
                 let pos = position.to_logical::<f64>(scale);
                 media::on_drop(w.app_handle(), paths, pos.x, pos.y);
@@ -108,6 +113,8 @@ pub fn run() {
             track::track_start,
             track::track_cancel,
             update::update_info,
+            player::player_open,
+            player::player_toggle,
             update::update_check,
             update::update_install,
             update::log_write,

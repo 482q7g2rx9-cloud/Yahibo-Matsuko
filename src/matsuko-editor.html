@@ -8362,7 +8362,7 @@ function runKey(a, e) {
       ACT.play();
     } else if (pg === "media" && S.media) {
       e.preventDefault();
-      ACT.mPlay(S.media);
+      ACT.mKey(S.media);
     }
     return;
   }
@@ -10419,7 +10419,7 @@ function init$a() {
   lastPage = null;
 }
 var PW, PW_DEF;
-var DRAG$1 = null, LAST = null;
+var DRAG$1 = null, LAST$1 = null;
 function pw(k) {
   return PW[k] || PW_DEF[k];
 }
@@ -10452,14 +10452,14 @@ function init$9() {
     e.preventDefault();
     e.stopPropagation();
     var pn = h2.parentElement, now = Date.now();
-    if (LAST && LAST.k === h2.dataset.split && now - LAST.t < 400) {
-      LAST = null;
+    if (LAST$1 && LAST$1.k === h2.dataset.split && now - LAST$1.t < 400) {
+      LAST$1 = null;
       delete PW[h2.dataset.split];
       save();
       draw();
       return;
     }
-    LAST = { k: h2.dataset.split, t: now };
+    LAST$1 = { k: h2.dataset.split, t: now };
     DRAG$1 = { k: h2.dataset.split, x: e.clientX, w: pn.getBoundingClientRect().width / SCALE, pn, h: h2, left: h2.classList.contains("l") };
     h2.classList.add("on");
     document.body.classList.add("resizing");
@@ -10478,7 +10478,7 @@ function init$9() {
     DRAG$1 = null;
     document.body.classList.remove("resizing");
     if (moved) {
-      LAST = null;
+      LAST$1 = null;
       save();
       draw();
     }
@@ -12182,6 +12182,7 @@ function init$2() {
     if (POP) POP.btn = b;
   });
 }
+var LAST = null;
 var W = null;
 function canPreview(m) {
   return !!m && !!m.url && !m.loading && (m.k === "映像" || m.k === "音声" || m.k === "テイク");
@@ -12204,11 +12205,28 @@ function togglePlayer() {
   });
   else el.pause();
 }
-function openPlayer(id) {
+function openPlayer(id, key) {
   var m = M(id);
   if (!m) return;
   if (!canPreview(m)) return toast(m.url || m.loading ? "この素材は再生できません" : "ファイルを読み込んでいない素材は再生できません");
   stopAll();
+  if (HOST && HOST.player) {
+    if (key && LAST === id) {
+      HOST.player.toggle().then(function(ok) {
+        if (!ok) {
+          LAST = null;
+          openPlayer(id);
+        }
+      });
+      return;
+    }
+    LAST = id;
+    HOST.player.open(m.url, m.n, m.k !== "映像").catch(function(e) {
+      LAST = null;
+      toast(String(e));
+    });
+    return;
+  }
   var pos = W ? { l: W.style.left, t: W.style.top, w: W.style.width, h: W.style.height } : null;
   closePlayer();
   var vid = m.k === "映像";
@@ -12453,7 +12471,10 @@ function init() {
   }, { capture: true, passive: true });
   Object.assign(ACT, {
     mPlay: function(v) {
-      openPlayer(v);
+      openPlayer(v, false);
+    },
+    mKey: function(v) {
+      openPlayer(v, true);
     },
     cxSrc: function(v) {
       go("cut");

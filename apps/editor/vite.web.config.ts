@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 
 // ブラウザ版（1つの HTML にまとめて、Artifact として公開する）
 export default defineConfig({
+  // public/ は デスクトップ版の再生ウィンドウ（player.html）だけなので、ブラウザ版には入れない
+  publicDir: false,
   build: {
     outDir: 'dist-web',
     emptyOutDir: true,
