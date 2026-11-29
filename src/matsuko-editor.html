@@ -4595,15 +4595,15 @@ function controls(c) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
   if (pic || c.type === "adj") {
-    out += fsec("color", "色補正", null, colorForm(c), 1);
-    out += fsec("fxblur", "ぼかし・モザイク", null, numRow("ぼかし", c, "fxBlur") + numRow("モザイク", c, "fxMosaic"), 1);
-    out += fsec("fxvig", "周辺を暗く", null, numRow("強さ", c, "fxVig"), 1);
+    if (c.type === "adj" || hasColor(c)) out += fsec("color", "色補正", null, colorForm(c), 1);
+    if (c.fxBlur > 0 || c.fxMosaic > 0) out += fsec("fxblur", "ぼかし・モザイク", null, numRow("ぼかし", c, "fxBlur") + numRow("モザイク", c, "fxMosaic") + offBtn(c, ["fxBlur", "fxMosaic"]), 1);
+    if (c.fxVig > 0) out += fsec("fxvig", "周辺を暗く", null, numRow("強さ", c, "fxVig") + offBtn(c, ["fxVig"]), 1);
     if (pic) out += styleForms(c);
   }
   var tq = c.type === "media" && trPairs().filter(function(q) {
     return q.b === c;
   })[0];
-  out += fsec("tin", "開始トランジション", null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function(x) {
+  if (tq) out += fsec("tin", "開始トランジション", null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function(x) {
     return '<option value="' + x.id + '"' + (x.id === tq.k ? " selected" : "") + ">" + h(x.name) + "</option>";
   }).join("") + "</select></div>" + numRow("長さ", c, "xd") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("外す", "trDel", c.id, "s") + "</div>" : '<div class="mu" style="padding:6px 0">なし</div>', 1);
   return out;
@@ -5605,6 +5605,15 @@ function init$g() {
     kfProp: function(v) {
       S.kfProp = v;
       draw();
+    },
+    fxOff: function(v) {
+      var a = v.split("|"), c = C(a[0]);
+      if (!c) return;
+      mark();
+      a[1].split(",").forEach(function(k) {
+        delete c[k];
+      });
+      changed();
     },
     fxApply: function(v) {
       S.fx = v;
@@ -7070,9 +7079,16 @@ function maskForm(c) {
 function colorRow(label, c, key) {
   return '<div class="fg"><span>' + label + '</span><input type="color" class="inp" data-in="fxColor" data-cid="' + c.id + '" data-k="' + key + '" value="' + h(dv(c, key)) + '" aria-label="' + label + '" style="height:28px;padding:2px;width:64px"></div>';
 }
+function offBtn(c, keys) {
+  return '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("外す", "fxOff", c.id + "|" + keys.join(","), "s") + "</div>";
+}
+var ST_KEYS = { stBorder: ["bdW", "bdC"], stShadow: ["shOp", "shX", "shY", "shB", "shC"], stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"], stGrad: ["grOp", "grAng", "grA", "grB"], stBevel: ["bvW", "bvL"] };
+function styleOn(c, key) {
+  return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : dv(c, "bvW") > 0;
+}
 function styleForms(c) {
   var sec = function(key, title, body) {
-    return fsec(key, title, null, body, 1);
+    return styleOn(c, key) ? fsec(key, title, null, body + offBtn(c, ST_KEYS[key]), 1) : "";
   };
   return sec("stBorder", "縁取り", numRow("太さ", c, "bdW") + colorRow("色", c, "bdC")) + sec("stShadow", "シャドー", numRow("不透明度", c, "shOp") + numRow("ずれ X", c, "shX") + numRow("ずれ Y", c, "shY") + numRow("ぼかし", c, "shB") + colorRow("色", c, "shC")) + sec("stCrop", "クリッピング", numRow("左", c, "cpL") + numRow("右", c, "cpR") + numRow("上", c, "cpT") + numRow("下", c, "cpB")) + sec("stMask", "マスク", '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [["", "なし"], ["rect", "四角"], ["ellipse", "円"]].map(function(x) {
     return '<option value="' + x[0] + '"' + (dv(c, "mkS") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";

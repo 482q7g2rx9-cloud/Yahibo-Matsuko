@@ -96,6 +96,7 @@ ACT={
   kfPrev:function(){var c=fxClip();if(!c)return;var L=kfTimes(c,curProp(c)).filter(function(t){return t<S.t.edit-0.004;});if(!L.length)return;setProg(L[L.length-1]);draw();},
   kfNext:function(){var c=fxClip();if(!c)return;var L=kfTimes(c,curProp(c)).filter(function(t){return t>S.t.edit+0.004;});if(!L.length)return;setProg(L[0]);draw();},
   kfProp:function(v){S.kfProp=v;draw();},
+  fxOff:function(v){var a=v.split('|'),c=C(a[0]);if(!c)return;mark();a[1].split(',').forEach(function(k){delete c[k];});changed();},
   fxApply:function(v){S.fx=v;fxApply(fxClip(),v);},
   trSel:function(){S.trSel=!S.trSel;draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},
   trFollow:function(){var c=fxClip();if(c)followTrack(c,S.trTarget);},trHide:function(v){var c=fxClip();if(c)hideTrack(c,v);},trClear:function(){trackClear(fxClip());},

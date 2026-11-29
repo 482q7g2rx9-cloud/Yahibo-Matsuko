@@ -139,7 +139,11 @@ export function colorForm(c){var ls=cubeState(c),L=c.ccLut;
 export function maskForm(c){return numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y');}
 /* スタイル（deco.ts）の欄：色・選択・チェックの行 */
 export function colorRow(label,c,key){return '<div class="fg"><span>'+label+'</span><input type="color" class="inp" data-in="fxColor" data-cid="'+c.id+'" data-k="'+key+'" value="'+h(dv(c,key))+'" aria-label="'+label+'" style="height:28px;padding:2px;width:64px"></div>';}
-export function styleForms(c){var sec=function(key,title,body){return fsec(key,title,null,body,1);};
+/* 付けているスタイルだけ出す。それぞれに「外す」 */
+export function offBtn(c,keys){return '<div class="row" style="justify-content:flex-end;padding-top:8px">'+btn('外す','fxOff',c.id+'|'+keys.join(','),'s')+'</div>';}
+var ST_KEYS={stBorder:['bdW','bdC'],stShadow:['shOp','shX','shY','shB','shC'],stCrop:['cpL','cpR','cpT','cpB'],stMask:['mkS','mkX','mkY','mkW','mkH','mkF','mkInv'],stGrad:['grOp','grAng','grA','grB'],stBevel:['bvW','bvL']};
+export function styleOn(c,key){return key==='stBorder'?dv(c,'bdW')>0:key==='stShadow'?dv(c,'shOp')>0:key==='stCrop'?(dv(c,'cpL')>0||dv(c,'cpR')>0||dv(c,'cpT')>0||dv(c,'cpB')>0):key==='stMask'?!!dv(c,'mkS'):key==='stGrad'?dv(c,'grOp')>0:dv(c,'bvW')>0;}
+export function styleForms(c){var sec=function(key,title,body){return styleOn(c,key)?fsec(key,title,null,body+offBtn(c,ST_KEYS[key]),1):'';};
   return sec('stBorder','縁取り',numRow('太さ',c,'bdW')+colorRow('色',c,'bdC'))+
     sec('stShadow','シャドー',numRow('不透明度',c,'shOp')+numRow('ずれ X',c,'shX')+numRow('ずれ Y',c,'shY')+numRow('ぼかし',c,'shB')+colorRow('色',c,'shC'))+
     sec('stCrop','クリッピング',numRow('左',c,'cpL')+numRow('右',c,'cpR')+numRow('上',c,'cpT')+numRow('下',c,'cpB'))+

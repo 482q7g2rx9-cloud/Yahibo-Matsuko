@@ -16,11 +16,11 @@ import { frameSec } from '../projectSettings';
 import { changed, mark } from '../store';
 import { draw } from '../render';
 import { canvasAttrs } from '../projectSettings';
-import { COLOR_PRESETS } from '../../core/color';
+import { COLOR_PRESETS, hasColor } from '../../core/color';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { insClosed, insWidth, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
@@ -154,13 +154,14 @@ function controls(c) {
   if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
   if (pic || c.type === 'adj') {
-    out += fsec('color', '色補正', null, colorForm(c), 1);
-    out += fsec('fxblur', 'ぼかし・モザイク', null, numRow('ぼかし', c, 'fxBlur') + numRow('モザイク', c, 'fxMosaic'), 1);
-    out += fsec('fxvig', '周辺を暗く', null, numRow('強さ', c, 'fxVig'), 1);
+    /* 付けているエフェクトだけ出す（左の一覧から付ける） */
+    if (c.type === 'adj' || hasColor(c)) out += fsec('color', '色補正', null, colorForm(c), 1);
+    if (c.fxBlur > 0 || c.fxMosaic > 0) out += fsec('fxblur', 'ぼかし・モザイク', null, numRow('ぼかし', c, 'fxBlur') + numRow('モザイク', c, 'fxMosaic') + offBtn(c, ['fxBlur', 'fxMosaic']), 1);
+    if (c.fxVig > 0) out += fsec('fxvig', '周辺を暗く', null, numRow('強さ', c, 'fxVig') + offBtn(c, ['fxVig']), 1);
     if (pic) out += styleForms(c);
   }
   var tq = c.type === 'media' && trPairs().filter(function (q) { return q.b === c; })[0];
-  out += fsec('tin', '開始トランジション', null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === tq.k ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></div>' + numRow('長さ', c, 'xd') + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('外す', 'trDel', c.id, 's') + '</div>' : '<div class="mu" style="padding:6px 0">なし</div>', 1);
+  if (tq) out += fsec('tin', '開始トランジション', null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === tq.k ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></div>' + numRow('長さ', c, 'xd') + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('外す', 'trDel', c.id, 's') + '</div>' : '<div class="mu" style="padding:6px 0">なし</div>', 1);
   return out;
 }
 
