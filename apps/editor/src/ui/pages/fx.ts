@@ -224,6 +224,8 @@ function onDown(e) {
   addEventListener('pointermove', mv2); addEventListener('pointerup', up2);
 }
 
+/* ドラッグ中は文字を選べないようにする（選んで青くなるのを防ぐ） */
+function noSel(on) { document.body.classList.toggle('nosel', on); if (on) try { getSelection().removeAllRanges(); } catch (e) {} }
 /* 一覧のエフェクトを、エフェクトコントロール（右のパネル）かプレビューへドラッグして付ける */
 function onLibDown(e) {
   if (S.page !== 'fx' || e.button !== 0) return;
@@ -231,13 +233,13 @@ function onLibDown(e) {
   var id = it.dataset.v, x0 = e.clientX, y0 = e.clientY, gh = null, over = null;
   var target = function (ev) { var el = document.elementFromPoint(ev.clientX, ev.clientY); return el && el.closest('.pc .mon, .pn.r:not(.insc), .pn.r.insc'); };
   var mv = function (ev) {
-    if (!gh) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 6) return; gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = it.innerText; document.body.appendChild(gh); }
+    if (!gh) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 6) return; noSel(true); gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = it.innerText; document.body.appendChild(gh); }
     gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 8 + 'px';
     var t = target(ev); if (t !== over) { if (over) over.classList.remove('fxdrop'); over = t; if (over) over.classList.add('fxdrop'); }
   };
   var up = function (ev) {
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-    if (!gh) return; gh.remove(); if (over) over.classList.remove('fxdrop');
+    noSel(false); if (!gh) return; gh.remove(); if (over) over.classList.remove('fxdrop');
     if (target(ev)) { S.fx = id; fxApply(fxClip(), id); }
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
@@ -249,7 +251,7 @@ function onSecDown(e) {
   var hd = e.target.closest && e.target.closest('[data-fxdrag]>.h'); if (!hd || e.target.closest('.fxx')) return;
   var sec = hd.parentElement, u = sec.dataset.fxu, y0 = e.clientY, gh = null, line = null, before = undefined;
   var mv = function (ev) {
-    if (!gh) { if (Math.abs(ev.clientY - y0) < 6) return; gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = hd.innerText.trim(); document.body.appendChild(gh); line = document.createElement('div'); line.className = 'fxline'; document.body.appendChild(line); sec.classList.add('fxmoving'); }
+    if (!gh) { if (Math.abs(ev.clientY - y0) < 6) return; noSel(true); gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = hd.innerText.trim(); document.body.appendChild(gh); line = document.createElement('div'); line.className = 'fxline'; document.body.appendChild(line); sec.classList.add('fxmoving'); }
     gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 8 + 'px';
     var L = [].slice.call(document.querySelectorAll('[data-fxdrag]')), at = null;
     for (var i = 0; i < L.length; i++) { var r = L[i].getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { at = L[i]; break; } }
@@ -259,7 +261,7 @@ function onSecDown(e) {
   };
   var up = function () {
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-    if (!gh) return; gh.remove(); line.remove(); sec.classList.remove('fxmoving');
+    noSel(false); if (!gh) return; gh.remove(); line.remove(); sec.classList.remove('fxmoving');
     var c = fxClip(); if (!c || before === u) return;
     mark(); moveBefore(c, u, before); changed();
   };
