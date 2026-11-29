@@ -32,6 +32,7 @@ import { init as iScript } from './scriptLink';
 import { init as iUpd } from './updater';
 import { init as iRec } from './recorder';
 import { init as iTrack } from './tracking';
+import { init as iCpk } from './colorPicker';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -65,4 +66,5 @@ iScript();
 iUpd();
 iRec();
 iTrack();
+iCpk();
 i26();

@@ -150,7 +150,9 @@ export function shapeForm(c){var k=sv(c,'spK'),chk='<input type="checkbox" data-
 /* 調整レイヤーの範囲：幅・高さ（画面に対する %）と中心の位置（キーフレームで動かせる） */
 export function maskForm(c){return numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y');}
 /* スタイル（deco.ts）の欄：色・選択・チェックの行 */
-export function colorRow(label,c,key){var cv=c[key]!=null?c[key]:dv(c,key)!=null?dv(c,key):sv(c,key);return '<div class="fg"><span>'+label+'</span><input type="color" class="inp" data-in="fxColor" data-cid="'+c.id+'" data-k="'+key+'" value="'+h(cv)+'" aria-label="'+label+'" style="height:28px;padding:2px;width:64px"></div>';}
+export function colorRow(label,c,key){var cv=c[key]!=null?c[key]:dv(c,key)!=null?dv(c,key):sv(c,key);
+  /* 押すと独自の色選びメニュー（colorPicker.ts）が開く */
+  return '<div class="fg"><span>'+label+'</span><button class="cpk" data-cpk data-cid="'+c.id+'" data-k="'+key+'" data-v="'+h(cv)+'" aria-label="'+label+'" title="'+label+'" style="background:'+h(cv)+'"></button></div>';}
 /* 付けているスタイルだけ出す。それぞれに「外す」 */
 export function offBtn(c,keys){return '<div class="row" style="justify-content:flex-end;padding-top:8px">'+btn('外す','fxOff',c.id+'|'+keys.join(','),'s')+'</div>';}
 var ST_KEYS={stBorder:['bdW','bdC'],stShadow:['shOp','shX','shY','shB','shC'],stCrop:['cpL','cpR','cpT','cpB'],stMask:['mkS','mkX','mkY','mkW','mkH','mkF','mkInv'],stGrad:['grOp','grAng','grA','grB'],stBevel:['bvW','bvL']};

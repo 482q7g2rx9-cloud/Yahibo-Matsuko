@@ -514,6 +514,16 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .fxmoving{opacity:.5}
 body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!important}
 .clrb{width:22px;height:22px;flex:none;border-radius:0;border:1px solid var(--bd2);padding:0;cursor:pointer}
+/* 色選び（colorPicker.ts） */
+.cpk{width:56px;height:24px;border:1px solid var(--bd2);border-radius:0;padding:0;cursor:pointer;justify-self:start;box-shadow:inset 0 0 0 2px var(--bg1)}
+.cpkpop{position:fixed;z-index:60;width:244px;padding:12px;background:var(--bg1);border:1px solid var(--bd2);box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--tx)}
+.cpkpop canvas{display:block;width:220px;cursor:crosshair;touch-action:none}
+.cpksv{height:150px}.cpkhue{height:14px;margin-top:10px}
+.cpkmk{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6);pointer-events:none}
+.cpkhk{position:absolute;width:6px;height:18px;margin:-2px 0 0 -3px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);pointer-events:none}
+.cpkrow{display:flex;gap:8px;align-items:center;margin-top:10px}.cpknow{width:28px;height:28px;flex:none;border:1px solid var(--bd2)}.cpkhex{flex:1;height:28px;font-family:monospace}
+.cpkgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:10px}.cpksw{height:22px;border:1px solid var(--bd2);border-radius:0;padding:0;cursor:pointer}
+.cpkcap{margin-top:10px;color:var(--tx2)}
 
 </style>
 <div id="app">
@@ -533,7 +543,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$w() {
+function init$x() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1063,7 +1073,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$v() {
+function init$w() {
   P = sampleProject();
   uid = uid$1;
 }
@@ -1099,7 +1109,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$u() {
+function init$v() {
   S = {
     page: "edit",
     theme: "system",
@@ -1834,7 +1844,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$t() {
+function init$u() {
   IDB = {
     db: null,
     open: function() {
@@ -2185,7 +2195,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$s() {
+function init$t() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2496,7 +2506,7 @@ function peaksOf(m, f) {
     }
   });
 }
-function openPicker() {
+function openPicker$1() {
   if (HOST) {
     HOST.media.pick(true).then(function(p) {
       importPaths(p);
@@ -2510,7 +2520,7 @@ function openPicker() {
   i.value = "";
   i.click();
 }
-function init$r() {
+function init$s() {
   IMP = { total: 0, done: 0, cur: "" };
 }
 var PREF;
@@ -2583,7 +2593,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$q() {
+function init$r() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -2629,7 +2639,7 @@ function fit() {
   }
 }
 var ZOOM;
-function init$p() {
+function init$q() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -2770,7 +2780,7 @@ function startPreview(id) {
     })();
   })();
 }
-function init$o() {
+function init$p() {
   PV = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -2927,7 +2937,7 @@ function installUpdate() {
     render("error", String(e));
   });
 }
-function init$n() {
+function init$o() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -4001,7 +4011,7 @@ function onDown$1(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$m() {
+function init$n() {
   if (HOST && HOST.track) HOST.track.onJob(onJob$1);
   document.addEventListener("pointerdown", onDown$1);
   AFTER.push(drawOverlay);
@@ -4389,7 +4399,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$l() {
+function init$m() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -4451,7 +4461,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$k() {
+function init$l() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -4565,7 +4575,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$j() {
+function init$k() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -4971,7 +4981,7 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$i() {
+function init$j() {
   document.addEventListener("pointerdown", onDown);
   document.addEventListener("pointerdown", onSecDown);
   document.addEventListener("pointerdown", onLibDown);
@@ -5463,7 +5473,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$h() {
+function init$i() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -5508,7 +5518,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$g() {
+function init$h() {
   ACT = {
     go,
     bin: function(v) {
@@ -5523,7 +5533,7 @@ function init$g() {
       S.mview = v;
       draw();
     },
-    imp: openPicker,
+    imp: openPicker$1,
     addtl: function(v) {
       var m = M(v);
       if (m) addToTimeline(m);
@@ -7193,7 +7203,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$f() {
+function init$g() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -7549,7 +7559,7 @@ function maskForm(c) {
 }
 function colorRow(label, c, key) {
   var cv = c[key] != null ? c[key] : dv(c, key) != null ? dv(c, key) : sv(c, key);
-  return '<div class="fg"><span>' + label + '</span><input type="color" class="inp" data-in="fxColor" data-cid="' + c.id + '" data-k="' + key + '" value="' + h(cv) + '" aria-label="' + label + '" style="height:28px;padding:2px;width:64px"></div>';
+  return '<div class="fg"><span>' + label + '</span><button class="cpk" data-cpk data-cid="' + c.id + '" data-k="' + key + '" data-v="' + h(cv) + '" aria-label="' + label + '" title="' + label + '" style="background:' + h(cv) + '"></button></div>';
 }
 function titleAnimForm(c) {
   var row = function(lb, key, list) {
@@ -7633,7 +7643,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$e() {
+function init$f() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -8033,7 +8043,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$d() {
+function init$e() {
   EPS = 1e-6;
 }
 var KB;
@@ -8153,7 +8163,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$c() {
+function init$d() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -8214,7 +8224,7 @@ function init$c() {
   KEY_GLOBAL = { save: function() {
     ACT.save();
   }, imp: function() {
-    openPicker();
+    openPicker$1();
   }, toExport: function() {
     go("export");
   }, prefs: function() {
@@ -8441,7 +8451,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$b() {
+function init$c() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -8838,7 +8848,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$a() {
+function init$b() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -9676,7 +9686,7 @@ function progStop() {
   redrawProg();
   syncPlayBtn();
 }
-function init$9() {
+function init$a() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -9894,7 +9904,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$8() {
+function init$9() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -10104,7 +10114,7 @@ function go(p) {
   persist();
   draw();
 }
-function init$7() {
+function init$8() {
   lastPage = null;
 }
 var PW, PW_DEF;
@@ -10125,7 +10135,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$6() {
+function init$7() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -10183,7 +10193,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$5() {
+function init$6() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -10259,7 +10269,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$4() {
+function init$5() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -10393,7 +10403,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$3() {
+function init$4() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -10485,7 +10495,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$2() {
+function init$3() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -11045,7 +11055,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$1() {
+function init$2() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -11591,7 +11601,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init() {
+function init$1() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -11640,37 +11650,215 @@ function init() {
     });
   });
 }
-init$6();
+var PRESET = ["#ffffff", "#d9d9d9", "#8c8c8c", "#404040", "#000000", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#30b0ff", "#007aff", "#5856d6", "#af52de", "#ff2d55", "#a2845e"];
+var POP = null;
+function hexToHsv(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
+  var r = (v >> 16 & 255) / 255, g = (v >> 8 & 255) / 255, b = (v & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
+  if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [hh * 60, mx ? d / mx : 0, mx];
+}
+function hsvToHex(hh, s, v) {
+  var f = function(n) {
+    var k = (n + hh / 60) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return "#" + [f(5), f(3), f(1)].map(function(x) {
+    return ("0" + Math.round(x * 255).toString(16)).slice(-2);
+  }).join("");
+}
+function recent() {
+  try {
+    return JSON.parse(localStorage.getItem("matsuko.recentColors") || "[]");
+  } catch (e) {
+    return [];
+  }
+}
+function remember(hex) {
+  try {
+    var L = recent().filter(function(x) {
+      return x !== hex;
+    });
+    L.unshift(hex);
+    localStorage.setItem("matsuko.recentColors", JSON.stringify(L.slice(0, 8)));
+  } catch (e) {
+  }
+}
+function closePicker() {
+  if (!POP) return;
+  var p = POP;
+  POP = null;
+  p.el.remove();
+  removeEventListener("pointerdown", p.out, true);
+  removeEventListener("keydown", p.key, true);
+  if (p.dirty) {
+    remember(p.hex);
+    changed();
+  }
+}
+function openPicker(btn2) {
+  closePicker();
+  var host = hostById(btn2.dataset.cid), key = btn2.dataset.k;
+  if (!host) return;
+  var hex = String(host[key] || btn2.dataset.v || "#ffffff").toLowerCase(), hsv = hexToHsv(hex);
+  var el = document.createElement("div");
+  el.className = "cpkpop";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "色を選ぶ");
+  el.innerHTML = '<canvas class="cpksv" width="220" height="150"></canvas><div class="cpkmk"></div><canvas class="cpkhue" width="220" height="14"></canvas><div class="cpkhk"></div><div class="cpkrow"><span class="cpknow"></span><input class="inp cpkhex" maxlength="7" spellcheck="false" aria-label="色（16 進）"></div><div class="cpkgrid">' + PRESET.map(function(c) {
+    return '<button class="cpksw" style="background:' + c + '" data-c="' + c + '" aria-label="' + c + '"></button>';
+  }).join("") + "</div>" + (recent().length ? '<div class="cpkcap">最近使った色</div><div class="cpkgrid">' + recent().map(function(c) {
+    return '<button class="cpksw" style="background:' + c + '" data-c="' + c + '" aria-label="' + c + '"></button>';
+  }).join("") + "</div>" : "");
+  document.body.appendChild(el);
+  var r = btn2.getBoundingClientRect(), w = el.offsetWidth, hgt = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
+  el.style.top = (r.bottom + hgt + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)) + "px";
+  var sv2 = el.querySelector(".cpksv"), hue = el.querySelector(".cpkhue"), mk = el.querySelector(".cpkmk"), hk = el.querySelector(".cpkhk"), now = el.querySelector(".cpknow"), inp = el.querySelector(".cpkhex");
+  var p = POP = { el, hex, dirty: false };
+  function drawSv() {
+    var x = sv2.getContext("2d"), W = sv2.width, H = sv2.height;
+    x.fillStyle = hsvToHex(hsv[0], 1, 1);
+    x.fillRect(0, 0, W, H);
+    var g = x.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, "#fff");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, W, H);
+    var g2 = x.createLinearGradient(0, 0, 0, H);
+    g2.addColorStop(0, "rgba(0,0,0,0)");
+    g2.addColorStop(1, "#000");
+    x.fillStyle = g2;
+    x.fillRect(0, 0, W, H);
+  }
+  (function() {
+    var x = hue.getContext("2d"), g = x.createLinearGradient(0, 0, hue.width, 0);
+    for (var i = 0; i <= 6; i++) g.addColorStop(i / 6, hsvToHex(i * 60 % 360, 1, 1));
+    x.fillStyle = g;
+    x.fillRect(0, 0, hue.width, hue.height);
+  })();
+  function marks() {
+    mk.style.left = sv2.offsetLeft + hsv[1] * sv2.offsetWidth + "px";
+    mk.style.top = sv2.offsetTop + (1 - hsv[2]) * sv2.offsetHeight + "px";
+    hk.style.left = hue.offsetLeft + hsv[0] / 360 * hue.offsetWidth + "px";
+    hk.style.top = hue.offsetTop + "px";
+    now.style.background = p.hex;
+    if (document.activeElement !== inp) inp.value = p.hex;
+  }
+  function apply(h2) {
+    h2 = h2.toLowerCase();
+    if (h2 === p.hex && p.dirty) return;
+    if (!p.dirty) {
+      mark();
+      p.dirty = true;
+    }
+    p.hex = h2;
+    host[key] = h2;
+    btn2.style.background = h2;
+    btn2.dataset.v = h2;
+    redrawProg();
+    saveP();
+    marks();
+  }
+  function drag(target, fn) {
+    target.addEventListener("pointerdown", function(e) {
+      e.preventDefault();
+      var rr = target.getBoundingClientRect();
+      var mv = function(ev) {
+        fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height)));
+      };
+      var up = function() {
+        removeEventListener("pointermove", mv);
+        removeEventListener("pointerup", up);
+      };
+      mv(e);
+      addEventListener("pointermove", mv);
+      addEventListener("pointerup", up);
+    });
+  }
+  drag(sv2, function(x, y) {
+    hsv[1] = x;
+    hsv[2] = 1 - y;
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]));
+  });
+  drag(hue, function(x) {
+    hsv[0] = x * 359.9;
+    drawSv();
+    apply(hsvToHex(hsv[0], hsv[1], hsv[2]));
+  });
+  el.addEventListener("click", function(e) {
+    var b = e.target.closest(".cpksw");
+    if (!b) return;
+    hsv = hexToHsv(b.dataset.c);
+    drawSv();
+    apply(b.dataset.c);
+  });
+  inp.addEventListener("input", function() {
+    var v = inp.value.trim();
+    if (v[0] !== "#") v = "#" + v;
+    if (/^#[0-9a-f]{6}$/i.test(v)) {
+      hsv = hexToHsv(v);
+      drawSv();
+      apply(v);
+    }
+  });
+  p.out = function(e) {
+    if (!el.contains(e.target) && e.target !== btn2) closePicker();
+  };
+  p.key = function(e) {
+    if (e.key === "Escape" || e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      closePicker();
+    }
+  };
+  addEventListener("pointerdown", p.out, true);
+  addEventListener("keydown", p.key, true);
+  drawSv();
+  marks();
+}
+function init() {
+  document.addEventListener("click", function(e) {
+    var b = e.target.closest && e.target.closest("[data-cpk]");
+    if (!b) return;
+    e.preventDefault();
+    if (POP && POP.btn === b) return closePicker();
+    openPicker(b);
+    if (POP) POP.btn = b;
+  });
+}
+init$7();
+init$x();
 init$w();
 init$v();
-init$u();
-init$8();
-init$t();
-init$r();
-init$a();
 init$9();
+init$u();
 init$s();
-init$d();
-init$l();
-init$k();
-init$5();
-init$4();
-init$e();
-init$i();
-init$3();
-init$j();
-init$7();
 init$b();
-init$c();
-init$q();
-init$g();
-init$2();
-init$1();
-init$p();
-init$o();
-init$f();
-init$n();
-init$h();
+init$a();
+init$t();
+init$e();
 init$m();
+init$l();
+init$6();
+init$5();
+init$f();
+init$j();
+init$4();
+init$k();
+init$8();
+init$c();
+init$d();
+init$r();
+init$h();
+init$3();
+init$2();
+init$q();
+init$p();
+init$g();
+init$o();
+init$i();
+init$n();
 init();
+init$1();
 </script>
