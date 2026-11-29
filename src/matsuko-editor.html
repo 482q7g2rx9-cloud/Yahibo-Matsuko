@@ -7200,7 +7200,8 @@ var SHAPES = [
   ["oct", "八角形"],
   ["star", "星"],
   ["circle", "円"],
-  ["diamond", "ひし形"]
+  ["diamond", "ひし形"],
+  ["poly", "多角形"]
 ];
 var SHAPE_DEF = { spK: "rect", spW: 420, spH: 420, spR: 0, spSW: 0, spFill: "#ffffff", spStroke: "#000000", spFillOn: 1, spN: 5, spIn: 45 };
 function sv(c, k) {
@@ -7211,7 +7212,7 @@ function isShape(c) {
   return !!c && c.type === "title" && c.st === "shape";
 }
 function points(k, w, h2, c) {
-  var sides = { tri: 3, pent: 5, hex: 6, oct: 8, diamond: 4 }[k], pts = [];
+  var sides = k === "poly" ? Math.max(3, Math.min(64, Math.round(sv(c, "spN")))) : { tri: 3, pent: 5, hex: 6, oct: 8, diamond: 4 }[k], pts = [];
   if (k === "rect") return [[-w / 2, -h2 / 2], [w / 2, -h2 / 2], [w / 2, h2 / 2], [-w / 2, h2 / 2]];
   if (k === "star") {
     var n = Math.max(3, Math.round(sv(c, "spN"))), ir = Math.max(5, Math.min(95, sv(c, "spIn"))) / 100;
@@ -7521,7 +7522,7 @@ function shapeForm(c) {
   var k = sv(c, "spK"), chk = '<input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="spFillOn"' + (+sv(c, "spFillOn") ? " checked" : "") + ' aria-label="塗りつぶす" style="justify-self:start">';
   return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spK" aria-label="図形の形">' + SHAPES.map(function(x) {
     return '<option value="' + x[0] + '"' + (k === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("線の太さ", c, "spSW") + colorRow("線の色", c, "spStroke");
+  }).join("") + "</select></div>" + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("線の太さ", c, "spSW") + colorRow("線の色", c, "spStroke");
 }
 function maskForm(c) {
   return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
@@ -7667,7 +7668,7 @@ function init$e() {
     spH: { min: 4, max: 2160, step: 2, unit: "px", def: 420, dec: 0 },
     spR: { min: 0, max: 500, step: 1, unit: "px", def: 0, dec: 0 },
     spSW: { min: 0, max: 200, step: 0.5, unit: "px", def: 0, dec: 1 },
-    spN: { min: 3, max: 24, step: 1, unit: "", def: 5, dec: 0 },
+    spN: { min: 3, max: 64, step: 1, unit: "", def: 5, dec: 0 },
     spIn: { min: 5, max: 95, step: 1, unit: "%", def: 45, dec: 0 }
   };
   R.edit = function() {
@@ -10899,6 +10900,19 @@ function ghostTitle(e) {
   g.hidden = false;
   g.style.cssText = "left:" + t * (S.pps || 10) + "px;top:" + i.row.y + "px;width:" + Math.max(4, 4 * (S.pps || 10)) + "px;height:" + i.row.h + "px";
 }
+function dropShape(e, k) {
+  var g = document.querySelector("[data-ghost]");
+  if (g) g.hidden = true;
+  var i = dropInfo(e);
+  if (!i.row || i.row.kind !== "v" || S.dropT == null) return;
+  addTitle("shape", S.dropT, i.row.id);
+  var c = C(S.sel[0]);
+  if (c && c.st === "shape") {
+    c.spK = k;
+    delete c.label;
+    changed();
+  }
+}
 function dropTitle(e, id) {
   var g = document.querySelector("[data-ghost]");
   if (g) g.hidden = true;
@@ -10991,6 +11005,7 @@ function pdEnd(e, ok) {
     }
   } else if (ok && pdUnder(e, "[data-body]")) {
     if (d.kind === "title") dropTitle(e, d.id);
+    else if (d.kind === "shape") dropShape(e, d.id);
     else if (d.kind === "trans") dropTrans(e, d.id);
     else dropMedia(e);
   }
@@ -11019,6 +11034,11 @@ function init$1() {
   PD = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0 || !e.target.closest) return;
+    var sp = e.target.closest('[data-a="shapeAdd"]');
+    if (sp) {
+      PD = { kind: "shape", id: sp.dataset.v, x: e.clientX, y: e.clientY, on: false, label: sp.innerText.trim() };
+      return;
+    }
     var tl = e.target.closest('[data-a="tLook"]'), tn = !tl && e.target.closest("[data-trn]");
     if (tl || tn) {
       var pr = tl && presetById(tl.dataset.v), df = tn && transitionById(tn.dataset.trn);
@@ -11074,7 +11094,7 @@ function init$1() {
       return;
     }
     if (pdUnder(e, "[data-body]")) {
-      if (PD.kind === "title") ghostTitle(e);
+      if (PD.kind === "title" || PD.kind === "shape") ghostTitle(e);
       else if (PD.kind === "trans") ghostTrans(e);
       else ghostAt(e);
     } else {

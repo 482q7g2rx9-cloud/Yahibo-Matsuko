@@ -3,12 +3,12 @@
    図形（M6）：編集ページの「図形」タブから置く。クリップの種類はテロップ（type: 'title'、st: 'shape'）で、
    描き方だけが図形になる（エフェクト・キーフレーム・アニメーション・書き出しの画像はテロップと同じ仕組み）。
    値（大きさなどは 1080p の画面での px）：spK 形、spW・spH 幅・高さ、spR 角丸、spSW 線の太さ、spFill・spStroke 色、spFillOn 塗る、
-   spN 星の先の数、spIn 星の内側の大きさ（%）
+   spN 星の先の数・多角形の頂点の数、spIn 星の内側の大きさ（%）
    ================================================================ */
 import { A, h } from './util';
 
 export var SHAPES = [
-  ['rect', '四角形'], ['tri', '三角形'], ['pent', '五角形'], ['hex', '六角形'], ['oct', '八角形'], ['star', '星'], ['circle', '円'], ['diamond', 'ひし形'],
+  ['rect', '四角形'], ['tri', '三角形'], ['pent', '五角形'], ['hex', '六角形'], ['oct', '八角形'], ['star', '星'], ['circle', '円'], ['diamond', 'ひし形'], ['poly', '多角形'],
 ];
 export var SHAPE_DEF = { spK: 'rect', spW: 420, spH: 420, spR: 0, spSW: 0, spFill: '#ffffff', spStroke: '#000000', spFillOn: 1, spN: 5, spIn: 45 };
 export function sv(c, k) { var v = c && c[k]; return v == null || v === '' ? SHAPE_DEF[k] : v; }
@@ -16,7 +16,8 @@ export function isShape(c) { return !!c && c.type === 'title' && c.st === 'shape
 
 /** 形の頂点（中心 0,0、幅 w・高さ h の中に収める） */
 function points(k, w, h, c) {
-  var sides = { tri: 3, pent: 5, hex: 6, oct: 8, diamond: 4 }[k], pts = [];
+  /* 多角形：頂点の数（spN）を自由に変えられる */
+  var sides = k === 'poly' ? Math.max(3, Math.min(64, Math.round(sv(c, 'spN')))) : { tri: 3, pent: 5, hex: 6, oct: 8, diamond: 4 }[k], pts = [];
   if (k === 'rect') return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
   if (k === 'star') {
     var n = Math.max(3, Math.round(sv(c, 'spN'))), ir = Math.max(5, Math.min(95, sv(c, 'spIn'))) / 100;
