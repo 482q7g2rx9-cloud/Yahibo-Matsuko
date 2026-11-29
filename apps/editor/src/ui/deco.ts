@@ -92,7 +92,9 @@ function keyOf(c, keys, w, h, k) { return keys.map(function (x) { return dv(c, x
 export function overCanvas(c, u, w, h, k) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
   return cached('o' + u + keyOf(c, OVER_KEYS[u], w, h, k), function () {
-    var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d');
+    /* 縁取りは絵の外側に付ける：絵より上下左右に縁の太さ（borderPad）だけ大きい絵 */
+    var bp = u === 'stBorder' ? borderPad(c, k) : 0;
+    var cv = document.createElement('canvas'); cv.width = w + 2 * bp; cv.height = h + 2 * bp; var x = cv.getContext('2d');
     if (u === 'stGrad') {
       var go = dv(c, 'grOp') / 100, a = dv(c, 'grAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h * dy);
       var g = x.createLinearGradient(w / 2 - dx * L / 2, h / 2 - dy * L / 2, w / 2 + dx * L / 2, h / 2 + dy * L / 2);
@@ -105,7 +107,7 @@ export function overCanvas(c, u, w, h, k) {
       poly([[w, 0], [w, h], [w - bw, h - bw], [w - bw, bw]], 'rgba(0,0,0,' + 0.45 * bl + ')');
       poly([[0, h], [bw, h - bw], [w - bw, h - bw], [w, h]], 'rgba(0,0,0,' + 0.75 * bl + ')');
     } else {
-      var sw = dv(c, 'bdW') * k; x.lineWidth = sw; x.strokeStyle = rgba(dv(c, 'bdC'), 1); x.strokeRect(sw / 2, sw / 2, w - sw, h - sw);
+      x.lineWidth = bp; x.lineJoin = 'miter'; x.strokeStyle = rgba(dv(c, 'bdC'), 1); x.strokeRect(bp / 2, bp / 2, w + bp, h + bp);
     }
     return cv;
   });
@@ -148,10 +150,12 @@ export function applyUnit(buf, c0, key, k, title, rect) {
   if (u === 'stShadow') return shadowUnit(buf, x, c, k);
   if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
   x.save();
-  if (OVER_UNITS[u]) { x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x, r.y); }
+  if (OVER_UNITS[u]) { var bp = u === 'stBorder' ? borderPad(c, k) : 0; x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp); }
   else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y); }
   x.restore();
 }
+/** 縁取りの太さ（px、整数）：絵の外側に広げる分（書き出しの pad と同じ） */
+export function borderPad(c, k) { return Math.max(0, Math.round(dv(c, 'bdW') * k)); }
 /** シャドーの余白（px）：影がはみ出す分だけ、絵のまわりを広げる（書き出しの pad と同じ計算） */
 export function shadowPad(c, k) {
   var dx = Math.round(dv(c, 'shX') * k), dy = Math.round(dv(c, 'shY') * k), sig = Math.max(0, dv(c, 'shB') * k / 2);
@@ -207,13 +211,14 @@ export function setShadow(cx, c, k) {
 }
 /** 書き出し：付いているものの順と、重ねる絵・見える範囲の PNG（大きさは書き出しの画面に合わせた 100% の大きさ） */
 export function decoImages(c, w, h, k, colorOn) {
-  var order = activeOrder(c, colorOn), files = {}, extra = {};
+  var order = activeOrder(c, colorOn), files = {}, extra = {}, pads = {};
   order.forEach(function (key) {
     var u = baseOf(key), p = paramsOf(c, key);
     if (key !== u) extra[key] = p;
     if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h, k).toDataURL('image/png');
+    if (u === 'stBorder') pads[key] = borderPad(p, k);
     else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h, k, true).toDataURL('image/png');
   });
-  return { order: order, files: files, extra: extra };
+  return { order: order, files: files, extra: extra, pads: pads };
 }
 export function rgbOf(hex) { return rgb(hex); }

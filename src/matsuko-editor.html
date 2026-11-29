@@ -3567,9 +3567,10 @@ function overCanvas(c, u, w, h2, k) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
   return cached("o" + u + keyOf$1(c, OVER_KEYS[u], w, h2, k), function() {
+    var bp = u === "stBorder" ? borderPad(c, k) : 0;
     var cv = document.createElement("canvas");
-    cv.width = w;
-    cv.height = h2;
+    cv.width = w + 2 * bp;
+    cv.height = h2 + 2 * bp;
     var x = cv.getContext("2d");
     if (u === "stGrad") {
       var go2 = dv(c, "grOp") / 100, a = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy);
@@ -3595,10 +3596,10 @@ function overCanvas(c, u, w, h2, k) {
       poly([[w, 0], [w, h2], [w - bw, h2 - bw], [w - bw, bw]], "rgba(0,0,0," + 0.45 * bl + ")");
       poly([[0, h2], [bw, h2 - bw], [w - bw, h2 - bw], [w, h2]], "rgba(0,0,0," + 0.75 * bl + ")");
     } else {
-      var sw = dv(c, "bdW") * k;
-      x.lineWidth = sw;
+      x.lineWidth = bp;
+      x.lineJoin = "miter";
       x.strokeStyle = rgba(dv(c, "bdC"), 1);
-      x.strokeRect(sw / 2, sw / 2, w - sw, h2 - sw);
+      x.strokeRect(bp / 2, bp / 2, w + bp, h2 + bp);
     }
     return cv;
   });
@@ -3660,13 +3661,17 @@ function applyUnit(buf, c0, key, k, title, rect) {
   if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
   x.save();
   if (OVER_UNITS[u]) {
+    var bp = u === "stBorder" ? borderPad(c, k) : 0;
     x.globalCompositeOperation = "source-over";
-    x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x, r.y);
+    x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp);
   } else if (MASK_UNITS[u]) {
     x.globalCompositeOperation = "destination-in";
     x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y);
   }
   x.restore();
+}
+function borderPad(c, k) {
+  return Math.max(0, Math.round(dv(c, "bdW") * k));
 }
 function shadowPad(c, k) {
   var dx = Math.round(dv(c, "shX") * k), dy = Math.round(dv(c, "shY") * k), sig = Math.max(0, dv(c, "shB") * k / 2);
@@ -3767,14 +3772,15 @@ function setShadow(cx, c, k) {
   cx.shadowOffsetY = dv(c, "shY") * k;
 }
 function decoImages(c, w, h2, k, colorOn) {
-  var order = activeOrder(c, colorOn), files = {}, extra = {};
+  var order = activeOrder(c, colorOn), files = {}, extra = {}, pads = {};
   order.forEach(function(key) {
     var u = baseOf(key), p = paramsOf(c, key);
     if (key !== u) extra[key] = p;
     if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h2, k).toDataURL("image/png");
+    if (u === "stBorder") pads[key] = borderPad(p, k);
     else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h2, k, true).toDataURL("image/png");
   });
-  return { order, files, extra };
+  return { order, files, extra, pads };
 }
 var TRK = { job: null };
 function srcDims(c) {
@@ -9525,6 +9531,7 @@ function runUnits(src, fw, fh, c, ord, cp, H, title) {
   var m = 0;
   if (!title) ord.forEach(function(key) {
     if (baseOf(key) === "stShadow") m += shadowPad(paramsOf(c, key), k);
+    else if (baseOf(key) === "stBorder") m += borderPad(paramsOf(c, key), k);
   });
   var w = w0 + 2 * m, h2 = h0 + 2 * m, rect = { x: m, y: m, w: w0, h: h0 };
   UBUF = UBUF || document.createElement("canvas");

@@ -13,7 +13,7 @@ import { PREF } from './prefs';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
-import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad } from './deco';
+import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad, borderPad } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
 import { drawShape, shapeRect } from './shapes';
 
@@ -183,7 +183,7 @@ export function drawTitle(cx,W,H,ti,t){
 var UBUF=null;
 function runUnits(src,fw,fh,c,ord,cp,H,title){var w0=Math.max(1,Math.round(fw)),h0=Math.max(1,Math.round(fh)),k=H/1080;
   /* シャドーがあれば、影がはみ出す分の余白を付けて描く（テロップは画面いっぱいなので付けない） */
-  var m=0;if(!title)ord.forEach(function(key){if(baseOf(key)==='stShadow')m+=shadowPad(paramsOf(c,key),k);});var w=w0+2*m,h=h0+2*m,rect={x:m,y:m,w:w0,h:h0};
+  var m=0;if(!title)ord.forEach(function(key){if(baseOf(key)==='stShadow')m+=shadowPad(paramsOf(c,key),k);else if(baseOf(key)==='stBorder')m+=borderPad(paramsOf(c,key),k);});var w=w0+2*m,h=h0+2*m,rect={x:m,y:m,w:w0,h:h0};
   UBUF=UBUF||document.createElement('canvas');if(UBUF.width!==w||UBUF.height!==h){UBUF.width=w;UBUF.height=h;}UBUF.m=m;
   var x=UBUF.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(src,m,m,w0,h0);
   var gl=function(p,fx){var z=process(UBUF,w,h,w,h,p,fx,H);if(z){x.clearRect(0,0,w,h);x.drawImage(z,0,0);}};

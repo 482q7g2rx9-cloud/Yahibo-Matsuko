@@ -1217,6 +1217,7 @@ fn styles_overlay_mask_and_shadow() {
             .into_iter()
             .collect(),
             extra: Default::default(),
+            ..Default::default()
         },
     );
     let out = dir.join("style.mp4");
@@ -1278,6 +1279,129 @@ fn styles_overlay_mask_and_shadow() {
         near(px(400, 60), [255, 255, 255]),
         "絵の上には影がない：{:?}",
         px(400, 60)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 縁取りは絵の外側に付く（重ねる絵は 100% の大きさ＋縁の太さ。pads の分だけ絵を広げてから重ねる）
+#[test]
+fn border_goes_outside() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-border", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = |f: &str| dir.join(f).to_string_lossy().into_owned();
+    for (f, src) in [
+        ("white.png", "color=c=white:s=640x360"),
+        ("red.png", "color=c=red:s=640x360"),
+        (
+            "ring.png",
+            "color=c=black:s=680x400,format=rgba,geq=r=0:g=200:b=0:a='if(between(X,20,659)*between(Y,20,379),0,255)'",
+        ),
+    ] {
+        ff(&ffmpeg, &["-f", "lavfi", "-i", src, "-frames:v", "1", &p(f)]);
+    }
+    let m = |id: &str, f: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(p(f)),
+        ..Default::default()
+    };
+    let tr = |id: &str| Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        h: 40.0,
+        ..Default::default()
+    };
+    let clip = |id: &str, t: &str, media: &str, scale: Option<f64>| Clip {
+        id: id.into(),
+        tr: t.into(),
+        kind: ClipType::Media,
+        m: Some(media.into()),
+        start: 0.0,
+        src_in: 0.0,
+        src_out: 1.0,
+        scale,
+        ..Default::default()
+    };
+    let project = Project {
+        v: 2,
+        media: vec![m("w", "white.png"), m("r", "red.png")],
+        tracks: vec![tr("V2"), tr("V1")],
+        clips: vec![
+            clip("bg", "V1", "w", None),
+            clip("c", "V2", "r", Some(50.0)),
+        ],
+        ..Default::default()
+    };
+    let mut st = settings(0.0, 1.0);
+    st.decos.insert(
+        "c".into(),
+        Deco {
+            order: vec!["stBorder".into()],
+            files: [("stBorder".to_string(), dir.join("ring.png"))]
+                .into_iter()
+                .collect(),
+            pads: [("stBorder".to_string(), 20)].into_iter().collect(),
+            ..Default::default()
+        },
+    );
+    let out = dir.join("border.mp4");
+    let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+    export(
+        &ffmpeg,
+        &project,
+        &[],
+        &st,
+        &dir.join("w"),
+        &out,
+        &encs,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let px = |x: u32, y: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=2:2:{x}:{y},scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let near = |a: [u8; 3], b: [u8; 3]| {
+        a.iter()
+            .zip(b)
+            .all(|(x, y)| (*x as i32 - y as i32).abs() <= 50)
+    };
+    // 赤い絵は 160〜480, 90〜270。縁は 50% で 10px：150〜160 が緑
+    assert!(
+        near(px(170, 180), [255, 0, 0]),
+        "絵の中は赤のまま：{:?}",
+        px(170, 180)
+    );
+    assert!(
+        near(px(154, 180), [0, 200, 0]),
+        "絵の外に緑の縁：{:?}",
+        px(154, 180)
+    );
+    assert!(
+        near(px(140, 180), [255, 255, 255]),
+        "縁の外は白：{:?}",
+        px(140, 180)
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

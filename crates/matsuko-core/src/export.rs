@@ -107,6 +107,8 @@ pub struct Deco {
     pub files: HashMap<String, PathBuf>,
     /// 同じエフェクトを重ねたとき、2 つ目からの値（鍵は 'stShadow~2' など。値の項目はクリップと同じ名前）
     pub extra: HashMap<String, Clip>,
+    /// 縁取りの太さ（px）：絵の外側に広げる分（鍵はエフェクトの鍵）。重ねる絵は、そのぶん上下左右に大きい
+    pub pads: HashMap<String, i64>,
 }
 
 /// 画面が作ったテロップの画像
@@ -889,6 +891,21 @@ fn units_chain(
                 args.push(p.to_string_lossy().into_owned());
                 used += 1;
                 let i = n + used;
+                // 縁取り：先に絵のまわりを広げる（PNG は 100% の大きさ＋縁の太さ）
+                let bp = if u == "stBorder" {
+                    deco.and_then(|d| d.pads.get(key))
+                        .copied()
+                        .unwrap_or(0)
+                        .max(0)
+                } else {
+                    0
+                };
+                if bp > 0 {
+                    f.push_str(&format!(
+                        ",format=rgba,pad=iw+{b2}:ih+{b2}:{bp}:{bp}:color=black@0",
+                        b2 = 2 * bp
+                    ));
+                }
                 // PNG は 100% の大きさ。シャドーの余白があれば、内側の大きさに合わせてから余白を付ける
                 let (sz, padf) = if pad > 0 {
                     (
@@ -913,6 +930,7 @@ fn units_chain(
                         ",format=rgba[{t}a];[{i}:v]format=rgba[{t}o];[{t}o][{t}a]scale2ref{sz}[{t}p0][{t}b];[{t}p0]format=rgba{padf}[{t}p];[{t}b][{t}p]overlay=format=auto:eof_action=repeat"
                     ));
                 }
+                pad += bp;
             }
         }
     }
@@ -1665,6 +1683,7 @@ mod tests {
                 order: vec!["stShadow".into(), "stShadow~2".into()],
                 files: HashMap::new(),
                 extra,
+                ..Default::default()
             },
         );
         let pl = plan(

@@ -96,6 +96,8 @@ pub struct DecoReq {
     files: std::collections::HashMap<String, String>,
     #[serde(default)]
     extra: std::collections::HashMap<String, Value>,
+    #[serde(default)]
+    pads: std::collections::HashMap<String, i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,6 +238,7 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
                 order: d.order.clone(),
                 files,
                 extra,
+                pads: d.pads.clone(),
             },
         );
     }
