@@ -60,7 +60,7 @@ export function deskEnqueue(j,run){var ext=j.n.match(/\.([a-z0-9]+)$/i)[1];
 /* テロップを、プレビューと同じ描き方で PNG にする。クレジット（流れる文字）は文字の部分だけ */
 /* フレームレートの数（29.97 は 30000/1001。書き出しの Fps と同じ） */
 export function fpsNum(v){var f=parseFloat(v)||30;return Math.abs(f-29.97)<0.01?30000/1001:Math.abs(f-59.94)<0.01?60000/1001:Math.abs(f-23.976)<0.01?24000/1001:f;}
-export function titleImages(from,to,W,H,fps){var out=[];setNoPh(true);try{P.clips.forEach(function(c){if(c.type!=='title'||!String(c.label||'').trim()||cEnd(c)<=from||c.start>=to)return;
+export function titleImages(from,to,W,H,fps){var out=[];setNoPh(true);try{P.clips.forEach(function(c){if(c.type!=='title'||(c.st!=='shape'&&!String(c.label||'').trim())||cEnd(c)<=from||c.start>=to)return;
     var ti=titleInfo(c),cv=document.createElement('canvas'),scroll=c.st==='credit';cv.width=W;
     if(scroll){var sz={'小':.042,'中':.055,'大':.075}[c.sz||'中']||.055,lh=(c.fsz?Math.max(4,Math.round(H*c.fsz/1080)):Math.round(H*sz))*((c.lh||135)/100),bh=lh*String(c.label||'').split('\n').length;
       cv.height=Math.max(2,Math.ceil(bh));drawTitle(cv.getContext('2d'),W,H,ti,ti.t+ti.d*H/(H+bh));}

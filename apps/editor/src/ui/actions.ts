@@ -102,6 +102,8 @@ ACT={
   fxApply:function(v){S.fx=v;fxApply(fxClip(),v);},
   trSel:function(){S.trSel=!S.trSel;draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},
   trFollow:function(){var c=fxClip();if(c)followTrack(c,S.trTarget);},trHide:function(v){var c=fxClip();if(c)hideTrack(c,v);},trClear:function(){trackClear(fxClip());},
+  /* 図形を再生ヘッドの位置に置く（テロップと同じ置き方） */
+  shapeAdd:function(v){addTitle('shape',S.t.edit);var c=C(S.sel[0]);if(c&&c.st==='shape'){c.spK=v;delete c.label;changed();}},
   fxPrevCut:function(){fxCut(-1);},fxNextCut:function(){fxCut(1);},
   ccReset:function(v){colorReset(v);},ccLut:function(v){pickLut(v);},ccLutOff:function(v){lutOff(v);},
   mreset:function(v){var c=C(v);if(!c)return;mark();['x','y','scale','rot','op'].forEach(function(k){delete c[k];});delete c.kf;changed();},

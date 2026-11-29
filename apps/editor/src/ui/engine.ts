@@ -15,6 +15,7 @@ import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
 import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
+import { drawShape, shapeRect } from './shapes';
 
 /* ================================================================
    再生エンジン：映像トラックを下から重ねて canvas に描き、音声トラックの音を Web Audio に通す。
@@ -128,7 +129,7 @@ export function thumbFor(m){var e=E.thumbs[m.id];if(!e||e._src!==m.thumb){e=new 
 /* テロップ：name=店名（画面下・白文字縁取り） q=質問（画面上・黄色帯） sub=字幕（下中央・半透明帯） credit=クレジット（下から上へ流れる） */
 export var TST;
 /* テロップのクリップを描く：位置・拡大率・回転・不透明度は、動画のクリップと同じく画面の中心を基準にする */
-export function titleInfo(c){return {label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,align:c.align,t:c.start-c.in,d:Math.max(0.1,c.out)};}
+export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,align:c.align,t:c.start-c.in,d:Math.max(0.1,c.out)};}
 export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(0,valueAt(c,'scale',T0))/100,op=Math.max(0,Math.min(1,valueAt(c,'op',T0)/100));
   cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}cx.scale(sc,sc);cx.translate(-W/2,-H/2);
   var ti=titleInfo(c);ti.anim=animAt(c,T0);
@@ -144,7 +145,10 @@ export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(
 export var NOPH=false;
 export function setNoPh(v){NOPH=v;}
 export var TITLE_PH='テキストを入力';
-export function drawTitle(cx,W,H,ti,t){if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();cx.globalAlpha*=.45;var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
+export function drawTitle(cx,W,H,ti,t){
+  /* 図形（shapes.ts）：文字の代わりに図形を描く。1 文字ずつのアニメーションは、まとまりのフェードにする */
+  if(ti.st==='shape'){var an0=ti.anim;cx.save();if(an0){if(CHAR_KINDS[an0.k])cx.globalAlpha*=Math.max(0,Math.min(1,an0.u));else blockAnim(cx,an0,shapeRect(W,H,ti.clip),W,H);}drawShape(cx,W,H,ti.clip);cx.restore();return;}
+  if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();cx.globalAlpha*=.45;var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
   /* フォント・太さ・文字の間隔（titleStyles.ts）。まだ読み込んでいないフォントは、読み込めたら描き直す */
   loadFont(ti.font,ti.weight,redrawProg);cx.font=titleFont(ti.font,ti.weight,fs);cx.textBaseline='middle';cx.lineJoin='round';
   if('letterSpacing' in cx)cx.letterSpacing=((ti.ls||0)*H/1080)+'px';

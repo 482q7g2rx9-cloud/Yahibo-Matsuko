@@ -57,7 +57,7 @@ export function reorderV1(id,toId,after){var c=C(id),tg=C(toId);if(!c||!tg||c===
   K.reorderV1(ctx(),c,tg,after);changed();}
 /* テロップ：再生ヘッドの位置の、空いている映像トラック（V1 より上）に置く。なければトラックを足す */
 export function addTitle(st,t,tid){mark();var c=K.addTitle(ctx(),st,t,tid),tr=T(c.tr);
-  S.sel=[c.id];S.open.clip=1;if(S.page!=='edit')go('edit');changed();toast(TST[st]+'を '+tr.id+' に追加しました。右のインスペクタで文字を入力してください');
+  S.sel=[c.id];S.open.clip=1;if(S.page!=='edit')go('edit');changed();toast(st==='shape'?'図形を '+tr.id+' に追加しました':TST[st]+'を '+tr.id+' に追加しました。右のインスペクタで文字を入力してください');
   var ta=document.getElementById('ttext');if(ta){ta.focus();ta.select();}}
 /* トラックの追加・削除 */
 export function addTrack(kind){return K.addTrack(P,kind);}
