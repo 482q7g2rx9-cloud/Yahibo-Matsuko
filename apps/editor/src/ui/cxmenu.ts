@@ -139,6 +139,14 @@ export function init() {
     var t = e.target.nodeType === 1 ? e.target : e.target.parentElement; if (!t || !t.closest) return;
     var L = itemsFor(t); if (L && L.length) openCx(e.clientX, e.clientY, L);
   });
+  /* メニューの外を押したら閉じる（タイムラインなど、押した所の処理が click を止めても閉じるように、押した瞬間に見る） */
+  addEventListener('pointerdown', function (e) {
+    var cx = document.getElementById('cx'), dd = document.getElementById('dd'); if (cx.hidden && dd.hidden) return;
+    var t = e.target; if (t && t.closest && t.closest('#cx,.dd,[data-menu]')) return;
+    closeMenu();
+  }, true);
+  addEventListener('blur', function () { closeMenu(); });
+  addEventListener('wheel', function (e) { if (!(e.target.closest && e.target.closest('#cx,.dd'))) { var c = document.getElementById('cx'); if (!c.hidden) closeMenu(); } }, { capture: true, passive: true });
   Object.assign(ACT, {
     cxSrc: function (v) { go('cut'); ACT.csrc(v); },
     cxMedia: function (v) { S.media = v; go('media'); },

@@ -12064,6 +12064,22 @@ function init() {
     var L = itemsFor(t);
     if (L && L.length) openCx(e.clientX, e.clientY, L);
   });
+  addEventListener("pointerdown", function(e) {
+    var cx = document.getElementById("cx"), dd = document.getElementById("dd");
+    if (cx.hidden && dd.hidden) return;
+    var t = e.target;
+    if (t && t.closest && t.closest("#cx,.dd,[data-menu]")) return;
+    closeMenu();
+  }, true);
+  addEventListener("blur", function() {
+    closeMenu();
+  });
+  addEventListener("wheel", function(e) {
+    if (!(e.target.closest && e.target.closest("#cx,.dd"))) {
+      var c = document.getElementById("cx");
+      if (!c.hidden) closeMenu();
+    }
+  }, { capture: true, passive: true });
   Object.assign(ACT, {
     cxSrc: function(v) {
       go("cut");
