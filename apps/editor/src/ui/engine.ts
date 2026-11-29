@@ -137,9 +137,13 @@ export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(
      書き出しのテロップの画像も、この描き方で作る */
   var on=E.noFx!==c.id,ord=on?activeOrder(c,!!colorOf(c)):[];
   if(!ord.length){drawTitle(cx,W,H,ti,t);cx.restore();return;}
-  var tb=drawTitleClip.tb||(drawTitleClip.tb=document.createElement('canvas'));if(tb.width!==W||tb.height!==H){tb.width=W;tb.height=H;}
-  var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,W,H);drawTitle(tx,W,H,ti,t);
-  var src=runUnits(tb,W,H,c,ord,colorOf(c),H,true);cx.drawImage(src,0,0,W,H);cx.restore();}
+  /* 拡大しているときは、その分だけ細かい絵に描いてからエフェクトを掛ける（100% の絵を引き伸ばすと、ふちがガタガタになる）。
+     エフェクトの大きさは 1080p の px なので、細かくした分だけ大きく掛かり、縮めて置くと見た目は 100% のときと同じになる */
+  var tf=cx.getTransform?cx.getTransform():null,zs=tf?Math.hypot(tf.a,tf.b):sc,lim=Math.sqrt(24e6/Math.max(1,W*H)),f=Math.max(1,Math.min(zs,lim,8));
+  var TW=Math.round(W*f),TH=Math.round(H*f);
+  var tb=drawTitleClip.tb||(drawTitleClip.tb=document.createElement('canvas'));if(tb.width!==TW||tb.height!==TH){tb.width=TW;tb.height=TH;}
+  var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,TW,TH);tx.scale(TW/W,TH/H);drawTitle(tx,W,H,ti,t);tx.setTransform(1,0,0,1,0,0);
+  var src=runUnits(tb,TW,TH,c,ord,colorOf(c),TH,true);cx.imageSmoothingQuality='high';cx.drawImage(src,0,0,W,H);cx.restore();}
 /* 文字の大きさ：fsz（1080p の画面での px）。なければ前の「小・中・大」 */
 /* 文字が空のテロップは、画面だけ薄く「テキストを入力」と出す（書き出しには出さない） */
 export var NOPH=false;

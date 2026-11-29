@@ -9339,16 +9339,21 @@ function drawTitleClip(cx, W, H, c, t) {
     cx.restore();
     return;
   }
+  var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(24e6 / Math.max(1, W * H)), f = Math.max(1, Math.min(zs, lim, 8));
+  var TW = Math.round(W * f), TH = Math.round(H * f);
   var tb = drawTitleClip.tb || (drawTitleClip.tb = document.createElement("canvas"));
-  if (tb.width !== W || tb.height !== H) {
-    tb.width = W;
-    tb.height = H;
+  if (tb.width !== TW || tb.height !== TH) {
+    tb.width = TW;
+    tb.height = TH;
   }
   var tx = tb.getContext("2d");
   tx.setTransform(1, 0, 0, 1, 0, 0);
-  tx.clearRect(0, 0, W, H);
+  tx.clearRect(0, 0, TW, TH);
+  tx.scale(TW / W, TH / H);
   drawTitle(tx, W, H, ti, t);
-  var src = runUnits(tb, W, H, c, ord, colorOf(c), H, true);
+  tx.setTransform(1, 0, 0, 1, 0, 0);
+  var src = runUnits(tb, TW, TH, c, ord, colorOf(c), TH, true);
+  cx.imageSmoothingQuality = "high";
   cx.drawImage(src, 0, 0, W, H);
   cx.restore();
 }
