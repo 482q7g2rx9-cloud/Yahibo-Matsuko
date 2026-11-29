@@ -542,6 +542,11 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
 body.cpkpicking canvas[data-prog],body.cpkpicking canvas[data-progtop]{cursor:crosshair}
 body.cpkpicking .mon{cursor:crosshair}
 
+/* エフェクトページのタイムラインのスクロールバー */
+.fxsb{position:absolute;left:90px;right:0;bottom:0;height:10px;background:var(--bg2);border-top:1px solid var(--ln);cursor:pointer}
+.fxsb i{position:absolute;top:2px;bottom:2px;min-width:16px;border-radius:3px;background:var(--bd2);cursor:grab}
+.fxsb i:hover{background:var(--tx2)}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -4713,6 +4718,153 @@ function init$l() {
     }).join("") + '<div class="box" style="margin-top:12px;padding:14px;border:1px solid var(--dv);line-height:1.9">推定サイズ　約 ' + mb(est || 0) + (HOST ? "<br>" : "<br>書き出しにかかる時間　約 " + mmss(rg[1] - rg[0]) + "（実際の長さと同じ）<br>") + '</div></div><div class="row" style="gap:8px;padding:12px 16px;border-top:1px solid var(--dv)">' + btn("キューに追加", "qadd", "", "sec", "", "flex:1;height:36px") + btn("書き出し", "xrun", "", "pri", "", "flex:1;height:36px") + "</div></div>";
   };
 }
+function fillAdj(c) {
+  if (c && c.type === "adj" && !COLOR_KEYS.some(function(k) {
+    return c[k] != null;
+  }) && c.ccLut == null) Object.assign(c, ADJ_DEFAULT);
+}
+function clear(c) {
+  COLOR_KEYS.forEach(function(k) {
+    delete c[k];
+  });
+}
+function colorPreset(cid, id) {
+  var c = C(cid), p = COLOR_PRESETS.filter(function(x) {
+    return x.id === id;
+  })[0];
+  if (!c || !p) return;
+  mark();
+  clear(c);
+  COLOR_KEYS.forEach(function(k) {
+    c[k] = p.v[k] != null ? p.v[k] : 0;
+  });
+  changed();
+}
+function colorReset(cid) {
+  var c = C(cid);
+  if (!c) return;
+  mark();
+  clear(c);
+  delete c.ccLut;
+  delete c.ccLutAmt;
+  if (c.type === "adj") COLOR_KEYS.forEach(function(k) {
+    c[k] = 0;
+  });
+  changed();
+}
+function pickLut(cid) {
+  var c = C(cid);
+  if (!c) return;
+  var put2 = function(name, path, text) {
+    var cube;
+    try {
+      cube = parseCube(text);
+    } catch (e) {
+      return toast("LUT を読めませんでした：" + e.message);
+    }
+    var lut = path ? { name, path } : { name };
+    CUBES[cubeId(lut)] = cube;
+    mark();
+    fillAdj(c);
+    c.ccLut = lut;
+    if (c.ccLutAmt == null) c.ccLutAmt = 100;
+    changed();
+  };
+  if (HOST) {
+    HOST.color.pickLut().then(function(p) {
+      if (!p) return;
+      return HOST.color.readLut(p).then(function(t) {
+        put2(p.split(/[\\/]/).pop(), p, t);
+      });
+    }).catch(function(e) {
+      toast(String(e));
+    });
+    return;
+  }
+  var i = document.getElementById("lutIn");
+  if (!i) {
+    i = document.createElement("input");
+    i.type = "file";
+    i.id = "lutIn";
+    i.accept = ".cube";
+    i.hidden = true;
+    document.body.appendChild(i);
+  }
+  i.onchange = function() {
+    var f = i.files && i.files[0];
+    if (!f) return;
+    f.text().then(function(t) {
+      put2(f.name, null, t);
+    });
+    i.value = "";
+  };
+  i.click();
+}
+function lutOff(cid) {
+  var c = C(cid);
+  if (!c) return;
+  mark();
+  delete c.ccLut;
+  delete c.ccLutAmt;
+  changed();
+}
+function fxApply(c, id) {
+  if (!c) return toast("クリップを選んでください");
+  if (!canFx(c, id)) return toast("このクリップには適用できません");
+  if (id === "mb") {
+    mark();
+    c.mb = +c.mb > 0 ? c.mb : 180;
+    S.open.mblur = 1;
+    changed();
+    return;
+  }
+  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
+  var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
+  if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
+    mark();
+    var key = addInstance(c, unit, INIT[id]);
+    moveLast(c, key);
+    S.open["fx_" + key] = 1;
+    changed();
+    return;
+  }
+  if (unit && (c.type === "media" || c.type === "title")) moveLast(c, unit);
+  if (id.indexOf("cc:") === 0) return colorPreset(c.id, id.slice(3));
+  mark();
+  if (id === "blur") c.fxBlur = c.fxBlur || 8;
+  else if (id === "mosaic") c.fxMosaic = c.fxMosaic || 24;
+  else if (id === "vig") c.fxVig = c.fxVig || 40;
+  else if (id === "rblur") {
+    c.rbA = c.rbA || 30;
+    S.open.rblur = 1;
+  } else if (id === "lblur") {
+    c.lbR = c.lbR || 12;
+    S.open.lblur = 1;
+  } else if (id.indexOf("mo:") === 0) applyMotionPreset(c, id.slice(3));
+  else if (id === "st:border") {
+    c.bdW = c.bdW || 8;
+    S.open.stBorder = 1;
+  } else if (id === "st:shadow") {
+    c.shOp = c.shOp || 60;
+    S.open.stShadow = 1;
+  } else if (id === "st:crop") {
+    if (!(c.cpL || c.cpR || c.cpT || c.cpB)) {
+      c.cpL = c.cpR = 10;
+    }
+    S.open.stCrop = 1;
+  } else if (id === "st:maskRect" || id === "st:maskEllipse") {
+    c.mkS = id === "st:maskRect" ? "rect" : "ellipse";
+    S.open.stMask = 1;
+  } else if (id === "st:grad") {
+    c.grOp = c.grOp || 40;
+    S.open.stGrad = 1;
+  } else if (id === "st:bevel") {
+    c.bvW = c.bvW || 12;
+    S.open.stBevel = 1;
+  } else if (id.indexOf("ti:") === 0) c.tin = { k: id.slice(3), d: c.tin && c.tin.d || 0.6 };
+  else if (id.indexOf("to:") === 0) c.tout = { k: id.slice(3), d: c.tout && c.tout.d || 0.6 };
+  changed();
+}
 var KF_LABEL = { x: "位置 X", y: "位置 Y", scale: "拡大率", rot: "回転", op: "不透明度" };
 function fxLib() {
   return [
@@ -4799,10 +4951,34 @@ function libPanel(c) {
     }).join(""));
   }).join("");
 }
+function fxView() {
+  var v = S.fxv || (S.fxv = { z: 1, o: 0 });
+  v.z = Math.max(1, Math.min(200, v.z || 1));
+  v.o = Math.max(0, Math.min(1 - 1 / v.z, v.o || 0));
+  return v;
+}
+function fxZoom(f, at) {
+  var v = fxView(), w0 = 1 / v.z, p = v.o + w0 * (at == null ? 0.5 : at);
+  v.z = Math.max(1, Math.min(200, v.z * f));
+  v.o = p - 1 / v.z * (at == null ? 0.5 : at);
+  fxView();
+  draw();
+}
+function fxScroll(d) {
+  var v = fxView();
+  v.o += d / v.z;
+  fxView();
+  draw();
+}
 function kfTimeline(c) {
   if (!c) return '<div class="tl" style="display:flex;align-items:center;justify-content:center"><span class="mu">クリップがありません</span></div>';
-  var a = c.start, b = cEnd(c), len = Math.max(0.01, b - a), pct = function(t) {
-    return Math.max(0, Math.min(100, (t - a) / len * 100));
+  if (S.fxvC !== c.id) {
+    S.fxv = { z: 1, o: 0 };
+    S.fxvC = c.id;
+  }
+  var ca = c.start, cb = cEnd(c), clen = Math.max(0.01, cb - ca), vw = fxView(), a = ca + vw.o * clen, len = clen / vw.z, b = a + len;
+  var pct = function(t) {
+    return (t - a) / len * 100;
   };
   var y = 36, hd = '<div class="hd tch" data-time="fx">' + tc(S.t.edit) + "</div>", ar = "", ru = '<div class="ru"></div>', props = kfPropsOf(c), cur = curProp(c);
   for (var i = 0; i <= 4; i++) ru += '<div class="rl" style="left:' + i * 25 + '%">' + tc(a + len * i / 4) + "</div>";
@@ -4813,7 +4989,7 @@ function kfTimeline(c) {
     if (L.length) {
       var lo = Infinity, hi = -Infinity, pts = [];
       for (var k = 0; k <= 80; k++) {
-        var t = a + len * k / 80, v = valueAt(c, p, t);
+        var t = Math.max(ca, Math.min(cb, a + len * k / 80)), v = valueAt(c, p, t);
         pts.push([k / 80 * 100, v]);
         lo = Math.min(lo, v);
         hi = Math.max(hi, v);
@@ -4835,7 +5011,8 @@ function kfTimeline(c) {
   if (!props.length) ar += '<div class="mu" style="position:absolute;left:16px;top:48px">このクリップにはキーフレームを付けられません</div>';
   var ph0 = pct(S.t.edit);
   ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div>';
-  return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar>' + ru + ar + "</div></div>";
+  var sb = vw.z > 1.0001 ? '<div class="fxsb" data-fxsb><i style="left:' + vw.o * 100 + "%;width:" + 100 / vw.z + '%"></i></div>' : "";
+  return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + "</div>" + sb + "</div>";
 }
 function kfBar(c) {
   var ok = canKf(c), p = curProp(c), i = ok ? kfIndex(c, p, srcTime(c, S.t.edit)) : -1, k = i >= 0 ? kfList(c, p)[i] : null, e = k ? k.e || "linear" : null;
@@ -4934,6 +5111,46 @@ function controls(c) {
     return '<option value="' + x.id + '"' + (x.id === tq.k ? " selected" : "") + ">" + h(x.name) + "</option>";
   }).join("") + "</select></div>" + numRow("長さ", c, "xd") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("外す", "trDel", c.id, "s") + "</div>" : '<div class="mu" style="padding:6px 0">なし</div>', 1);
   return out;
+}
+function onWheel(e) {
+  if (S.page !== "fx") return;
+  var ar = e.target.closest && e.target.closest("[data-fxar],[data-fxsb]");
+  if (!ar) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    var r = ar.getBoundingClientRect();
+    fxZoom(e.deltaY < 0 ? 1.25 : 0.8, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)));
+    return;
+  }
+  var dx = e.shiftKey ? e.deltaX || e.deltaY : e.deltaX;
+  if (!dx || fxView().z <= 1.0001) return;
+  e.preventDefault();
+  var w = ar.getBoundingClientRect().width || 1;
+  fxScroll(dx / w);
+}
+function onBarDown(e) {
+  var sb = e.target.closest && e.target.closest("[data-fxsb]");
+  if (!sb || e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  var r = sb.getBoundingClientRect(), v = fxView(), th = e.target.tagName === "I";
+  if (!th) {
+    v.o = (e.clientX - r.left) / r.width - 0.5 / v.z;
+    fxView();
+    draw();
+  }
+  var x0 = e.clientX, o0 = fxView().o;
+  var mv = function(ev) {
+    v.o = o0 + (ev.clientX - x0) / r.width;
+    fxView();
+    draw();
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
 }
 function onDown(e) {
   if (S.page !== "fx" || e.button !== 0) return;
@@ -5088,7 +5305,9 @@ function onSecDown(e) {
   addEventListener("pointerup", up);
 }
 function init$k() {
+  document.addEventListener("pointerdown", onBarDown, true);
   document.addEventListener("pointerdown", onDown);
+  document.addEventListener("wheel", onWheel, { passive: false });
   document.addEventListener("pointerdown", onSecDown);
   document.addEventListener("pointerdown", onLibDown);
   R.fx = function() {
@@ -5097,153 +5316,6 @@ function init$k() {
     if (c && S.sel.indexOf(c.id) < 0) S.sel = [c.id];
     return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" style="height:calc(290px + var(--xh,0px)*.5)"><canvas data-prog ' + canvasAttrs() + ' style="height:calc(270px + var(--xh,0px)*.5);width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : "pointer-events:none") + '"></canvas>' : "") + '</div><div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end"></span></div>' + kfBar(c) + kfTimeline(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
   };
-}
-function fillAdj(c) {
-  if (c && c.type === "adj" && !COLOR_KEYS.some(function(k) {
-    return c[k] != null;
-  }) && c.ccLut == null) Object.assign(c, ADJ_DEFAULT);
-}
-function clear(c) {
-  COLOR_KEYS.forEach(function(k) {
-    delete c[k];
-  });
-}
-function colorPreset(cid, id) {
-  var c = C(cid), p = COLOR_PRESETS.filter(function(x) {
-    return x.id === id;
-  })[0];
-  if (!c || !p) return;
-  mark();
-  clear(c);
-  COLOR_KEYS.forEach(function(k) {
-    c[k] = p.v[k] != null ? p.v[k] : 0;
-  });
-  changed();
-}
-function colorReset(cid) {
-  var c = C(cid);
-  if (!c) return;
-  mark();
-  clear(c);
-  delete c.ccLut;
-  delete c.ccLutAmt;
-  if (c.type === "adj") COLOR_KEYS.forEach(function(k) {
-    c[k] = 0;
-  });
-  changed();
-}
-function pickLut(cid) {
-  var c = C(cid);
-  if (!c) return;
-  var put2 = function(name, path, text) {
-    var cube;
-    try {
-      cube = parseCube(text);
-    } catch (e) {
-      return toast("LUT を読めませんでした：" + e.message);
-    }
-    var lut = path ? { name, path } : { name };
-    CUBES[cubeId(lut)] = cube;
-    mark();
-    fillAdj(c);
-    c.ccLut = lut;
-    if (c.ccLutAmt == null) c.ccLutAmt = 100;
-    changed();
-  };
-  if (HOST) {
-    HOST.color.pickLut().then(function(p) {
-      if (!p) return;
-      return HOST.color.readLut(p).then(function(t) {
-        put2(p.split(/[\\/]/).pop(), p, t);
-      });
-    }).catch(function(e) {
-      toast(String(e));
-    });
-    return;
-  }
-  var i = document.getElementById("lutIn");
-  if (!i) {
-    i = document.createElement("input");
-    i.type = "file";
-    i.id = "lutIn";
-    i.accept = ".cube";
-    i.hidden = true;
-    document.body.appendChild(i);
-  }
-  i.onchange = function() {
-    var f = i.files && i.files[0];
-    if (!f) return;
-    f.text().then(function(t) {
-      put2(f.name, null, t);
-    });
-    i.value = "";
-  };
-  i.click();
-}
-function lutOff(cid) {
-  var c = C(cid);
-  if (!c) return;
-  mark();
-  delete c.ccLut;
-  delete c.ccLutAmt;
-  changed();
-}
-function fxApply(c, id) {
-  if (!c) return toast("クリップを選んでください");
-  if (!canFx(c, id)) return toast("このクリップには適用できません");
-  if (id === "mb") {
-    mark();
-    c.mb = +c.mb > 0 ? c.mb : 180;
-    S.open.mblur = 1;
-    changed();
-    return;
-  }
-  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
-  var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
-  if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
-    mark();
-    var key = addInstance(c, unit, INIT[id]);
-    moveLast(c, key);
-    S.open["fx_" + key] = 1;
-    changed();
-    return;
-  }
-  if (unit && (c.type === "media" || c.type === "title")) moveLast(c, unit);
-  if (id.indexOf("cc:") === 0) return colorPreset(c.id, id.slice(3));
-  mark();
-  if (id === "blur") c.fxBlur = c.fxBlur || 8;
-  else if (id === "mosaic") c.fxMosaic = c.fxMosaic || 24;
-  else if (id === "vig") c.fxVig = c.fxVig || 40;
-  else if (id === "rblur") {
-    c.rbA = c.rbA || 30;
-    S.open.rblur = 1;
-  } else if (id === "lblur") {
-    c.lbR = c.lbR || 12;
-    S.open.lblur = 1;
-  } else if (id.indexOf("mo:") === 0) applyMotionPreset(c, id.slice(3));
-  else if (id === "st:border") {
-    c.bdW = c.bdW || 8;
-    S.open.stBorder = 1;
-  } else if (id === "st:shadow") {
-    c.shOp = c.shOp || 60;
-    S.open.stShadow = 1;
-  } else if (id === "st:crop") {
-    if (!(c.cpL || c.cpR || c.cpT || c.cpB)) {
-      c.cpL = c.cpR = 10;
-    }
-    S.open.stCrop = 1;
-  } else if (id === "st:maskRect" || id === "st:maskEllipse") {
-    c.mkS = id === "st:maskRect" ? "rect" : "ellipse";
-    S.open.stMask = 1;
-  } else if (id === "st:grad") {
-    c.grOp = c.grOp || 40;
-    S.open.stGrad = 1;
-  } else if (id === "st:bevel") {
-    c.bvW = c.bvW || 12;
-    S.open.stBevel = 1;
-  } else if (id.indexOf("ti:") === 0) c.tin = { k: id.slice(3), d: c.tin && c.tin.d || 0.6 };
-  else if (id.indexOf("to:") === 0) c.tout = { k: id.slice(3), d: c.tout && c.tout.d || 0.6 };
-  changed();
 }
 var RC = { on: false, count: 0, t: 0, lv: [0, 0], devs: null, dev: "", at: null, row: null, play: null, playId: null, web: null };
 function loadDevices() {
@@ -5937,12 +6009,18 @@ function init$i() {
       trackH(-12);
     },
     zin: function() {
+      if (S.page === "fx") return fxZoom(1.5);
       zoomTo((S.pps || 10) * 1.5);
     },
     zout: function() {
+      if (S.page === "fx") return fxZoom(1 / 1.5);
       zoomTo((S.pps || 10) / 1.5);
     },
     zfit: function() {
+      if (S.page === "fx") {
+        S.fxv = { z: 1, o: 0 };
+        return draw();
+      }
       fitZoom();
       drawTL();
     },
@@ -8276,6 +8354,11 @@ function runKey(a, e) {
       e.preventDefault();
       ACT.rdel();
     }
+    return;
+  }
+  if (pg === "fx" && (a === "zin" || a === "zout" || a === "zfit")) {
+    e.preventDefault();
+    ACT[a]();
     return;
   }
   if (pg !== "edit") return;

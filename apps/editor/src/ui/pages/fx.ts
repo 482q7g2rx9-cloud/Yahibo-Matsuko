@@ -91,10 +91,18 @@ function libPanel(c) {
   }).join('');
 }
 
+/* 拡大・スクロール */
+export function fxView() { var v = S.fxv || (S.fxv = { z: 1, o: 0 }); v.z = Math.max(1, Math.min(200, v.z || 1)); v.o = Math.max(0, Math.min(1 - 1 / v.z, v.o || 0)); return v; }
+/** 拡大率を変える。at（0〜1、見えている範囲の中の位置）を動かさない */
+export function fxZoom(f, at) { var v = fxView(), w0 = 1 / v.z, p = v.o + w0 * (at == null ? 0.5 : at); v.z = Math.max(1, Math.min(200, v.z * f)); v.o = p - (1 / v.z) * (at == null ? 0.5 : at); fxView(); draw(); }
+export function fxScroll(d) { var v = fxView(); v.o += d / v.z; fxView(); draw(); }
 /* 中：クリップの長さのタイムライン。行はプロパティごと、◇はキーフレーム */
 function kfTimeline(c) {
   if (!c) return '<div class="tl" style="display:flex;align-items:center;justify-content:center"><span class="mu">クリップがありません</span></div>';
-  var a = c.start, b = cEnd(c), len = Math.max(0.01, b - a), pct = function (t) { return Math.max(0, Math.min(100, (t - a) / len * 100)); };
+  /* 見えている範囲（拡大・スクロール）：S.fxv = { z 拡大率（1 でクリップ全体）, o 左端（クリップの長さに対する割合） } */
+  if (S.fxvC !== c.id) { S.fxv = { z: 1, o: 0 }; S.fxvC = c.id; }
+  var ca = c.start, cb = cEnd(c), clen = Math.max(0.01, cb - ca), vw = fxView(), a = ca + vw.o * clen, len = clen / vw.z, b = a + len;
+  var pct = function (t) { return (t - a) / len * 100; };
   var y = 36, hd = '<div class="hd tch" data-time="fx">' + tc(S.t.edit) + '</div>', ar = '', ru = '<div class="ru"></div>', props = kfPropsOf(c), cur = curProp(c);
   for (var i = 0; i <= 4; i++) ru += '<div class="rl" style="left:' + (i * 25) + '%">' + tc(a + len * i / 4) + '</div>';
   props.forEach(function (p) {
@@ -104,7 +112,7 @@ function kfTimeline(c) {
     /* 値の線（クリップの長さを 80 に分けて計算）。選んでいないプロパティも、細い行に薄い色で描く */
     if (L.length) {
       var lo = Infinity, hi = -Infinity, pts = [];
-      for (var k = 0; k <= 80; k++) { var t = a + len * k / 80, v = valueAt(c, p, t); pts.push([k / 80 * 100, v]); lo = Math.min(lo, v); hi = Math.max(hi, v); }
+      for (var k = 0; k <= 80; k++) { var t = Math.max(ca, Math.min(cb, a + len * k / 80)), v = valueAt(c, p, t); pts.push([k / 80 * 100, v]); lo = Math.min(lo, v); hi = Math.max(hi, v); }
       if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
       ar += '<svg style="position:absolute;left:0;top:' + (y + (on ? 6 : 4)) + 'px;width:100%;height:' + (hgt - (on ? 12 : 8)) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (on ? 'var(--ac)' : 'var(--tx2)') + '" stroke-opacity="' + (on ? 1 : 0.7) + '" stroke-width="' + (on ? 1.5 : 1.2) + '" vector-effect="non-scaling-stroke" points="' + pts.map(function (q) { return q[0].toFixed(2) + ',' + (100 - (q[1] - lo) / (hi - lo) * 100).toFixed(2); }).join(' ') + '"/></svg>';
     }
@@ -117,7 +125,9 @@ function kfTimeline(c) {
   if (!props.length) ar += '<div class="mu" style="position:absolute;left:16px;top:48px">このクリップにはキーフレームを付けられません</div>';
   var ph0 = pct(S.t.edit);
   ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div>';
-  return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar>' + ru + ar + '</div></div>';
+  /* 下のスクロールバー（つまみの幅が見えている割合） */
+  var sb = vw.z > 1.0001 ? '<div class="fxsb" data-fxsb><i style="left:' + (vw.o * 100) + '%;width:' + (100 / vw.z) + '%"></i></div>' : '';
+  return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + '</div>' + sb + '</div>';
 }
 
 /* キーフレームの操作の列 */
@@ -202,6 +212,25 @@ function controls(c) {
   return out;
 }
 
+/* 拡大・スクロール：Ctrl（Mac は ⌘）＋ホイールで拡大・縮小（ポインターの位置を中心に）。Shift＋ホイール・横のスクロールで左右に動かす */
+function onWheel(e) {
+  if (S.page !== 'fx') return;
+  var ar = e.target.closest && e.target.closest('[data-fxar],[data-fxsb]'); if (!ar) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); var r = ar.getBoundingClientRect(); fxZoom(e.deltaY < 0 ? 1.25 : 0.8, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); return; }
+  var dx = e.shiftKey ? (e.deltaX || e.deltaY) : e.deltaX; if (!dx || fxView().z <= 1.0001) return;
+  e.preventDefault(); var w = ar.getBoundingClientRect().width || 1; fxScroll(dx / w);
+}
+/* スクロールバー：つまみを左右にドラッグ。バーの空いた所を押すと、そこへ動く */
+function onBarDown(e) {
+  var sb = e.target.closest && e.target.closest('[data-fxsb]'); if (!sb || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  var r = sb.getBoundingClientRect(), v = fxView(), th = e.target.tagName === 'I';
+  if (!th) { v.o = (e.clientX - r.left) / r.width - 0.5 / v.z; fxView(); draw(); }
+  var x0 = e.clientX, o0 = fxView().o;
+  var mv = function (ev) { v.o = o0 + (ev.clientX - x0) / r.width; fxView(); draw(); };
+  var up = function () { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
 /* クリップの長さのタイムライン：押した位置へ再生ヘッドを動かす（そのまま左右に動かせる）。◇は左右にドラッグでキーフレームの時刻を変える */
 function onDown(e) {
@@ -277,7 +306,9 @@ function onSecDown(e) {
 }
 
 export function init() {
+  document.addEventListener('pointerdown', onBarDown, true);
   document.addEventListener('pointerdown', onDown);
+  document.addEventListener('wheel', onWheel, { passive: false });
   document.addEventListener('pointerdown', onSecDown);
   document.addEventListener('pointerdown', onLibDown);
   R.fx = function () {

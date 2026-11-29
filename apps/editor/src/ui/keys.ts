@@ -33,6 +33,8 @@ export function runKey(a,e){var pg=S.page;
   if(a==='play'){if(['edit','export','cut','fx'].indexOf(pg)>=0){e.preventDefault();ACT.play();}return;}
   if(pg==='cut'){var cm={pin:'setIn',pout:'setOut',fb:'sfb',ff:'sff'};if(cm[a]){e.preventDefault();ACT[cm[a]]();}
     else if((a==='delSel'||a==='rdel')&&primary()&&primary().tr==='V1'){e.preventDefault();ACT.rdel();}return;}
+  /* エフェクトページ：タイムラインの拡大・縮小・全体表示 */
+  if(pg==='fx'&&(a==='zin'||a==='zout'||a==='zfit')){e.preventDefault();ACT[a]();return;}
   if(pg!=='edit')return;e.preventDefault();
   var step={fb:-frameSec(),ff:frameSec(),sb:-1,sf:1};if(a in step){if(E.playing)progStop();setProg(S.t.edit+step[a]);heads(true);return;}
   if(a==='prev'||a==='next'){jump(a==='prev'?-1:1);return;}if(a==='top'||a==='end'){ACT[a]();heads(true);return;}

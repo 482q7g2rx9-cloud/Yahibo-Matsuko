@@ -20,6 +20,7 @@ import { addTitle, addToTimeline, addTrack, carve, closeRange, copySel, delClips
 import { X, deskEnqueue, presetX, saveJob, xCancel, xPause, xStart } from './exporter';
 import { PROPS, detectSilence, drawTL, keepSegs, propVal, saveAview, selTitle, setProp, toggleInspector } from './pages/edit';
 import { newJob } from './pages/export';
+import { fxZoom } from './pages/fx';
 import { draw, go } from './render';
 import { applyDesign, ask, infoDlg, openCx, resetProject, toast } from './menus';
 import { KB, KEYMAP, loadKeys, saveKeys } from './keys';
@@ -82,7 +83,7 @@ ACT={
   /* クリップの色：選んでいるクリップ（リンクしたものも）に。-1 で元の色 */
   clipClr:function(v){var n=+v,L=S.sel.map(C).filter(Boolean);if(!L.length)return;mark();L.forEach(function(c){if(n<0)delete c.clr;else c.clr=n;});changed();},
   thUp:function(){trackH(12);},thDn:function(){trackH(-12);},
-  zin:function(){zoomTo((S.pps||10)*1.5);},zout:function(){zoomTo((S.pps||10)/1.5);},zfit:function(){fitZoom();drawTL();},
+  zin:function(){if(S.page==='fx')return fxZoom(1.5);zoomTo((S.pps||10)*1.5);},zout:function(){if(S.page==='fx')return fxZoom(1/1.5);zoomTo((S.pps||10)/1.5);},zfit:function(){if(S.page==='fx'){S.fxv={z:1,o:0};return draw();}fitZoom();drawTL();},
   addTrk:function(){var b=document.querySelector('[data-a="addTrk"]'),r=b?b.getBoundingClientRect():{left:300,bottom:300};openCx(r.left,r.bottom,[['映像トラックを追加','addV'],['音声トラックを追加','addA']]);},
   addV:function(){mark();var t=addTrack('v');changed();toast(t.id+' を追加しました');},addA:function(){mark();var t=addTrack('a');changed();toast(t.id+' を追加しました');},
   delTrk:function(){if(S.cxTrack)delTrack(S.cxTrack);},
