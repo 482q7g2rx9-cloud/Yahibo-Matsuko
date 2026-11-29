@@ -79,7 +79,7 @@ function fracOf(cv, e) { var b = contentBox(cv), r = cv.getBoundingClientRect(),
 /* ---------- 選んでいるクリップの枠とつまみ ----------
    枠は回転する前の形の範囲を、クリップの回転に合わせて回したもの。四隅と辺の真ん中のつまみで拡大・縮小、
    上へ伸びた線の先のつまみで回転、真ん中の丸で移動。座標は絵の映っている範囲の割合（横は ar 倍して回す） */
-var GEO = null;
+var GEO = null, ALT = false;
 function geomOf(c, ar, cw, ch) {
   var t = S.t.edit, kf = c.kf ? Object.assign({}, c.kf) : null; if (kf) delete kf.rot;
   var flat = Object.assign({}, c, { rot: 0, kf: kf });
@@ -104,10 +104,12 @@ function drawSel() {
     var cb = contentBox(base), zk = base.getBoundingClientRect().width / Math.max(1, base.offsetWidth), g = geomOf(c, base.width / base.height, cb[2] * zk, cb[3] * zk); if (!g) return; GEO = g;
     var x = o.getContext('2d'), d = window.devicePixelRatio || 1, P = g.pts.map(function (q) { return toPx(q, o); }), C0 = toPx(g.ctr, o), R = toPx(g.rh, o);
     x.save(); x.setTransform(1, 0, 0, 1, 0, 0);
-    var line = function (fn) { x.beginPath(); fn(); x.lineWidth = 3 * d; x.strokeStyle = 'rgba(0,0,0,.35)'; x.stroke(); x.lineWidth = 1.25 * d; x.strokeStyle = '#fff'; x.stroke(); };
+    /* Alt を押している間、図形の枠は黄色（つまみで幅・高さを変える状態） */
+    var col = ALT && c.type === 'title' && c.st === 'shape' ? '#ffd21f' : '#fff';
+    var line = function (fn) { x.beginPath(); fn(); x.lineWidth = 3 * d; x.strokeStyle = 'rgba(0,0,0,.35)'; x.stroke(); x.lineWidth = 1.25 * d; x.strokeStyle = col; x.stroke(); };
     line(function () { [0, 2, 4, 6].forEach(function (i, k) { if (k) x.lineTo(P[i][0], P[i][1]); else x.moveTo(P[i][0], P[i][1]); }); x.closePath(); });
     line(function () { x.moveTo(C0[0], C0[1]); x.lineTo(R[0], R[1]); });
-    var dot = function (q, r) { x.beginPath(); x.arc(q[0], q[1], r * d, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 1.5 * d; x.strokeStyle = '#2f6f73'; x.stroke(); };
+    var dot = function (q, r) { x.beginPath(); x.arc(q[0], q[1], r * d, 0, Math.PI * 2); x.fillStyle = col; x.fill(); x.lineWidth = 1.5 * d; x.strokeStyle = '#2f6f73'; x.stroke(); };
     P.forEach(function (q) { dot(q, 5); }); dot(R, 5); dot(C0, 7);
     x.restore();
   });
@@ -266,6 +268,12 @@ function onMove(e) {
 
 export function init() {
   AFTER.push(drawSel);
+  /* Alt を押した・離したら、枠の色を描き直す */
+  var setAlt = function (v) { if (ALT === v) return; ALT = v; if (onPage() && selClip()) redrawProg(); };
+  addEventListener('keydown', function (e) { if (e.key === 'Alt') setAlt(true); }, true);
+  addEventListener('keyup', function (e) { if (e.key === 'Alt') setAlt(false); }, true);
+  addEventListener('blur', function () { setAlt(false); });
+  addEventListener('pointermove', function (e) { setAlt(!!e.altKey); }, true);
   document.addEventListener('click', onColorBtn, true);
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);

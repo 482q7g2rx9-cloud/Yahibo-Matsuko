@@ -6098,7 +6098,7 @@ function fracOf(cv, e) {
   var b = contentBox(cv), r = cv.getBoundingClientRect(), k = r.width / Math.max(1, cv.offsetWidth), ox = (b[0] - cv.offsetLeft) * k, oy = (b[1] - cv.offsetTop) * k;
   return { fx: (e.clientX - r.left - ox) / (b[2] * k), fy: (e.clientY - r.top - oy) / (b[3] * k), bw: b[2] * k, bh: b[3] * k, left: r.left + ox, top: r.top + oy };
 }
-var GEO = null;
+var GEO = null, ALT = false;
 function geomOf(c, ar, cw, ch) {
   S.t.edit;
   var kf = c.kf ? Object.assign({}, c.kf) : null;
@@ -6137,6 +6137,7 @@ function drawSel() {
     }), C0 = toPx(g.ctr, o), R2 = toPx(g.rh, o);
     x.save();
     x.setTransform(1, 0, 0, 1, 0, 0);
+    var col = ALT && c.type === "title" && c.st === "shape" ? "#ffd21f" : "#fff";
     var line = function(fn) {
       x.beginPath();
       fn();
@@ -6144,7 +6145,7 @@ function drawSel() {
       x.strokeStyle = "rgba(0,0,0,.35)";
       x.stroke();
       x.lineWidth = 1.25 * d;
-      x.strokeStyle = "#fff";
+      x.strokeStyle = col;
       x.stroke();
     };
     line(function() {
@@ -6161,7 +6162,7 @@ function drawSel() {
     var dot = function(q, r) {
       x.beginPath();
       x.arc(q[0], q[1], r * d, 0, Math.PI * 2);
-      x.fillStyle = "#fff";
+      x.fillStyle = col;
       x.fill();
       x.lineWidth = 1.5 * d;
       x.strokeStyle = "#2f6f73";
@@ -6421,6 +6422,23 @@ function onMove(e) {
 }
 function init$l() {
   AFTER.push(drawSel);
+  var setAlt = function(v) {
+    if (ALT === v) return;
+    ALT = v;
+    if (onPage() && selClip()) redrawProg();
+  };
+  addEventListener("keydown", function(e) {
+    if (e.key === "Alt") setAlt(true);
+  }, true);
+  addEventListener("keyup", function(e) {
+    if (e.key === "Alt") setAlt(false);
+  }, true);
+  addEventListener("blur", function() {
+    setAlt(false);
+  });
+  addEventListener("pointermove", function(e) {
+    setAlt(!!e.altKey);
+  }, true);
   document.addEventListener("click", onColorBtn, true);
   document.addEventListener("pointerdown", onDown);
   document.addEventListener("pointermove", onMove);
