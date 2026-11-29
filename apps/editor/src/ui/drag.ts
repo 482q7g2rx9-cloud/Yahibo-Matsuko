@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { placeTemplate, templateName } from './myTemplates';
 import { SYS_PREFIX, canQueryLocalFonts, fontById, presetById, queryLocalFonts, systemFontsState } from './titleStyles';
 import { transitionById } from './transitions';
 import { focusBinName, moveToBin, renameBin } from './bins';
@@ -38,6 +39,7 @@ export function dropMedia(e){var m=M(S.dragMedia),i=dropInfo(e),g=document.query
 /* テロップのスタイル：映像のトラックに、4 秒のテロップとして置く */
 export function ghostTitle(e){var g=document.querySelector('[data-ghost]'),i=dropInfo(e);if(!g)return;if(!i.row||i.row.kind!=='v'){g.hidden=true;S.dropT=null;return;}
   var t=i.t,sb=snapBy([t,t+4],snapPts({}));if(sb)t=Math.max(0,t+sb.d);S.dropT=t;S.dropRow=i.row.id;g.hidden=false;g.style.cssText='left:'+(t*(S.pps||10))+'px;top:'+i.row.y+'px;width:'+Math.max(4,4*(S.pps||10))+'px;height:'+i.row.h+'px';}
+export function dropMyTpl(e,id){var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;var i=dropInfo(e);if(!i.row||i.row.kind!=='v'||S.dropT==null)return;placeTemplate(id,S.dropT,i.row.id);}
 export function dropShape(e,k){var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;var i=dropInfo(e);if(!i.row||i.row.kind!=='v'||S.dropT==null)return;
   addTitle('shape',S.dropT,i.row.id);var c=C(S.sel[0]);if(c&&c.st==='shape'){c.spK=k;delete c.label;changed();}}
 export function dropTitle(e,id){var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;var pr=presetById(id),i=dropInfo(e);if(!pr||!i.row||i.row.kind!=='v'||S.dropT==null)return;
@@ -58,7 +60,7 @@ export function pdEnd(e,ok){var d=PD;PD=null;if(!d||!d.on)return;var f=document.
   [].forEach.call(document.querySelectorAll('.bin.dropon'),function(x){x.classList.remove('dropon');});
   if(ok&&d.kind==='tobin'){var bt=pdUnder(e,'[data-binid]');if(bt)moveToBin(d.id,bt.dataset.binid);}
   else if(ok&&d.kind==='cut'){var t=pdUnder(e,'[data-rc]');if(t&&t.dataset.rc!==d.id){var rc=t.getBoundingClientRect();reorderV1(d.id,t.dataset.rc,e.clientX>rc.left+rc.width/2);}}
-  else if(ok&&pdUnder(e,'[data-body]')){if(d.kind==='title')dropTitle(e,d.id);else if(d.kind==='shape')dropShape(e,d.id);else if(d.kind==='trans')dropTrans(e,d.id);else dropMedia(e);}
+  else if(ok&&pdUnder(e,'[data-body]')){if(d.kind==='title')dropTitle(e,d.id);else if(d.kind==='mytpl')dropMyTpl(e,d.id);else if(d.kind==='shape')dropShape(e,d.id);else if(d.kind==='trans')dropTrans(e,d.id);else dropMedia(e);}
   var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;S.dropT=null;S.dropCut=null;S.dragMedia=null;}
 
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
@@ -70,6 +72,8 @@ document.addEventListener('pointerdown',function(e){if(e.button!==0||!e.target.c
   /* テロップのスタイル・トランジションも、タイムラインへドラッグして置ける */
   /* 図形：タイムラインへドラッグして置ける */
   var sp=e.target.closest('[data-a="shapeAdd"]');if(sp){PD={kind:'shape',id:sp.dataset.v,x:e.clientX,y:e.clientY,on:false,label:sp.innerText.trim()};return;}
+  /* マイテンプレート（myTemplates.ts） */
+  var mt=e.target.closest('[data-a="tMine"]');if(mt){PD={kind:'mytpl',id:mt.dataset.v,x:e.clientX,y:e.clientY,on:false,label:templateName(mt.dataset.v)};return;}
   var tl=e.target.closest('[data-a="tLook"]'),tn=!tl&&e.target.closest('[data-trn]');
   if(tl||tn){var pr=tl&&presetById(tl.dataset.v),df=tn&&transitionById(tn.dataset.trn);if(!pr&&!df)return;PD={kind:tl?'title':'trans',id:tl?pr.id:df.id,x:e.clientX,y:e.clientY,on:false,label:tl?pr.name:df.name};return;}
   /* メディアページ：素材をビンへドラッグして入れる */
@@ -82,7 +86,7 @@ document.addEventListener('pointermove',function(e){if(!PD)return;
   e.preventDefault();var ar=document.getElementById('app').getBoundingClientRect(),f=document.getElementById('dragf');if(f){f.style.left=((e.clientX-ar.left)/SCALE+12)+'px';f.style.top=((e.clientY-ar.top)/SCALE+12)+'px';}
   if(PD.kind==='tobin'){[].forEach.call(document.querySelectorAll('.bin.dropon'),function(x){x.classList.remove('dropon');});var bt=pdUnder(e,'[data-binid]');if(bt)bt.classList.add('dropon');return;}
   if(PD.kind==='cut'){pdMarks();var t=pdUnder(e,'[data-rc]');if(t&&t.dataset.rc!==PD.id){var rc=t.getBoundingClientRect();t.classList.add(e.clientX>rc.left+rc.width/2?'dragr':'dragl');}return;}
-  if(pdUnder(e,'[data-body]')){if(PD.kind==='title'||PD.kind==='shape')ghostTitle(e);else if(PD.kind==='trans')ghostTrans(e);else ghostAt(e);}else{var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;S.dropT=null;S.dropCut=null;}});
+  if(pdUnder(e,'[data-body]')){if(PD.kind==='title'||PD.kind==='shape'||PD.kind==='mytpl')ghostTitle(e);else if(PD.kind==='trans')ghostTrans(e);else ghostAt(e);}else{var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;S.dropT=null;S.dropCut=null;}});
 document.addEventListener('pointerup',function(e){pdEnd(e,true);});
 document.addEventListener('pointercancel',function(e){pdEnd(e,false);});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&PD&&PD.on){e.stopPropagation();pdEnd(e,false);}},true);

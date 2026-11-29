@@ -64,13 +64,20 @@ export function createTemplate(cid) {
 }
 
 /** テンプレートを使う */
+function fillFrom(tp, c, withText) {
+  Object.keys(c).forEach(function (k) { if (!STRUCT[k] && (withText || k !== 'label')) delete c[k]; });
+  var p = JSON.parse(JSON.stringify(tp.props)); if (!withText) delete p.label;
+  Object.keys(p).forEach(function (k) { if (!STRUCT[k]) c[k] = p[k]; });
+}
+/** タイムラインへドラッグして置く：トラック tr の時刻 t に、テンプレートどおりのテロップを置く */
+export function placeTemplate(id, t, tr) {
+  var tp = byId(id); if (!tp) return;
+  addTitle(tp.props.st || 'center', t, tr); var c = C(S.sel[0]); if (c && c.type === 'title') { fillFrom(tp, c, true); changed(); }
+}
+export function templateName(id) { var tp = byId(id); return tp ? tp.name : ''; }
 export function applyTemplate(id) {
   var tp = byId(id); if (!tp) return;
-  var fill = function (c, withText) {
-    Object.keys(c).forEach(function (k) { if (!STRUCT[k] && (withText || k !== 'label')) delete c[k]; });
-    var p = JSON.parse(JSON.stringify(tp.props)); if (!withText) delete p.label;
-    Object.keys(p).forEach(function (k) { if (!STRUCT[k]) c[k] = p[k]; });
-  };
+  var fill = function (c, withText) { fillFrom(tp, c, withText); };
   var L = S.sel.map(C).filter(function (c) { return c && c.type === 'title' && !locked(c); });
   if (L.length) { mark(); L.forEach(function (c) { fill(c, false); }); changed(); return toast('「' + tp.name + '」にしました'); }
   addTitle(tp.props.st || 'center', S.t.edit); var c = C(S.sel[0]); if (c && c.type === 'title') { fill(c, true); changed(); }
