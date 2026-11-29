@@ -58,7 +58,10 @@ function previewPick(done) {
 export function openPicker(btn) {
   closePicker();
   var host = hostById(btn.dataset.cid), key = btn.dataset.k; if (!host) return;
-  var hex = String(host[key] || btn.dataset.v || '#ffffff').toLowerCase(), hsv = hexToHsv(hex);
+  /* 鍵に '.' があれば中の値（look.fill など） */
+  var path = key.split('.'), get = function () { var o = host; for (var i = 0; i < path.length; i++) { if (o == null) return null; o = o[path[i]]; } return o; };
+  var set = function (v) { var o = host; for (var i = 0; i < path.length - 1; i++) { if (o[path[i]] == null || typeof o[path[i]] !== 'object') o[path[i]] = {}; o = o[path[i]]; } o[path[path.length - 1]] = v; };
+  var hex = String(get() || btn.dataset.v || '#ffffff').toLowerCase(), hsv = hexToHsv(hex);
   var el = document.createElement('div'); el.className = 'cpkpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '色を選ぶ');
   var sw = function (c) { return '<button class="cpksw" style="--c:' + c + '" data-c="' + c + '" aria-label="' + c + '" title="' + c + '"></button>'; };
   el.innerHTML =
@@ -86,7 +89,7 @@ export function openPicker(btn) {
     h2 = h2.toLowerCase(); if (!keepHsv) hsv = hexToHsv(h2);
     if (h2 !== p.hex || !p.dirty) {
       if (!p.dirty) { mark(); p.dirty = true; }
-      p.hex = h2; host[key] = h2; btn.style.background = h2; btn.dataset.v = h2;
+      p.hex = h2; set(h2); btn.style.background = h2; btn.dataset.v = h2;
       redrawProg(); saveP();
     }
     paint();
