@@ -147,6 +147,8 @@ export interface Host {
     cancel(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };
+  /** 画面の拡大率（WebView の表示倍率。CSS の zoom と違い、その大きさで描き直すので、線や文字がぼやけない） */
+  zoom(scale: number): Promise<void>;
   /** 素材の再生ウィンドウ（アプリの外に出せる別のウィンドウ）。開いていれば、その素材に切り替える */
   player: {
     open(url: string, name: string, audio: boolean): Promise<void>;
@@ -245,6 +247,7 @@ const host: Host = {
     cancel: (id) => invoke('track_cancel', { id }),
     onJob: (fn) => listen('track-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
   },
+  zoom: (scale) => getCurrentWebview().setZoom(scale),
   player: {
     open: (url, name, audio) => invoke('player_open', { url, name, audio }),
     toggle: () => invoke<boolean>('player_toggle'),
