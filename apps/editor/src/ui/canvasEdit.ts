@@ -86,7 +86,7 @@ function geomOf(c, ar, cw, ch) {
 function toPx(q, o) { return [q[0] * o.width, q[1] * o.height]; }
 function drawSel() {
   GEO = null;
-  if (!onPage() || E.playing || ED) return;
+  if (!onPage() || E.playing) return;
   var c = selClip(); if (!c) return;
   [].forEach.call(document.querySelectorAll('canvas[data-progtop]'), function (o) {
     var base = o.previousElementSibling; if (!base || !base.hasAttribute('data-prog')) return;

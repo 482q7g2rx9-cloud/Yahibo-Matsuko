@@ -161,14 +161,14 @@ export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(
   var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,TW,TH);tx.scale(TW/W,TH/H);drawTitle(tx,W,H,ti,t);tx.setTransform(1,0,0,1,0,0);
   var src=runUnits(tb,TW,TH,c,ord,colorOf(c),TH,true);cx.imageSmoothingQuality='high';cx.drawImage(src,0,0,W,H);cx.restore();}
 /* 文字の大きさ：fsz（1080p の画面での px）。なければ前の「小・中・大」 */
-/* 文字が空のテロップは、画面だけ薄く「テキストを入力」と出す（書き出しには出さない） */
+/* 文字が空のテロップは、画面だけ「テキストを入力」と出す（書き出しには出さない） */
 export var NOPH=false;
 export function setNoPh(v){NOPH=v;}
 export var TITLE_PH='テキストを入力';
 export function drawTitle(cx,W,H,ti,t){
   /* 図形（shapes.ts）：文字の代わりに図形を描く。1 文字ずつのアニメーションは、まとまりのフェードにする */
   if(ti.st==='shape'){var an0=ti.anim;cx.save();if(an0){if(CHAR_KINDS[an0.k])cx.globalAlpha*=Math.max(0,Math.min(1,an0.u));else blockAnim(cx,an0,shapeRect(W,H,ti.clip),W,H);}drawShape(cx,W,H,ti.clip);cx.restore();return;}
-  if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();cx.globalAlpha*=.45;var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
+  if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
   /* フォント・太さ・文字の間隔（titleStyles.ts）。まだ読み込んでいないフォントは、読み込めたら描き直す */
   loadFont(ti.font,ti.weight,redrawProg);cx.font=titleFont(ti.font,ti.weight,fs);cx.textBaseline='middle';cx.lineJoin='round';
   if('letterSpacing' in cx)cx.letterSpacing=((ti.ls||0)*H/1080)+'px';

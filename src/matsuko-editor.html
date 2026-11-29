@@ -9907,7 +9907,6 @@ function drawTitle(cx, W2, H, ti, t) {
   if (!String(ti.label || "").trim()) {
     if (NOPH || X && X.run) return;
     cx.save();
-    cx.globalAlpha *= 0.45;
     var o = {};
     for (var k in ti) o[k] = ti[k];
     o.label = TITLE_PH;
@@ -12935,7 +12934,7 @@ function toPx(q, o) {
 }
 function drawSel() {
   GEO = null;
-  if (!onPage() || E.playing || ED) return;
+  if (!onPage() || E.playing) return;
   var c = selClip();
   if (!c) return;
   [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
