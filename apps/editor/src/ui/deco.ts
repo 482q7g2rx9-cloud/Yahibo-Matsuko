@@ -38,7 +38,7 @@ export var DECO_DEF = {
   shOp: 0, shX: 12, shY: 12, shB: 16, shC: '#000000',
   cpL: 0, cpR: 0, cpT: 0, cpB: 0,
   mkS: '', mkX: 0, mkY: 0, mkW: 60, mkH: 60, mkF: 20, mkInv: 0,
-  grOp: 0, grA: '#ff8a00', grB: '#6a00ff', grAng: 90,
+  grOp: 0, grA: '#ff8a00', grB: '#6a00ff', grAng: 90, grT: 'linear', grX: 0, grY: 0, grS: 100, grAo: 100, grBo: 100,
   bvW: 0, bvL: 60,
   rbA: 0, rbX: 0, rbY: 0, lbR: 0,
 };
@@ -59,7 +59,7 @@ function cached(key, make) { if (CACHE[key]) return CACHE[key]; var v = make(); 
 /* ---------- エフェクトの順番 ----------
    色補正（color）・ぼかし／モザイク（fxblur）・周辺を暗く（vig）・縁取り・グラデーション・凸エッジ・クリッピング・マスクは、
    c.fxOrder の順に掛ける（エフェクトコントロールでドラッグして変える）。モーションとシャドーは最後（拡大・回転のあと） */
-export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow'];
+export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'mblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow'];
 export var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 export function styleOn(c, key) {
   return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
@@ -71,6 +71,8 @@ export function unitOn(c, key, colorOn) {
   if (u === 'fxblur') return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
   if (u === 'vig') return (+c.fxVig || 0) >= 0.5;
   if (u === 'rblur') return (+c.rbA || 0) >= 0.5;
+  /* モーションブラーは動き全体に掛かる（engine.ts の mbDraw）。順番の欄には並ぶが、絵の上では何もしない */
+  if (u === 'mblur') return (+c.mb || 0) > 0;
   if (u === 'lblur') return (+c.lbR || 0) >= 0.5;
   return styleOn(c, u);
 }
@@ -88,7 +90,7 @@ export function moveLast(c, u) { var o = fxOrder(c).filter(function (x) { return
 /** u を before の前に移す（before が null なら最後） */
 export function moveBefore(c, u, before) { var o = fxOrder(c).filter(function (x) { return x !== u; }), i = before ? o.indexOf(before) : -1; if (i < 0) o.push(u); else o.splice(i, 0, u); c.fxOrder = o; }
 
-var OVER_KEYS = { stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grA', 'grB', 'grAng'], stBevel: ['bvW', 'bvL'] }, MASK_KEYS = { stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'] };
+var OVER_KEYS = { stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grA', 'grB', 'grAng', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'] }, MASK_KEYS = { stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'] };
 function keyOf(c, keys, w, h, k) { return keys.map(function (x) { return dv(c, x); }).join('|') + '@' + w + 'x' + h + '@' + k.toFixed(4); }
 
 /** 上に重ねる絵（w×h、k は 1080p に対する倍率）。u：stBorder・stGrad・stBevel */
@@ -98,11 +100,8 @@ export function overCanvas(c, u, w, h, k) {
     /* 縁取りは絵の外側に付ける：絵より上下左右に縁の太さ（borderPad）だけ大きい絵 */
     var bp = u === 'stBorder' ? borderPad(c, k) : 0;
     var cv = document.createElement('canvas'); cv.width = w + 2 * bp; cv.height = h + 2 * bp; var x = cv.getContext('2d');
-    if (u === 'stGrad') {
-      var go = dv(c, 'grOp') / 100, a = dv(c, 'grAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h * dy);
-      var g = x.createLinearGradient(w / 2 - dx * L / 2, h / 2 - dy * L / 2, w / 2 + dx * L / 2, h / 2 + dy * L / 2);
-      g.addColorStop(0, rgba(dv(c, 'grA'), go)); g.addColorStop(1, rgba(dv(c, 'grB'), go)); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    } else if (u === 'stBevel') {
+    if (u === 'stGrad') { x.putImageData(gradData(x, c, w, h), 0, 0); }
+    else if (u === 'stBevel') {
       var bw = Math.min(dv(c, 'bvW') * k, w / 2, h / 2), bl = dv(c, 'bvL') / 100;
       var poly = function (pts, col) { x.beginPath(); pts.forEach(function (p, i) { if (i) x.lineTo(p[0], p[1]); else x.moveTo(p[0], p[1]); }); x.closePath(); x.fillStyle = col; x.fill(); };
       poly([[0, 0], [w, 0], [w - bw, bw], [bw, bw]], 'rgba(255,255,255,' + 0.75 * bl + ')');
@@ -152,11 +151,41 @@ export function applyUnit(buf, c0, key, k, title, rect) {
   var x = buf.getContext('2d'), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === 'stShadow') return shadowUnit(buf, x, c, k);
   if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
+  if (u === 'mblur') return;
   if (u === 'rblur' || u === 'lblur') return blurUnit(buf, x, c, u, k, title, r);
   x.save();
   if (OVER_UNITS[u]) { var bp = u === 'stBorder' ? borderPad(c, k) : 0; x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp); }
   else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y); }
   x.restore();
+}
+/* ---------- グラデーション ----------
+   1 画素ずつ計算して、ディザ（ごく小さな揺らぎ）を加えてから 8 bit にする。canvas のグラデーションは
+   色の段がそのまま縞に見える（特に不透明度を下げたとき）ので使わない。書き出しも、この絵（PNG）を使う。
+   grT：linear（線形）・radial（円形）、grX・grY：中心のずれ（%）、grS：広がり（%）、grA・grB と grAo・grBo：両端の色と不透明度、grOp：全体の不透明度 */
+function lin(v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+function gam(v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055; }
+/* リニア → sRGB（0〜255 の小数）の表（4096 段。画素ごとに pow を計算しない） */
+var GAM = null;
+function gamT() { if (!GAM) { GAM = new Float32Array(4097); for (var i = 0; i <= 4096; i++) GAM[i] = 255 * gam(i / 4096); } return GAM; }
+export function gradData(x, c, w, h) {
+  var im = x.createImageData(w, h), d = im.data, A = rgb(dv(c, 'grA')), B = rgb(dv(c, 'grB'));
+  var op = Math.max(0, Math.min(1, dv(c, 'grOp') / 100)), aA = op * Math.max(0, Math.min(1, dv(c, 'grAo') / 100)), aB = op * Math.max(0, Math.min(1, dv(c, 'grBo') / 100));
+  /* 色は光の強さ（リニア）で混ぜる：sRGB のまま混ぜると、真ん中がくすむ */
+  var la = A.map(lin), lb = B.map(lin), G = gamT();
+  var radial = dv(c, 'grT') === 'radial', sc = Math.max(0.05, dv(c, 'grS') / 100);
+  var cx = w * (0.5 + dv(c, 'grX') / 100), cy = h * (0.5 + dv(c, 'grY') / 100);
+  var an = dv(c, 'grAng') * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), L = (Math.abs(w * dx) + Math.abs(h * dy)) * sc, R = Math.hypot(w, h) / 2 * sc;
+  for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) {
+    var px = i + 0.5 - cx, py = j + 0.5 - cy, t = radial ? Math.hypot(px, py) / R : (px * dx + py * dy) / L + 0.5;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    /* ディザ：画素ごとに決まった揺らぎ（interleaved gradient noise）。±0.5 段 */
+    var n = (52.9829189 * ((0.06711056 * i + 0.00583715 * j) % 1)) % 1 - 0.5, o = (j * w + i) * 4;
+    d[o] = Math.round(G[Math.round((la[0] + (lb[0] - la[0]) * t) * 4096)] + n);
+    d[o + 1] = Math.round(G[Math.round((la[1] + (lb[1] - la[1]) * t) * 4096)] + n);
+    d[o + 2] = Math.round(G[Math.round((la[2] + (lb[2] - la[2]) * t) * 4096)] + n);
+    d[o + 3] = Math.round(255 * (aA + (aB - aA) * t) + n);
+  }
+  return im;
 }
 /* ---------- 放射ブラー・レンズブラー ----------
    書き出し（matsuko-core の units_chain）と同じ作り方：ずらした・拡大した絵を何枚か重ねて平均する */

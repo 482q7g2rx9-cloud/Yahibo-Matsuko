@@ -23,7 +23,7 @@ import { primary } from '../editOps';
 import { colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { fxApply } from '../colorUI';
-import { activeOrder, baseOf, moveBefore, styleOn } from '../deco';
+import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
@@ -162,8 +162,8 @@ function trackForm(c) {
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
-var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB'], stBevel: ['bvW', 'bvL'],
+var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
@@ -172,13 +172,17 @@ function unitBody(c, u) {
     case 'vig': return numRow('強さ', c, 'fxVig');
     case 'rblur': return numRow('量', c, 'rbA') + numRow('中心 X', c, 'rbX') + numRow('中心 Y', c, 'rbY');
     case 'lblur': return numRow('半径', c, 'lbR');
+    case 'mblur': return numRow('シャッター角', c, 'mb');
     case 'stBorder': return numRow('太さ', c, 'bdW') + colorRow('色', c, 'bdC');
     case 'stShadow': return numRow('不透明度', c, 'shOp') + numRow('ずれ X', c, 'shX') + numRow('ずれ Y', c, 'shY') + numRow('ぼかし', c, 'shB') + colorRow('色', c, 'shC');
     case 'stCrop': return numRow('左', c, 'cpL') + numRow('右', c, 'cpR') + numRow('上', c, 'cpT') + numRow('下', c, 'cpB');
     case 'stMask': return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [['rect', '四角'], ['ellipse', '円']].map(function (x) { return '<option value="' + x[0] + '"' + (c.mkS === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
       numRow('中心 X', c, 'mkX') + numRow('中心 Y', c, 'mkY') + numRow('幅', c, 'mkW') + numRow('高さ', c, 'mkH') + numRow('境界のぼかし', c, 'mkF') +
       '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+c.mkInv ? ' checked' : '') + ' aria-label="マスクを反転" style="justify-self:start"></div>';
-    case 'stGrad': return numRow('不透明度', c, 'grOp') + numRow('角度', c, 'grAng') + colorRow('始まりの色', c, 'grA') + colorRow('終わりの色', c, 'grB');
+    case 'stGrad': var gt = dv(c, 'grT');
+      return '<div class="fg"><span>種類</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="grT" aria-label="グラデーションの種類">' + [['linear', '線形'], ['radial', '円形']].map(function (x) { return '<option value="' + x[0] + '"' + (gt === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+        numRow('不透明度', c, 'grOp') + (gt === 'radial' ? '' : numRow('角度', c, 'grAng')) + numRow('中心 X', c, 'grX') + numRow('中心 Y', c, 'grY') + numRow('広がり', c, 'grS') +
+        colorRow('始まりの色', c, 'grA') + numRow('始まりの不透明度', c, 'grAo') + colorRow('終わりの色', c, 'grB') + numRow('終わりの不透明度', c, 'grBo');
     case 'stBevel': return numRow('幅', c, 'bvW') + numRow('光の強さ', c, 'bvL');
   }
   return '';
@@ -200,8 +204,6 @@ function controls(c) {
   if (c.type === 'title' && c.st !== 'credit') out += fsec('tanim', 'アニメーション', null, titleAnimForm(c), 1);
   if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
-  /* モーションブラー：キーフレームで動いているあいだ、動きの方向にぶらす */
-  if (+c.mb > 0 && c.type !== 'adj') out += fsec('mblur', 'モーションブラー', null, numRow('シャッター角', c, 'mb'), 1).replace('</button>', '</button><button class="ib fxx" aria-label="モーションブラーを外す" title="外す"' + A('fxOff', c.id + '|mb') + '>' + ic('close', 12) + '</button>');
   var tit = c.type === 'title' && c.st !== 'credit';
   if (pic || tit || c.type === 'adj') {
     /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */

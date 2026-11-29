@@ -50,7 +50,7 @@ export function lutOff(cid) { var c = C(cid); if (!c) return; mark(); delete c.c
 export function fxApply(c, id) {
   if (!c) return toast('クリップを選んでください');
   if (!canFx(c, id)) return toast('このクリップには適用できません');
-  if (id === 'mb') { mark(); c.mb = +c.mb > 0 ? c.mb : 180; S.open.mblur = 1; changed(); return; }
+  if (id === 'mb') { mark(); if (!(+c.mb > 0)) { c.mb = 180; moveLast(c, 'mblur'); } S.open.mblur = 1; changed(); return; }
   var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' || id === 'rblur' || id === 'lblur' ? id : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
   /* もう付いているエフェクトなら、もう 1 つ重ねる（2 つ目からは c.fxx に持つ） */
   var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, 'st:border': { bdW: 8 }, 'st:shadow': { shOp: 60 }, 'st:crop': { cpL: 10, cpR: 10 }, 'st:maskRect': { mkS: 'rect' }, 'st:maskEllipse': { mkS: 'ellipse' }, 'st:grad': { grOp: 40 }, 'st:bevel': { bvW: 12 } };

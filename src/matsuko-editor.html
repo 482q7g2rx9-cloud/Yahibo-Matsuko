@@ -3491,6 +3491,12 @@ var DECO_DEF = {
   grA: "#ff8a00",
   grB: "#6a00ff",
   grAng: 90,
+  grT: "linear",
+  grX: 0,
+  grY: 0,
+  grS: 100,
+  grAo: 100,
+  grBo: 100,
   bvW: 0,
   bvL: 60,
   rbA: 0,
@@ -3532,7 +3538,7 @@ function cached(key, make) {
   if (KEYS.length > 40) delete CACHE[KEYS.shift()];
   return v;
 }
-var UNITS = ["color", "fxblur", "rblur", "lblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow"];
+var UNITS = ["color", "fxblur", "rblur", "lblur", "mblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow"];
 var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 function styleOn(c, key) {
   return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
@@ -3545,6 +3551,7 @@ function unitOn(c, key, colorOn) {
   if (u === "fxblur") return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
   if (u === "vig") return (+c.fxVig || 0) >= 0.5;
   if (u === "rblur") return (+c.rbA || 0) >= 0.5;
+  if (u === "mblur") return (+c.mb || 0) > 0;
   if (u === "lblur") return (+c.lbR || 0) >= 0.5;
   return styleOn(c, u);
 }
@@ -3578,7 +3585,7 @@ function moveBefore(c, u, before) {
   else o.splice(i, 0, u);
   c.fxOrder = o;
 }
-var OVER_KEYS = { stBorder: ["bdW", "bdC"], stGrad: ["grOp", "grA", "grB", "grAng"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
+var OVER_KEYS = { stBorder: ["bdW", "bdC"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
 function keyOf$1(c, keys, w, h2, k) {
   return keys.map(function(x) {
     return dv(c, x);
@@ -3594,12 +3601,7 @@ function overCanvas(c, u, w, h2, k) {
     cv.height = h2 + 2 * bp;
     var x = cv.getContext("2d");
     if (u === "stGrad") {
-      var go2 = dv(c, "grOp") / 100, a = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy);
-      var g = x.createLinearGradient(w / 2 - dx * L / 2, h2 / 2 - dy * L / 2, w / 2 + dx * L / 2, h2 / 2 + dy * L / 2);
-      g.addColorStop(0, rgba(dv(c, "grA"), go2));
-      g.addColorStop(1, rgba(dv(c, "grB"), go2));
-      x.fillStyle = g;
-      x.fillRect(0, 0, w, h2);
+      x.putImageData(gradData(x, c, w, h2), 0, 0);
     } else if (u === "stBevel") {
       var bw = Math.min(dv(c, "bvW") * k, w / 2, h2 / 2), bl = dv(c, "bvL") / 100;
       var poly = function(pts, col) {
@@ -3680,6 +3682,7 @@ function applyUnit(buf, c0, key, k, title, rect) {
   var x = buf.getContext("2d"), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === "stShadow") return shadowUnit(buf, x, c, k);
   if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
+  if (u === "mblur") return;
   if (u === "rblur" || u === "lblur") return blurUnit(buf, x, c, u, k, title, r);
   x.save();
   if (OVER_UNITS[u]) {
@@ -3691,6 +3694,39 @@ function applyUnit(buf, c0, key, k, title, rect) {
     x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y);
   }
   x.restore();
+}
+function lin(v) {
+  v /= 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+function gam(v) {
+  return v <= 31308e-7 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+}
+var GAM = null;
+function gamT() {
+  if (!GAM) {
+    GAM = new Float32Array(4097);
+    for (var i = 0; i <= 4096; i++) GAM[i] = 255 * gam(i / 4096);
+  }
+  return GAM;
+}
+function gradData(x, c, w, h2) {
+  var im = x.createImageData(w, h2), d = im.data, A2 = rgb(dv(c, "grA")), B = rgb(dv(c, "grB"));
+  var op = Math.max(0, Math.min(1, dv(c, "grOp") / 100)), aA = op * Math.max(0, Math.min(1, dv(c, "grAo") / 100)), aB = op * Math.max(0, Math.min(1, dv(c, "grBo") / 100));
+  var la = A2.map(lin), lb = B.map(lin), G = gamT();
+  var radial = dv(c, "grT") === "radial", sc = Math.max(0.05, dv(c, "grS") / 100);
+  var cx = w * (0.5 + dv(c, "grX") / 100), cy = h2 * (0.5 + dv(c, "grY") / 100);
+  var an = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), L = (Math.abs(w * dx) + Math.abs(h2 * dy)) * sc, R2 = Math.hypot(w, h2) / 2 * sc;
+  for (var j = 0; j < h2; j++) for (var i = 0; i < w; i++) {
+    var px = i + 0.5 - cx, py = j + 0.5 - cy, t = radial ? Math.hypot(px, py) / R2 : (px * dx + py * dy) / L + 0.5;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var n = 52.9829189 * ((0.06711056 * i + 583715e-8 * j) % 1) % 1 - 0.5, o = (j * w + i) * 4;
+    d[o] = Math.round(G[Math.round((la[0] + (lb[0] - la[0]) * t) * 4096)] + n);
+    d[o + 1] = Math.round(G[Math.round((la[1] + (lb[1] - la[1]) * t) * 4096)] + n);
+    d[o + 2] = Math.round(G[Math.round((la[2] + (lb[2] - la[2]) * t) * 4096)] + n);
+    d[o + 3] = Math.round(255 * (aA + (aB - aA) * t) + n);
+  }
+  return im;
 }
 var RB_N = 12;
 function rbScale(c, i) {
@@ -4823,7 +4859,10 @@ function fxApply(c, id) {
   if (!canFx(c, id)) return toast("このクリップには適用できません");
   if (id === "mb") {
     mark();
-    c.mb = +c.mb > 0 ? c.mb : 180;
+    if (!(+c.mb > 0)) {
+      c.mb = 180;
+      moveLast(c, "mblur");
+    }
     S.open.mblur = 1;
     changed();
     return;
@@ -5056,15 +5095,16 @@ function trackForm(c) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
-var UNIT_TITLE = { color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
+var UNIT_TITLE = { color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
 var UNIT_KEYS = {
   color: ["ccExp", "ccCon", "ccSat", "ccTemp", "ccTint", "ccGam", "ccLut", "ccLutAmt"],
   fxblur: ["fxBlur", "fxMosaic"],
   rblur: ["rbA", "rbX", "rbY"],
   lblur: ["lbR"],
+  mblur: ["mb"],
   vig: ["fxVig"],
   stBorder: ["bdW", "bdC"],
-  stGrad: ["grOp", "grAng", "grA", "grB"],
+  stGrad: ["grOp", "grAng", "grA", "grB", "grT", "grX", "grY", "grS", "grAo", "grBo"],
   stBevel: ["bvW", "bvL"],
   stCrop: ["cpL", "cpR", "cpT", "cpB"],
   stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"],
@@ -5082,6 +5122,8 @@ function unitBody(c, u) {
       return numRow("量", c, "rbA") + numRow("中心 X", c, "rbX") + numRow("中心 Y", c, "rbY");
     case "lblur":
       return numRow("半径", c, "lbR");
+    case "mblur":
+      return numRow("シャッター角", c, "mb");
     case "stBorder":
       return numRow("太さ", c, "bdW") + colorRow("色", c, "bdC");
     case "stShadow":
@@ -5093,7 +5135,10 @@ function unitBody(c, u) {
         return '<option value="' + x[0] + '"' + (c.mkS === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
       }).join("") + "</select></div>" + numRow("中心 X", c, "mkX") + numRow("中心 Y", c, "mkY") + numRow("幅", c, "mkW") + numRow("高さ", c, "mkH") + numRow("境界のぼかし", c, "mkF") + '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+c.mkInv ? " checked" : "") + ' aria-label="マスクを反転" style="justify-self:start"></div>';
     case "stGrad":
-      return numRow("不透明度", c, "grOp") + numRow("角度", c, "grAng") + colorRow("始まりの色", c, "grA") + colorRow("終わりの色", c, "grB");
+      var gt = dv(c, "grT");
+      return '<div class="fg"><span>種類</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="grT" aria-label="グラデーションの種類">' + [["linear", "線形"], ["radial", "円形"]].map(function(x) {
+        return '<option value="' + x[0] + '"' + (gt === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+      }).join("") + "</select></div>" + numRow("不透明度", c, "grOp") + (gt === "radial" ? "" : numRow("角度", c, "grAng")) + numRow("中心 X", c, "grX") + numRow("中心 Y", c, "grY") + numRow("広がり", c, "grS") + colorRow("始まりの色", c, "grA") + numRow("始まりの不透明度", c, "grAo") + colorRow("終わりの色", c, "grB") + numRow("終わりの不透明度", c, "grBo");
     case "stBevel":
       return numRow("幅", c, "bvW") + numRow("光の強さ", c, "bvL");
   }
@@ -5114,7 +5159,6 @@ function controls(c) {
   if (c.type !== "adj" && canKf(c)) out += fsec("fxmotion", "モーション", null, ["x", "y", "scale", "rot", "op"].map(function(p) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
-  if (+c.mb > 0 && c.type !== "adj") out += fsec("mblur", "モーションブラー", null, numRow("シャッター角", c, "mb"), 1).replace("</button>", '</button><button class="ib fxx" aria-label="モーションブラーを外す" title="外す"' + A("fxOff", c.id + "|mb") + ">" + ic("close", 12) + "</button>");
   var tit = c.type === "title" && c.st !== "credit";
   if (pic || tit || c.type === "adj") {
     if (c.type === "adj") out += fsec("color", "色補正", null, colorForm(c), 1);
@@ -7948,6 +7992,11 @@ function init$h() {
     rbX: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
     rbY: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
     lbR: { min: 0, max: 100, step: 0.5, unit: "px", def: 0, dec: 1 },
+    grX: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    grY: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    grS: { min: 5, max: 400, step: 1, unit: "%", def: 100, dec: 0 },
+    grAo: { min: 0, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    grBo: { min: 0, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
     spN: { min: 3, max: 64, step: 1, unit: "", def: 5, dec: 0 },
     spIn: { min: 5, max: 95, step: 1, unit: "%", def: 45, dec: 0 }
   };
@@ -9313,21 +9362,21 @@ function sync(t, play) {
   Object.keys(want).forEach(function(id) {
     var w = want[id], e = elFor(w.c, w.m, w.a);
     if (w.a) {
-      var lin = dbLin(w.c.vol) * (w.pre ? 0 : fadeAt(w.c, t - w.c.start));
+      var lin2 = dbLin(w.c.vol) * (w.pre ? 0 : fadeAt(w.c, t - w.c.start));
       if (e._g) {
         var gg = e._g.gain;
         if (play && E.ctx) {
           try {
-            gg.setTargetAtTime(lin, E.ctx.currentTime, 0.015);
+            gg.setTargetAtTime(lin2, E.ctx.currentTime, 0.015);
           } catch (x) {
-            gg.value = lin;
+            gg.value = lin2;
           }
         } else {
           if (gg.cancelScheduledValues && E.ctx) gg.cancelScheduledValues(E.ctx.currentTime);
-          gg.value = lin;
+          gg.value = lin2;
         }
         e.volume = 1;
-      } else e.volume = Math.min(1, lin);
+      } else e.volume = Math.min(1, lin2);
     }
     if (w.pre) {
       if (!e.paused) e.pause();
