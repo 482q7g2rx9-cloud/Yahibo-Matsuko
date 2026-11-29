@@ -47,17 +47,23 @@ function roundPoly(cx, pts, r) {
 /** 図形を描く（中心は画面の真ん中。位置・拡大率・回転は、呼ぶ側の変換で） */
 export function drawShape(cx, W, H, c) {
   var k = H / 1080, w = Math.max(1, sv(c, 'spW') * k), hh = Math.max(1, sv(c, 'spH') * k), kind = sv(c, 'spK'), sw = Math.max(0, sv(c, 'spSW') * k);
-  cx.save(); cx.translate(W / 2, H / 2); cx.beginPath();
-  if (kind === 'circle') cx.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
-  else roundPoly(cx, points(kind, w, hh, c), Math.max(0, sv(c, 'spR') * k));
-  if (+sv(c, 'spFillOn')) { cx.fillStyle = sv(c, 'spFill'); cx.fill(); }
-  /* ストローク（図形の線の太さ）：角丸がなければ角をとがらせる（丸い角にすると、ぼやけて見える） */
-  /* 線は図形の内側に付ける（外へはみ出さない）。太くすると内側が埋まり、細くすると中抜きの形になる */
-  if (sw > 0) { cx.save(); cx.clip(); cx.lineWidth = sw * 2; cx.lineJoin = sv(c, 'spR') > 0 || kind === 'circle' ? 'round' : 'miter'; cx.miterLimit = 20; cx.strokeStyle = sv(c, 'spStroke'); cx.stroke(); cx.restore(); }
+  cx.save(); cx.translate(W / 2, H / 2);
+  var path = new Path2D();
+  if (kind === 'circle') path.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
+  else roundPoly(path, points(kind, w, hh, c), Math.max(0, sv(c, 'spR') * k));
+  if (+sv(c, 'spFillOn')) { cx.fillStyle = sv(c, 'spFill'); cx.fill(path); }
+  /* ストローク（図形の線の太さ）：図形の外側に付ける（図形の大きさはそのままで、まわりに線が付く）。
+     太さの 2 倍で描いて、図形の内側を切り抜く。角丸がなければ角をとがらせる（丸い角にすると、ぼやけて見える） */
+  if (sw > 0) {
+    cx.save();
+    var out = new Path2D(); out.rect(-W, -H, W * 2, H * 2); out.addPath(path); cx.clip(out, 'evenodd');
+    cx.lineWidth = sw * 2; cx.lineJoin = sv(c, 'spR') > 0 || kind === 'circle' ? 'round' : 'miter'; cx.miterLimit = 20; cx.strokeStyle = sv(c, 'spStroke'); cx.stroke(path);
+    cx.restore();
+  }
   cx.restore();
 }
 /** 図形の範囲（アニメーションの中心・ワイプの範囲） */
-export function shapeRect(W, H, c) { var k = H / 1080, w = sv(c, 'spW') * k, hh = sv(c, 'spH') * k; return [W / 2 - w / 2, H / 2 - hh / 2, w, hh]; }
+export function shapeRect(W, H, c) { var k = H / 1080, sw = Math.max(0, sv(c, 'spSW') * k), w = sv(c, 'spW') * k + sw * 2, hh = sv(c, 'spH') * k + sw * 2; return [W / 2 - w / 2, H / 2 - hh / 2, w, hh]; }
 
 /* ---------- 左のパネルの一覧 ---------- */
 var THUMB = {};

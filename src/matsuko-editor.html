@@ -8628,27 +8628,30 @@ function drawShape(cx, W2, H, c) {
   var k = H / 1080, w = Math.max(1, sv(c, "spW") * k), hh = Math.max(1, sv(c, "spH") * k), kind = sv(c, "spK"), sw = Math.max(0, sv(c, "spSW") * k);
   cx.save();
   cx.translate(W2 / 2, H / 2);
-  cx.beginPath();
-  if (kind === "circle") cx.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
-  else roundPoly(cx, points(kind, w, hh, c), Math.max(0, sv(c, "spR") * k));
+  var path = new Path2D();
+  if (kind === "circle") path.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
+  else roundPoly(path, points(kind, w, hh, c), Math.max(0, sv(c, "spR") * k));
   if (+sv(c, "spFillOn")) {
     cx.fillStyle = sv(c, "spFill");
-    cx.fill();
+    cx.fill(path);
   }
   if (sw > 0) {
     cx.save();
-    cx.clip();
+    var out = new Path2D();
+    out.rect(-W2, -H, W2 * 2, H * 2);
+    out.addPath(path);
+    cx.clip(out, "evenodd");
     cx.lineWidth = sw * 2;
     cx.lineJoin = sv(c, "spR") > 0 || kind === "circle" ? "round" : "miter";
     cx.miterLimit = 20;
     cx.strokeStyle = sv(c, "spStroke");
-    cx.stroke();
+    cx.stroke(path);
     cx.restore();
   }
   cx.restore();
 }
 function shapeRect(W2, H, c) {
-  var k = H / 1080, w = sv(c, "spW") * k, hh = sv(c, "spH") * k;
+  var k = H / 1080, sw = Math.max(0, sv(c, "spSW") * k), w = sv(c, "spW") * k + sw * 2, hh = sv(c, "spH") * k + sw * 2;
   return [W2 / 2 - w / 2, H / 2 - hh / 2, w, hh];
 }
 var THUMB = {};
