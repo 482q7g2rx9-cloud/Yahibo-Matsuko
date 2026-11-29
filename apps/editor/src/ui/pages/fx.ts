@@ -20,9 +20,10 @@ import { COLOR_PRESETS, hasColor } from '../../core/color';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { fxApply } from '../colorUI';
+import { activeOrder, moveBefore, styleOn } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
@@ -145,6 +146,32 @@ function trackForm(c) {
       '<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn('追従させる', 'trFollow', '', 's') + btn('モザイクで隠す', 'trHide', 'mosaic', 's') + btn('ぼかしで隠す', 'trHide', 'blur', 's') + btn('追跡を消す', 'trClear', '', 's') + '</div>' : '') + '</div>';
 }
 
+/* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
+var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB'], stBevel: ['bvW', 'bvL'],
+  stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
+function unitBody(c, u) {
+  switch (u) {
+    case 'color': return colorForm(c);
+    case 'fxblur': return numRow('ぼかし', c, 'fxBlur') + numRow('モザイク', c, 'fxMosaic');
+    case 'vig': return numRow('強さ', c, 'fxVig');
+    case 'stBorder': return numRow('太さ', c, 'bdW') + colorRow('色', c, 'bdC');
+    case 'stShadow': return numRow('不透明度', c, 'shOp') + numRow('ずれ X', c, 'shX') + numRow('ずれ Y', c, 'shY') + numRow('ぼかし', c, 'shB') + colorRow('色', c, 'shC');
+    case 'stCrop': return numRow('左', c, 'cpL') + numRow('右', c, 'cpR') + numRow('上', c, 'cpT') + numRow('下', c, 'cpB');
+    case 'stMask': return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [['rect', '四角'], ['ellipse', '円']].map(function (x) { return '<option value="' + x[0] + '"' + (c.mkS === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+      numRow('中心 X', c, 'mkX') + numRow('中心 Y', c, 'mkY') + numRow('幅', c, 'mkW') + numRow('高さ', c, 'mkH') + numRow('境界のぼかし', c, 'mkF') +
+      '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+c.mkInv ? ' checked' : '') + ' aria-label="マスクを反転" style="justify-self:start"></div>';
+    case 'stGrad': return numRow('不透明度', c, 'grOp') + numRow('角度', c, 'grAng') + colorRow('始まりの色', c, 'grA') + colorRow('終わりの色', c, 'grB');
+    case 'stBevel': return numRow('幅', c, 'bvW') + numRow('光の強さ', c, 'bvL');
+  }
+  return '';
+}
+function unitSec(c, u, drag) {
+  var html = fsec(u === 'vig' ? 'fxvig' : u, UNIT_TITLE[u], null, unitBody(c, u), 1);
+  html = html.replace('</button>', '</button><button class="ib fxx" aria-label="' + UNIT_TITLE[u] + 'を外す" title="外す"' + A('fxOff', c.id + '|' + UNIT_KEYS[u].join(',')) + '>' + ic('close', 12) + '</button>');
+  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + u + '"' + (drag ? ' data-fxdrag' : '') + '>');
+}
+
 /* 右：エフェクトコントロール */
 function controls(c) {
   if (!c) return '<div class="mu" style="padding:16px">再生ヘッドの位置にクリップがありません</div>';
@@ -155,11 +182,10 @@ function controls(c) {
   if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
   if (pic || c.type === 'adj') {
-    /* 付けているエフェクトだけ出す（左の一覧から付ける） */
-    if (c.type === 'adj' || hasColor(c)) out += fsec('color', '色補正', null, colorForm(c), 1);
-    if (c.fxBlur > 0 || c.fxMosaic > 0) out += fsec('fxblur', 'ぼかし・モザイク', null, numRow('ぼかし', c, 'fxBlur') + numRow('モザイク', c, 'fxMosaic') + offBtn(c, ['fxBlur', 'fxMosaic']), 1);
-    if (c.fxVig > 0) out += fsec('fxvig', '周辺を暗く', null, numRow('強さ', c, 'fxVig') + offBtn(c, ['fxVig']), 1);
-    if (pic) out += styleForms(c);
+    /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */
+    if (c.type === 'adj') out += fsec('color', '色補正', null, colorForm(c), 1);
+    else activeOrder(c, hasColor(c)).forEach(function (u) { out += unitSec(c, u, true); });
+    if (pic && styleOn(c, 'stShadow')) out += unitSec(c, 'stShadow', false);
   }
   var tq = c.type === 'media' && trPairs().filter(function (q) { return q.b === c; })[0];
   if (tq) out += fsec('tin', '開始トランジション', null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === tq.k ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></div>' + numRow('長さ', c, 'xd') + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('外す', 'trDel', c.id, 's') + '</div>' : '<div class="mu" style="padding:6px 0">なし</div>', 1);
@@ -215,8 +241,32 @@ function onLibDown(e) {
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }
 
+/* エフェクトの欄の見出しをドラッグして、掛ける順を変える */
+function onSecDown(e) {
+  if (S.page !== 'fx' || e.button !== 0) return;
+  var hd = e.target.closest && e.target.closest('[data-fxdrag]>.h'); if (!hd || e.target.closest('.fxx')) return;
+  var sec = hd.parentElement, u = sec.dataset.fxu, y0 = e.clientY, gh = null, line = null, before = undefined;
+  var mv = function (ev) {
+    if (!gh) { if (Math.abs(ev.clientY - y0) < 6) return; gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = hd.innerText.trim(); document.body.appendChild(gh); line = document.createElement('div'); line.className = 'fxline'; document.body.appendChild(line); sec.classList.add('fxmoving'); }
+    gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 8 + 'px';
+    var L = [].slice.call(document.querySelectorAll('[data-fxdrag]')), at = null;
+    for (var i = 0; i < L.length; i++) { var r = L[i].getBoundingClientRect(); if (ev.clientY < r.top + r.height / 2) { at = L[i]; break; } }
+    before = at ? at.dataset.fxu : null;
+    var ref = at || L[L.length - 1], rr = ref.getBoundingClientRect();
+    line.style.left = rr.left + 'px'; line.style.width = rr.width + 'px'; line.style.top = (at ? rr.top : rr.bottom) - 1 + 'px';
+  };
+  var up = function () {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+    if (!gh) return; gh.remove(); line.remove(); sec.classList.remove('fxmoving');
+    var c = fxClip(); if (!c || before === u) return;
+    mark(); moveBefore(c, u, before); changed();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
+
 export function init() {
   document.addEventListener('pointerdown', onDown);
+  document.addEventListener('pointerdown', onSecDown);
   document.addEventListener('pointerdown', onLibDown);
   R.fx = function () {
     var c = fxClip(), after = S.ba !== 'before';

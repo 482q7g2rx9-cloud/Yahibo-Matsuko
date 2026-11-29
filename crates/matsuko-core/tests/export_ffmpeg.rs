@@ -1209,8 +1209,13 @@ fn styles_overlay_mask_and_shadow() {
     st.decos.insert(
         "c".into(),
         Deco {
-            over: Some(dir.join("over.png")),
-            mask: Some(dir.join("mask.png")),
+            order: vec!["stGrad".into(), "stMask".into()],
+            files: [
+                ("stGrad".to_string(), dir.join("over.png")),
+                ("stMask".to_string(), dir.join("mask.png")),
+            ]
+            .into_iter()
+            .collect(),
         },
     );
     let out = dir.join("style.mp4");

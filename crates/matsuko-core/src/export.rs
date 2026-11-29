@@ -99,11 +99,12 @@ pub struct Settings {
     pub decos: HashMap<String, Deco>,
 }
 
-/// スタイルの画像
+/// エフェクトの順と、スタイルの画像（M6）。order は color・fxblur・vig・stBorder・stGrad・stBevel・stCrop・stMask を掛ける順。
+/// files は重ねる絵（stBorder・stGrad・stBevel）・見える範囲（stCrop・stMask。白が見える）の PNG
 #[derive(Debug, Clone, Default)]
 pub struct Deco {
-    pub over: Option<PathBuf>,
-    pub mask: Option<PathBuf>,
+    pub order: Vec<String>,
+    pub files: HashMap<String, PathBuf>,
 }
 
 /// 画面が作ったテロップの画像
@@ -763,8 +764,7 @@ fn clip_input(
             fps.arg()
         ));
     }
-    let (deco, dn) = deco_chain(c, st, n, len, args);
-    let fx = effects(c, st) + &deco;
+    let (fx, dn) = units_chain(c, st, n, len, args);
     let head = format!("[{n}:v]setpts=PTS-STARTPTS,fps={}", fps.arg());
     // キーフレームがあるとき：画面いっぱいの透明な画像に、フレームごとの位置・大きさ・回転・不透明度で置いたものを返す
     if c.animated() {
@@ -809,41 +809,88 @@ fn clip_input(
     Some((f, dx, dy, pre, 1 + dn))
 }
 
-/// スタイル（縁取り・グラデーション・凸エッジ・クリッピング・マスク）：画面が作った PNG を、100% の大きさの絵に重ね（overlay）、
-/// 見える範囲を当てる（alphamerge）。PNG の大きさは scale2ref で絵に合わせる。入力を args に足し、フィルター（続きの鎖）と入力の数を返す
-fn deco_chain(
+/// 色補正・エフェクト・スタイルを、エフェクトコントロールの順（Deco の order。なければ色補正 → ぼかし・モザイク → 周辺を暗く）に掛ける。
+/// 100% の大きさの絵に続ける鎖（先頭に `,`）と、足した入力の数を返す。
+/// - 重ねる絵：PNG を scale2ref で絵の大きさに合わせて overlay
+/// - 見える範囲：PNG の明るさを、今の不透明度に掛ける（alphaextract・blend の multiply・alphamerge。プレビューの destination-in と同じ）
+/// - 見える範囲のあとに色やぼかしを掛けるときは、不透明度を残す（alphaextract して、あとで戻す）
+fn units_chain(
     c: &Clip,
     st: &Settings,
     n: usize,
     len: f64,
     args: &mut Vec<String>,
 ) -> (String, usize) {
-    let Some(d) = st.decos.get(&c.id) else {
-        return (String::new(), 0);
-    };
+    let deco = st.decos.get(&c.id);
+    let default: Vec<String> = ["color", "fxblur", "vig"].map(String::from).to_vec();
+    let order = deco.map(|d| d.order.clone()).unwrap_or(default);
+    let k = st.height as f64 / 1080.0;
     let mut f = String::new();
     let mut used = 0;
-    let mut input = |p: &PathBuf, args: &mut Vec<String>| {
-        args.extend(["-loop", "1", "-framerate"].map(s));
-        args.push(st.fps.arg());
-        args.push("-t".into());
-        args.push(f3(len));
-        args.push("-i".into());
-        args.push(p.to_string_lossy().into_owned());
-        used += 1;
-        n + used
-    };
-    if let Some(p) = &d.over {
-        let i = input(p, args);
-        f.push_str(&format!(
-            ",format=rgba[d{n}a];[{i}:v]format=rgba[d{n}o];[d{n}o][d{n}a]scale2ref[d{n}p][d{n}b];[d{n}b][d{n}p]overlay=format=auto:eof_action=repeat"
-        ));
-    }
-    if let Some(p) = &d.mask {
-        let i = input(p, args);
-        f.push_str(&format!(
-            ",format=rgba[d{n}c];[{i}:v]format=gray[d{n}m];[d{n}m][d{n}c]scale2ref[d{n}q][d{n}e];[d{n}e][d{n}q]alphamerge"
-        ));
+    let mut alpha = false;
+    for (j, u) in order.iter().enumerate() {
+        let t = format!("u{n}x{j}");
+        let pixel = |flt: &str, alpha: bool| -> String {
+            if alpha {
+                format!(",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];[{t}a]{flt}[{t}e];[{t}e][{t}l]alphamerge")
+            } else {
+                format!(",{flt}")
+            }
+        };
+        match u.as_str() {
+            "color" => {
+                if let Some(file) = st.luts.get(&c.id) {
+                    f.push_str(&pixel(&lut_filter(file), alpha));
+                }
+            }
+            "fxblur" => {
+                let mut v: Vec<String> = vec![];
+                let blur = c.fx_blur.unwrap_or(0.0) * k;
+                if blur >= 0.1 {
+                    v.push(format!("gblur=sigma={blur:.3}:steps=3"));
+                }
+                let mosaic = (c.fx_mosaic.unwrap_or(0.0) * k).round();
+                if mosaic >= 2.0 {
+                    v.push(format!("pixelize=width={mosaic}:height={mosaic}:mode=avg"));
+                }
+                if !v.is_empty() {
+                    f.push_str(&pixel(&v.join(","), alpha));
+                }
+            }
+            "vig" => {
+                let vig = c.fx_vig.unwrap_or(0.0).clamp(0.0, 100.0);
+                if vig >= 0.5 {
+                    let a = vig / 100.0 * std::f64::consts::FRAC_PI_2;
+                    f.push_str(&pixel(
+                        &format!("format=gbrp,vignette=angle={a:.6}:dither=0,format=yuv420p"),
+                        alpha,
+                    ));
+                }
+            }
+            _ => {
+                let Some(p) = deco.and_then(|d| d.files.get(u)) else {
+                    continue;
+                };
+                args.extend(["-loop", "1", "-framerate"].map(s));
+                args.push(st.fps.arg());
+                args.push("-t".into());
+                args.push(f3(len));
+                args.push("-i".into());
+                args.push(p.to_string_lossy().into_owned());
+                used += 1;
+                let i = n + used;
+                if u == "stCrop" || u == "stMask" {
+                    f.push_str(&format!(
+                        ",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];[{i}:v]format=gray[{t}m];[{t}m][{t}l]scale2ref[{t}q][{t}r];[{t}r][{t}q]blend=all_mode=multiply[{t}s];[{t}a][{t}s]alphamerge"
+                    ));
+                    alpha = true;
+                } else {
+                    f.push_str(&format!(
+                        ",format=rgba[{t}a];[{i}:v]format=rgba[{t}o];[{t}o][{t}a]scale2ref[{t}p][{t}b];[{t}b][{t}p]overlay=format=auto:eof_action=repeat"
+                    ));
+                }
+            }
+        }
     }
     (f, used)
 }

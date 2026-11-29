@@ -109,7 +109,7 @@ I={
   select:'<path d="M6 3l12 9-5 1 3 6-2.5 1-3-6-4 3z"/>',split:'<path d="M11 3h2v18h-2zM4 7l5 5-5 5zM20 7l-5 5 5 5z"/>',
   trash:'<path d="M8 4h8l1 2h4v2H3V6h4zM5 9h14l-1 12H6z"/>',
   hand:'<path d="M9 11V5.5a1.5 1.5 0 013 0V10h1V4.5a1.5 1.5 0 013 0V10h1V6.5a1.5 1.5 0 013 0V15c0 4-3 7-7 7-3 0-5-1.5-6-4l-2-4a1.5 1.5 0 012.5-1.5L9 14z"/>',
-  text:'<path d="M5 5h14v3h-5.5v11h-3V8H5z"/>',plus:'<path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/>'};
+  text:'<path d="M5 5h14v3h-5.5v11h-3V8H5z"/>',plus:'<path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/>',close:'<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>'};
 TRI={l:'<svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true"><polygon points="7,0 7,10 1,5"/></svg>',
          r:'<svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true"><polygon points="1,0 1,10 7,5"/></svg>',
          d:'<svg width="10" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true"><polygon points="0,1 8,1 4,9"/></svg>',

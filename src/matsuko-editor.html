@@ -506,6 +506,10 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 /* エフェクトをドラッグしているとき */
 .fxgh{position:fixed;z-index:50;pointer-events:none;padding:4px 10px;border-radius:4px;background:var(--ac);color:#fff;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .fxdrop{outline:2px dashed var(--ac);outline-offset:-2px}
+.fs>.h>.fxx{width:22px;height:22px;flex:none;color:var(--tx2)}
+.fs[data-fxdrag]>.h{cursor:grab}
+.fxline{position:fixed;height:2px;background:var(--ac);z-index:50;pointer-events:none}
+.fxmoving{opacity:.5}
 
 </style>
 <div id="app">
@@ -3041,7 +3045,7 @@ function setup() {
     GL = GLC.getContext("webgl2", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false, alpha: true });
     if (!GL) throw 0;
     var vs = "#version 300 es\nin vec2 p;out vec2 uv;void main(){uv=vec2((p.x+1.)*.5,(1.-p.y)*.5);gl_Position=vec4(p,0.,1.);}";
-    var fs = "#version 300 es\nprecision highp float;precision highp sampler3D;uniform sampler2D img;uniform sampler3D lut;uniform float n;uniform int mode;uniform int useLut;uniform int flip;uniform vec2 size;uniform vec2 dir;uniform float sigma;uniform float block;uniform float angle;in vec2 uv;out vec4 o;vec4 at(vec2 p){return texture(img,flip==1?vec2(p.x,1.-p.y):p);}void main(){if(mode==0){vec4 c=at(uv);if(useLut==1){vec3 q=(clamp(c.rgb,0.,1.)*(n-1.)+.5)/n;c.rgb=texture(lut,q).rgb;}o=c;return;}if(mode==1){vec4 a=vec4(0.);float ws=0.;float r=ceil(sigma*3.);float st=max(1.,ceil(r/48.));for(int i=-48;i<=48;i++){float x=float(i)*st;if(abs(x)>r)continue;float w=exp(-x*x/(2.*sigma*sigma));a+=at(uv+dir*x/size)*w;ws+=w;}o=a/ws;return;}if(mode==2){vec2 px=uv*size;vec2 b0=floor(px/block)*block;vec2 b1=min(b0+block,size);vec4 a=vec4(0.);for(int j=0;j<8;j++)for(int i=0;i<8;i++){vec2 p=b0+(vec2(float(i),float(j))+.5)/8.*(b1-b0);a+=at(p/size);}o=a/64.;return;}vec4 c=at(uv);float dn=length((uv-.5)*size)/length(size*.5);float f=dn>1.?0.:pow(cos(angle*dn),4.);o=vec4(c.rgb*f,c.a);}";
+    var fs = "#version 300 es\nprecision highp float;precision highp sampler3D;uniform sampler2D img;uniform sampler3D lut;uniform float n;uniform int mode;uniform int useLut;uniform int flip;uniform vec2 size;uniform vec2 dir;uniform float sigma;uniform float block;uniform float angle;in vec2 uv;out vec4 o;vec4 at(vec2 p){return texture(img,flip==1?vec2(p.x,1.-p.y):p);}void main(){if(mode==0){vec4 c=at(uv);if(useLut==1){vec3 q=(clamp(c.rgb,0.,1.)*(n-1.)+.5)/n;c.rgb=texture(lut,q).rgb;}o=c;return;}if(mode==1){vec4 a=vec4(0.);float ws=0.;float r=ceil(sigma*3.);float st=max(1.,ceil(r/48.));for(int i=-48;i<=48;i++){float x=float(i)*st;if(abs(x)>r)continue;float w=exp(-x*x/(2.*sigma*sigma));a+=at(uv+dir*x/size)*w;ws+=w;}o=vec4(a.rgb/ws,at(uv).a);return;}if(mode==2){vec2 px=uv*size;vec2 b0=floor(px/block)*block;vec2 b1=min(b0+block,size);vec4 a=vec4(0.);for(int j=0;j<8;j++)for(int i=0;i<8;i++){vec2 p=b0+(vec2(float(i),float(j))+.5)/8.*(b1-b0);a+=at(p/size);}o=vec4(a.rgb/64.,at(uv).a);return;}vec4 c=at(uv);float dn=length((uv-.5)*size)/length(size*.5);float f=dn>1.?0.:pow(cos(angle*dn),4.);o=vec4(c.rgb*f,c.a);}";
     var sh = function(t, src) {
       var s = GL.createShader(t);
       GL.shaderSource(s, src);
@@ -3433,8 +3437,8 @@ function hasMask(c) {
 function hasShadow(c) {
   return dv(c, "shOp") > 0;
 }
-function hasDeco(c) {
-  return !!c && (hasOver(c) || hasMask(c) || hasShadow(c));
+function needsOrder(c) {
+  return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length));
 }
 function rgb(hex) {
   var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
@@ -3454,32 +3458,69 @@ function cached(key, make) {
   if (KEYS.length > 40) delete CACHE[KEYS.shift()];
   return v;
 }
-var OVER_KEYS = ["bdW", "bdC", "grOp", "grA", "grB", "grAng", "bvW", "bvL"], MASK_KEYS = ["cpL", "cpR", "cpT", "cpB", "mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"];
+var UNITS = ["color", "fxblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask"];
+var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
+function styleOn(c, key) {
+  return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
+}
+function unitOn(c, u, colorOn) {
+  if (u === "color") return !!colorOn;
+  if (u === "fxblur") return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
+  if (u === "vig") return (+c.fxVig || 0) >= 0.5;
+  return styleOn(c, u);
+}
+function fxOrder(c) {
+  var o = (c && c.fxOrder || []).filter(function(u, i, a) {
+    return UNITS.indexOf(u) >= 0 && a.indexOf(u) === i;
+  });
+  UNITS.forEach(function(u) {
+    if (o.indexOf(u) < 0) o.push(u);
+  });
+  return o;
+}
+function activeOrder(c, colorOn) {
+  return fxOrder(c).filter(function(u) {
+    return unitOn(c, u, colorOn);
+  });
+}
+function moveLast(c, u) {
+  var o = fxOrder(c).filter(function(x) {
+    return x !== u;
+  });
+  o.push(u);
+  c.fxOrder = o;
+}
+function moveBefore(c, u, before) {
+  var o = fxOrder(c).filter(function(x) {
+    return x !== u;
+  }), i = before ? o.indexOf(before) : -1;
+  if (i < 0) o.push(u);
+  else o.splice(i, 0, u);
+  c.fxOrder = o;
+}
+var OVER_KEYS = { stBorder: ["bdW", "bdC"], stGrad: ["grOp", "grA", "grB", "grAng"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
 function keyOf$1(c, keys, w, h2, k) {
   return keys.map(function(x) {
     return dv(c, x);
   }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
 }
-function overCanvas(c, w, h2, k) {
+function overCanvas(c, u, w, h2, k) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
-  return cached("o" + keyOf$1(c, OVER_KEYS, w, h2, k), function() {
+  return cached("o" + u + keyOf$1(c, OVER_KEYS[u], w, h2, k), function() {
     var cv = document.createElement("canvas");
     cv.width = w;
     cv.height = h2;
     var x = cv.getContext("2d");
-    var go2 = dv(c, "grOp") / 100;
-    if (go2 > 0) {
-      var a = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy);
+    if (u === "stGrad") {
+      var go2 = dv(c, "grOp") / 100, a = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy);
       var g = x.createLinearGradient(w / 2 - dx * L / 2, h2 / 2 - dy * L / 2, w / 2 + dx * L / 2, h2 / 2 + dy * L / 2);
       g.addColorStop(0, rgba(dv(c, "grA"), go2));
       g.addColorStop(1, rgba(dv(c, "grB"), go2));
       x.fillStyle = g;
       x.fillRect(0, 0, w, h2);
-    }
-    var bw = dv(c, "bvW") * k, bl = dv(c, "bvL") / 100;
-    if (bw > 0.5) {
-      bw = Math.min(bw, w / 2, h2 / 2);
+    } else if (u === "stBevel") {
+      var bw = Math.min(dv(c, "bvW") * k, w / 2, h2 / 2), bl = dv(c, "bvL") / 100;
       var poly = function(pts, col) {
         x.beginPath();
         pts.forEach(function(p, i) {
@@ -3494,9 +3535,8 @@ function overCanvas(c, w, h2, k) {
       poly([[0, 0], [bw, bw], [bw, h2 - bw], [0, h2]], "rgba(255,255,255," + 0.45 * bl + ")");
       poly([[w, 0], [w, h2], [w - bw, h2 - bw], [w - bw, bw]], "rgba(0,0,0," + 0.45 * bl + ")");
       poly([[0, h2], [bw, h2 - bw], [w - bw, h2 - bw], [w, h2]], "rgba(0,0,0," + 0.75 * bl + ")");
-    }
-    var sw = dv(c, "bdW") * k;
-    if (sw > 0.25) {
+    } else {
+      var sw = dv(c, "bdW") * k;
       x.lineWidth = sw;
       x.strokeStyle = rgba(dv(c, "bdC"), 1);
       x.strokeRect(sw / 2, sw / 2, w - sw, h2 - sw);
@@ -3504,18 +3544,18 @@ function overCanvas(c, w, h2, k) {
     return cv;
   });
 }
-function maskCanvas(c, w, h2, k, gray2) {
+function maskCanvas(c, u, w, h2, k, gray2) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
-  return cached((gray2 ? "g" : "m") + keyOf$1(c, MASK_KEYS, w, h2, k), function() {
+  return cached((gray2 ? "g" : "m") + u + keyOf$1(c, MASK_KEYS[u], w, h2, k), function() {
     var s = Math.min(1, 640 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
     var sm = document.createElement("canvas");
     sm.width = mw;
     sm.height = mh;
     var sx = sm.getContext("2d"), im = sx.createImageData(mw, mh), d = im.data;
-    var shape = dv(c, "mkS"), cx = (0.5 + dv(c, "mkX") / 100) * w, cy = (0.5 + dv(c, "mkY") / 100) * h2, rx = Math.max(1, dv(c, "mkW") / 200 * w), ry = Math.max(1, dv(c, "mkH") / 200 * h2);
+    var shape = u === "stMask" ? dv(c, "mkS") : "", cx = (0.5 + dv(c, "mkX") / 100) * w, cy = (0.5 + dv(c, "mkY") / 100) * h2, rx = Math.max(1, dv(c, "mkW") / 200 * w), ry = Math.max(1, dv(c, "mkH") / 200 * h2);
     var f = Math.max(0.5, dv(c, "mkF") * k), inv = !!+dv(c, "mkInv");
-    var l = dv(c, "cpL") / 100 * w, r = w - dv(c, "cpR") / 100 * w, t = dv(c, "cpT") / 100 * h2, b = h2 - dv(c, "cpB") / 100 * h2;
+    var cp = u === "stCrop", l = cp ? dv(c, "cpL") / 100 * w : 0, r = cp ? w - dv(c, "cpR") / 100 * w : w, t = cp ? dv(c, "cpT") / 100 * h2 : 0, b = cp ? h2 - dv(c, "cpB") / 100 * h2 : h2;
     var sstep = function(e) {
       return e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
     };
@@ -3553,28 +3593,17 @@ function maskCanvas(c, w, h2, k, gray2) {
     return cv;
   });
 }
-var WORK = null;
-function applyDeco(src, w, h2, c, k) {
-  if (!hasOver(c) && !hasMask(c)) return src;
-  w = Math.max(1, Math.round(w));
-  h2 = Math.max(1, Math.round(h2));
-  WORK = WORK || document.createElement("canvas");
-  if (WORK.width !== w || WORK.height !== h2) {
-    WORK.width = w;
-    WORK.height = h2;
-  }
-  var x = WORK.getContext("2d");
+function applyUnit(buf, c, u, k) {
+  var w = buf.width, h2 = buf.height, x = buf.getContext("2d");
   x.save();
-  x.clearRect(0, 0, w, h2);
-  x.globalCompositeOperation = "source-over";
-  x.drawImage(src, 0, 0, w, h2);
-  if (hasOver(c)) x.drawImage(overCanvas(c, w, h2, k), 0, 0);
-  if (hasMask(c)) {
+  if (OVER_UNITS[u]) {
+    x.globalCompositeOperation = "source-over";
+    x.drawImage(overCanvas(c, u, w, h2, k), 0, 0);
+  } else if (MASK_UNITS[u]) {
     x.globalCompositeOperation = "destination-in";
-    x.drawImage(maskCanvas(c, w, h2, k, false), 0, 0);
+    x.drawImage(maskCanvas(c, u, w, h2, k, false), 0, 0);
   }
   x.restore();
-  return WORK;
 }
 function setShadow(cx, c, k) {
   if (!hasShadow(c)) return;
@@ -3583,11 +3612,13 @@ function setShadow(cx, c, k) {
   cx.shadowOffsetX = dv(c, "shX") * k;
   cx.shadowOffsetY = dv(c, "shY") * k;
 }
-function decoImages(c, w, h2, k) {
-  var o = {};
-  if (hasOver(c)) o.over = overCanvas(c, w, h2, k).toDataURL("image/png");
-  if (hasMask(c)) o.mask = maskCanvas(c, w, h2, k, true).toDataURL("image/png");
-  return o;
+function decoImages(c, w, h2, k, colorOn) {
+  var order = activeOrder(c, colorOn), files = {};
+  order.forEach(function(u) {
+    if (OVER_UNITS[u]) files[u] = overCanvas(c, u, w, h2, k).toDataURL("image/png");
+    else if (MASK_UNITS[u]) files[u] = maskCanvas(c, u, w, h2, k, true).toDataURL("image/png");
+  });
+  return { order, files };
 }
 var TRK = { job: null };
 function srcDims(c) {
@@ -4153,9 +4184,9 @@ function deskStart(j) {
     req.titles = set.audio ? [] : titleImages(set.from || 0, to, W, H, set.fps);
     req.luts = set.audio ? [] : exportLuts(inRange);
     req.decos = set.audio ? [] : inRange.filter(function(c) {
-      return c.type === "media" && (hasOver(c) || hasMask(c));
+      return c.type === "media" && needsOrder(c);
     }).map(function(c) {
-      var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), o = decoImages(c, d[0] * s0, d[1] * s0, H / 1080);
+      var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), o = decoImages(c, d[0] * s0, d[1] * s0, H / 1080, !!colorOf(c));
       o.clip = c.id;
       return o;
     });
@@ -4589,6 +4620,48 @@ function trackForm(c) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
+var UNIT_TITLE = { color: "色補正", fxblur: "ぼかし・モザイク", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
+var UNIT_KEYS = {
+  color: ["ccExp", "ccCon", "ccSat", "ccTemp", "ccTint", "ccGam", "ccLut", "ccLutAmt"],
+  fxblur: ["fxBlur", "fxMosaic"],
+  vig: ["fxVig"],
+  stBorder: ["bdW", "bdC"],
+  stGrad: ["grOp", "grAng", "grA", "grB"],
+  stBevel: ["bvW", "bvL"],
+  stCrop: ["cpL", "cpR", "cpT", "cpB"],
+  stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"],
+  stShadow: ["shOp", "shX", "shY", "shB", "shC"]
+};
+function unitBody(c, u) {
+  switch (u) {
+    case "color":
+      return colorForm(c);
+    case "fxblur":
+      return numRow("ぼかし", c, "fxBlur") + numRow("モザイク", c, "fxMosaic");
+    case "vig":
+      return numRow("強さ", c, "fxVig");
+    case "stBorder":
+      return numRow("太さ", c, "bdW") + colorRow("色", c, "bdC");
+    case "stShadow":
+      return numRow("不透明度", c, "shOp") + numRow("ずれ X", c, "shX") + numRow("ずれ Y", c, "shY") + numRow("ぼかし", c, "shB") + colorRow("色", c, "shC");
+    case "stCrop":
+      return numRow("左", c, "cpL") + numRow("右", c, "cpR") + numRow("上", c, "cpT") + numRow("下", c, "cpB");
+    case "stMask":
+      return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [["rect", "四角"], ["ellipse", "円"]].map(function(x) {
+        return '<option value="' + x[0] + '"' + (c.mkS === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+      }).join("") + "</select></div>" + numRow("中心 X", c, "mkX") + numRow("中心 Y", c, "mkY") + numRow("幅", c, "mkW") + numRow("高さ", c, "mkH") + numRow("境界のぼかし", c, "mkF") + '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+c.mkInv ? " checked" : "") + ' aria-label="マスクを反転" style="justify-self:start"></div>';
+    case "stGrad":
+      return numRow("不透明度", c, "grOp") + numRow("角度", c, "grAng") + colorRow("始まりの色", c, "grA") + colorRow("終わりの色", c, "grB");
+    case "stBevel":
+      return numRow("幅", c, "bvW") + numRow("光の強さ", c, "bvL");
+  }
+  return "";
+}
+function unitSec(c, u, drag) {
+  var html = fsec(u === "vig" ? "fxvig" : u, UNIT_TITLE[u], null, unitBody(c, u), 1);
+  html = html.replace("</button>", '</button><button class="ib fxx" aria-label="' + UNIT_TITLE[u] + 'を外す" title="外す"' + A("fxOff", c.id + "|" + UNIT_KEYS[u].join(",")) + ">" + ic("close", 12) + "</button>");
+  return html.replace('<div class="fs">', '<div class="fs" data-fxu="' + u + '"' + (drag ? " data-fxdrag" : "") + ">");
+}
 function controls(c) {
   if (!c) return '<div class="mu" style="padding:16px">再生ヘッドの位置にクリップがありません</div>';
   var m = c.m && M(c.m), pic = c.type === "media" && m && (m.k === "映像" || m.k === "画像"), out = "";
@@ -4599,10 +4672,11 @@ function controls(c) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
   if (pic || c.type === "adj") {
-    if (c.type === "adj" || hasColor(c)) out += fsec("color", "色補正", null, colorForm(c), 1);
-    if (c.fxBlur > 0 || c.fxMosaic > 0) out += fsec("fxblur", "ぼかし・モザイク", null, numRow("ぼかし", c, "fxBlur") + numRow("モザイク", c, "fxMosaic") + offBtn(c, ["fxBlur", "fxMosaic"]), 1);
-    if (c.fxVig > 0) out += fsec("fxvig", "周辺を暗く", null, numRow("強さ", c, "fxVig") + offBtn(c, ["fxVig"]), 1);
-    if (pic) out += styleForms(c);
+    if (c.type === "adj") out += fsec("color", "色補正", null, colorForm(c), 1);
+    else activeOrder(c, hasColor(c)).forEach(function(u) {
+      out += unitSec(c, u, true);
+    });
+    if (pic && styleOn(c, "stShadow")) out += unitSec(c, "stShadow", false);
   }
   var tq = c.type === "media" && trPairs().filter(function(q) {
     return q.b === c;
@@ -4704,8 +4778,58 @@ function onLibDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
+function onSecDown(e) {
+  if (S.page !== "fx" || e.button !== 0) return;
+  var hd = e.target.closest && e.target.closest("[data-fxdrag]>.h");
+  if (!hd || e.target.closest(".fxx")) return;
+  var sec = hd.parentElement, u = sec.dataset.fxu, y0 = e.clientY, gh = null, line = null, before = void 0;
+  var mv = function(ev) {
+    if (!gh) {
+      if (Math.abs(ev.clientY - y0) < 6) return;
+      gh = document.createElement("div");
+      gh.className = "fxgh";
+      gh.textContent = hd.innerText.trim();
+      document.body.appendChild(gh);
+      line = document.createElement("div");
+      line.className = "fxline";
+      document.body.appendChild(line);
+      sec.classList.add("fxmoving");
+    }
+    gh.style.left = ev.clientX + 12 + "px";
+    gh.style.top = ev.clientY + 8 + "px";
+    var L = [].slice.call(document.querySelectorAll("[data-fxdrag]")), at = null;
+    for (var i = 0; i < L.length; i++) {
+      var r = L[i].getBoundingClientRect();
+      if (ev.clientY < r.top + r.height / 2) {
+        at = L[i];
+        break;
+      }
+    }
+    before = at ? at.dataset.fxu : null;
+    var ref = at || L[L.length - 1], rr = ref.getBoundingClientRect();
+    line.style.left = rr.left + "px";
+    line.style.width = rr.width + "px";
+    line.style.top = (at ? rr.top : rr.bottom) - 1 + "px";
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    if (!gh) return;
+    gh.remove();
+    line.remove();
+    sec.classList.remove("fxmoving");
+    var c = fxClip();
+    if (!c || before === u) return;
+    mark();
+    moveBefore(c, u, before);
+    changed();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
 function init$i() {
   document.addEventListener("pointerdown", onDown);
+  document.addEventListener("pointerdown", onSecDown);
   document.addEventListener("pointerdown", onLibDown);
   R.fx = function() {
     var c = fxClip(), after = S.ba !== "before";
@@ -4807,6 +4931,8 @@ function lutOff(cid) {
 function fxApply(c, id) {
   if (!c) return toast("クリップを選んでください");
   if (!canFx(c, id)) return toast("このクリップには適用できません");
+  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" ? "vig" : { "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
+  if (unit && c.type === "media") moveLast(c, unit);
   if (id.indexOf("cc:") === 0) return colorPreset(c.id, id.slice(3));
   mark();
   if (id === "blur") c.fxBlur = c.fxBlur || 8;
@@ -7124,21 +7250,6 @@ function maskForm(c) {
 function colorRow(label, c, key) {
   return '<div class="fg"><span>' + label + '</span><input type="color" class="inp" data-in="fxColor" data-cid="' + c.id + '" data-k="' + key + '" value="' + h(dv(c, key)) + '" aria-label="' + label + '" style="height:28px;padding:2px;width:64px"></div>';
 }
-function offBtn(c, keys) {
-  return '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("外す", "fxOff", c.id + "|" + keys.join(","), "s") + "</div>";
-}
-var ST_KEYS = { stBorder: ["bdW", "bdC"], stShadow: ["shOp", "shX", "shY", "shB", "shC"], stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"], stGrad: ["grOp", "grAng", "grA", "grB"], stBevel: ["bvW", "bvL"] };
-function styleOn(c, key) {
-  return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : dv(c, "bvW") > 0;
-}
-function styleForms(c) {
-  var sec = function(key, title, body) {
-    return styleOn(c, key) ? fsec(key, title, null, body + offBtn(c, ST_KEYS[key]), 1) : "";
-  };
-  return sec("stBorder", "縁取り", numRow("太さ", c, "bdW") + colorRow("色", c, "bdC")) + sec("stShadow", "シャドー", numRow("不透明度", c, "shOp") + numRow("ずれ X", c, "shX") + numRow("ずれ Y", c, "shY") + numRow("ぼかし", c, "shB") + colorRow("色", c, "shC")) + sec("stCrop", "クリッピング", numRow("左", c, "cpL") + numRow("右", c, "cpR") + numRow("上", c, "cpT") + numRow("下", c, "cpB")) + sec("stMask", "マスク", '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [["", "なし"], ["rect", "四角"], ["ellipse", "円"]].map(function(x) {
-    return '<option value="' + x[0] + '"' + (dv(c, "mkS") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + (dv(c, "mkS") ? numRow("中心 X", c, "mkX") + numRow("中心 Y", c, "mkY") + numRow("幅", c, "mkW") + numRow("高さ", c, "mkH") + numRow("境界のぼかし", c, "mkF") + '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+dv(c, "mkInv") ? " checked" : "") + ' aria-label="マスクを反転" style="justify-self:start"></div>' : "")) + sec("stGrad", "グラデーション", numRow("不透明度", c, "grOp") + numRow("角度", c, "grAng") + colorRow("始まりの色", c, "grA") + colorRow("終わりの色", c, "grB")) + sec("stBevel", "凸エッジ", numRow("幅", c, "bvW") + numRow("光の強さ", c, "bvL"));
-}
 function titleAnimForm(c) {
   var row = function(lb, key, list) {
     var a = c[key] || {}, k = a.k || "";
@@ -8801,14 +8912,15 @@ function drawClip(cx, W, H, c, t) {
   } else if (w && m.k === "映像" && !E.playing) keepFrame(c.id, src, w, hh);
   if (!E.playing && m.k === "映像" && m.url) E.idle.frames++;
   if (w) {
-    var s0 = Math.min(W / w, H / hh), fw = w * s0, fh = hh * s0, dw = fw * sc, dh = fh * sc, off = E.noFx === c.id, cp = off ? null : colorOf(c), fx = off ? null : fxOf(c);
-    if (cp || fx) {
-      var cz = process(src, w, hh, fx ? fw : Math.min(fw, w), fx ? fh : Math.min(fh, hh), cp, fx, H);
-      if (cz) src = cz;
-    }
-    if (!off && hasDeco(c)) {
-      src = applyDeco(src, fw, fh, c, H / 1080);
-      setShadow(cx, c, H / 1080);
+    var s0 = Math.min(W / w, H / hh), fw = w * s0, fh = hh * s0, dw = fw * sc, dh = fh * sc, off = E.noFx === c.id, cp = off ? null : colorOf(c);
+    off ? null : fxOf(c);
+    if (!off) {
+      var ord = activeOrder(c, !!cp);
+      if (ord.length === 1 && ord[0] === "color") {
+        var cz = process(src, w, hh, Math.min(fw, w), Math.min(fh, hh), cp, null, H);
+        if (cz) src = cz;
+      } else if (ord.length) src = runUnits(src, fw, fh, c, ord, cp, H);
+      if (hasShadow(c)) setShadow(cx, c, H / 1080);
     }
     if (dw > 0 && dh > 0) cx.drawImage(src, -dw / 2, -dh / 2, dw, dh);
   } else {
@@ -9001,6 +9113,32 @@ function drawTitle(cx, W, H, ti, t) {
     });
   }
   cx.restore();
+}
+var UBUF = null;
+function runUnits(src, fw, fh, c, ord, cp, H) {
+  var w = Math.max(1, Math.round(fw)), h2 = Math.max(1, Math.round(fh)), k = H / 1080;
+  UBUF = UBUF || document.createElement("canvas");
+  if (UBUF.width !== w || UBUF.height !== h2) {
+    UBUF.width = w;
+    UBUF.height = h2;
+  }
+  var x = UBUF.getContext("2d");
+  x.clearRect(0, 0, w, h2);
+  x.drawImage(src, 0, 0, w, h2);
+  var gl = function(p, fx) {
+    var z = process(UBUF, w, h2, w, h2, p, fx, H);
+    if (z) {
+      x.clearRect(0, 0, w, h2);
+      x.drawImage(z, 0, 0);
+    }
+  };
+  ord.forEach(function(u) {
+    if (u === "color") gl(cp, null);
+    else if (u === "fxblur") gl(null, { blur: +c.fxBlur || 0, mosaic: +c.fxMosaic || 0, vig: 0 });
+    else if (u === "vig") gl(null, { blur: 0, mosaic: 0, vig: +c.fxVig || 0 });
+    else applyUnit(UBUF, c, u, k);
+  });
+  return UBUF;
 }
 function idleRedraw() {
   if (!E.playing) redrawProg();
@@ -9367,7 +9505,8 @@ function init$8() {
     trash: '<path d="M8 4h8l1 2h4v2H3V6h4zM5 9h14l-1 12H6z"/>',
     hand: '<path d="M9 11V5.5a1.5 1.5 0 013 0V10h1V4.5a1.5 1.5 0 013 0V10h1V6.5a1.5 1.5 0 013 0V15c0 4-3 7-7 7-3 0-5-1.5-6-4l-2-4a1.5 1.5 0 012.5-1.5L9 14z"/>',
     text: '<path d="M5 5h14v3h-5.5v11h-3V8H5z"/>',
-    plus: '<path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/>'
+    plus: '<path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/>',
+    close: '<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>'
   };
   TRI = {
     l: '<svg width="8" height="10" viewBox="0 0 8 10" fill="currentColor" aria-hidden="true"><polygon points="7,0 7,10 1,5"/></svg>',

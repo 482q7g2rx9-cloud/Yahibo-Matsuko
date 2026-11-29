@@ -91,9 +91,9 @@ pub struct LutReq {
 pub struct DecoReq {
     clip: String,
     #[serde(default)]
-    over: Option<String>,
+    order: Vec<String>,
     #[serde(default)]
-    mask: Option<String>,
+    files: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -214,15 +214,20 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
     }
     let mut decos = std::collections::HashMap::new();
     for (i, d) in req.decos.iter().enumerate() {
-        let one = |data: &Option<String>, tag: &str| -> Result<Option<PathBuf>, String> {
-            let Some(data) = data else { return Ok(None) };
-            let p = work.join(format!("deco{i:03}_{tag}.png"));
+        let mut files = std::collections::HashMap::new();
+        for (u, data) in &d.files {
+            let safe: String = u.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+            let p = work.join(format!("deco{i:03}_{safe}.png"));
             png(data, &p)?;
-            Ok(Some(p))
-        };
-        let over = one(&d.over, "over")?;
-        let mask = one(&d.mask, "mask")?;
-        decos.insert(d.clip.clone(), Deco { over, mask });
+            files.insert(u.clone(), p);
+        }
+        decos.insert(
+            d.clip.clone(),
+            Deco {
+                order: d.order.clone(),
+                files,
+            },
+        );
     }
     let settings = Settings {
         width: req.width.max(16) / 2 * 2,

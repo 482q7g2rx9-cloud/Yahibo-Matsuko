@@ -23,51 +23,79 @@ export function hasOver(c) { return dv(c, 'bdW') > 0 || dv(c, 'grOp') > 0 || dv(
 export function hasMask(c) { return !!dv(c, 'mkS') || dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0; }
 export function hasShadow(c) { return dv(c, 'shOp') > 0; }
 export function hasDeco(c) { return !!c && (hasOver(c) || hasMask(c) || hasShadow(c)); }
+/** 掛ける順を変えた・スタイルがある（書き出しに順を渡す） */
+export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || !!(c.fxOrder && c.fxOrder.length)); }
 
 function rgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); var v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 function rgba(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
 
 var CACHE = {}, KEYS = [];
 function cached(key, make) { if (CACHE[key]) return CACHE[key]; var v = make(); CACHE[key] = v; KEYS.push(key); if (KEYS.length > 40) delete CACHE[KEYS.shift()]; return v; }
-var OVER_KEYS = ['bdW', 'bdC', 'grOp', 'grA', 'grB', 'grAng', 'bvW', 'bvL'], MASK_KEYS = ['cpL', 'cpR', 'cpT', 'cpB', 'mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'];
+
+/* ---------- エフェクトの順番 ----------
+   色補正（color）・ぼかし／モザイク（fxblur）・周辺を暗く（vig）・縁取り・グラデーション・凸エッジ・クリッピング・マスクは、
+   c.fxOrder の順に掛ける（エフェクトコントロールでドラッグして変える）。モーションとシャドーは最後（拡大・回転のあと） */
+export var UNITS = ['color', 'fxblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask'];
+export var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
+export function styleOn(c, key) {
+  return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
+    key === 'stMask' ? !!dv(c, 'mkS') : key === 'stGrad' ? dv(c, 'grOp') > 0 : key === 'stBevel' ? dv(c, 'bvW') > 0 : false;
+}
+export function unitOn(c, u, colorOn) {
+  if (u === 'color') return !!colorOn;
+  if (u === 'fxblur') return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
+  if (u === 'vig') return (+c.fxVig || 0) >= 0.5;
+  return styleOn(c, u);
+}
+/** 掛ける順（付いていないものも含む） */
+export function fxOrder(c) {
+  var o = (c && c.fxOrder || []).filter(function (u, i, a) { return UNITS.indexOf(u) >= 0 && a.indexOf(u) === i; });
+  UNITS.forEach(function (u) { if (o.indexOf(u) < 0) o.push(u); });
+  return o;
+}
+/** 付いているものを、掛ける順に */
+export function activeOrder(c, colorOn) { return fxOrder(c).filter(function (u) { return unitOn(c, u, colorOn); }); }
+/** u を、付いているものの最後に回す（新しく付けたとき） */
+export function moveLast(c, u) { var o = fxOrder(c).filter(function (x) { return x !== u; }); o.push(u); c.fxOrder = o; }
+/** u を before の前に移す（before が null なら最後） */
+export function moveBefore(c, u, before) { var o = fxOrder(c).filter(function (x) { return x !== u; }), i = before ? o.indexOf(before) : -1; if (i < 0) o.push(u); else o.splice(i, 0, u); c.fxOrder = o; }
+
+var OVER_KEYS = { stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grA', 'grB', 'grAng'], stBevel: ['bvW', 'bvL'] }, MASK_KEYS = { stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'] };
 function keyOf(c, keys, w, h, k) { return keys.map(function (x) { return dv(c, x); }).join('|') + '@' + w + 'x' + h + '@' + k.toFixed(4); }
 
-/** 上に重ねる絵（w×h、k は 1080p に対する倍率）：グラデーション → 凸エッジ → 縁取り */
-export function overCanvas(c, w, h, k) {
+/** 上に重ねる絵（w×h、k は 1080p に対する倍率）。u：stBorder・stGrad・stBevel */
+export function overCanvas(c, u, w, h, k) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-  return cached('o' + keyOf(c, OVER_KEYS, w, h, k), function () {
+  return cached('o' + u + keyOf(c, OVER_KEYS[u], w, h, k), function () {
     var cv = document.createElement('canvas'); cv.width = w; cv.height = h; var x = cv.getContext('2d');
-    var go = dv(c, 'grOp') / 100;
-    if (go > 0) {
-      var a = dv(c, 'grAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h * dy);
+    if (u === 'stGrad') {
+      var go = dv(c, 'grOp') / 100, a = dv(c, 'grAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h * dy);
       var g = x.createLinearGradient(w / 2 - dx * L / 2, h / 2 - dy * L / 2, w / 2 + dx * L / 2, h / 2 + dy * L / 2);
       g.addColorStop(0, rgba(dv(c, 'grA'), go)); g.addColorStop(1, rgba(dv(c, 'grB'), go)); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    }
-    var bw = dv(c, 'bvW') * k, bl = dv(c, 'bvL') / 100;
-    if (bw > 0.5) {
-      bw = Math.min(bw, w / 2, h / 2);
+    } else if (u === 'stBevel') {
+      var bw = Math.min(dv(c, 'bvW') * k, w / 2, h / 2), bl = dv(c, 'bvL') / 100;
       var poly = function (pts, col) { x.beginPath(); pts.forEach(function (p, i) { if (i) x.lineTo(p[0], p[1]); else x.moveTo(p[0], p[1]); }); x.closePath(); x.fillStyle = col; x.fill(); };
       poly([[0, 0], [w, 0], [w - bw, bw], [bw, bw]], 'rgba(255,255,255,' + 0.75 * bl + ')');
       poly([[0, 0], [bw, bw], [bw, h - bw], [0, h]], 'rgba(255,255,255,' + 0.45 * bl + ')');
       poly([[w, 0], [w, h], [w - bw, h - bw], [w - bw, bw]], 'rgba(0,0,0,' + 0.45 * bl + ')');
       poly([[0, h], [bw, h - bw], [w - bw, h - bw], [w, h]], 'rgba(0,0,0,' + 0.75 * bl + ')');
+    } else {
+      var sw = dv(c, 'bdW') * k; x.lineWidth = sw; x.strokeStyle = rgba(dv(c, 'bdC'), 1); x.strokeRect(sw / 2, sw / 2, w - sw, h - sw);
     }
-    var sw = dv(c, 'bdW') * k;
-    if (sw > 0.25) { x.lineWidth = sw; x.strokeStyle = rgba(dv(c, 'bdC'), 1); x.strokeRect(sw / 2, sw / 2, w - sw, h - sw); }
     return cv;
   });
 }
 
 /** 見える範囲（w×h）。alpha：プレビュー用（白、見えるところほど不透明）、gray：書き出し用（明るいほど見える、不透明） */
-export function maskCanvas(c, w, h, k, gray) {
+export function maskCanvas(c, u, w, h, k, gray) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-  return cached((gray ? 'g' : 'm') + keyOf(c, MASK_KEYS, w, h, k), function () {
+  return cached((gray ? 'g' : 'm') + u + keyOf(c, MASK_KEYS[u], w, h, k), function () {
     /* 細かさは最大 640px で計算して、引き伸ばす（ぼかしの縁はなめらかなので十分） */
     var s = Math.min(1, 640 / Math.max(w, h)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h * s));
     var sm = document.createElement('canvas'); sm.width = mw; sm.height = mh; var sx = sm.getContext('2d'), im = sx.createImageData(mw, mh), d = im.data;
-    var shape = dv(c, 'mkS'), cx = (0.5 + dv(c, 'mkX') / 100) * w, cy = (0.5 + dv(c, 'mkY') / 100) * h, rx = Math.max(1, dv(c, 'mkW') / 200 * w), ry = Math.max(1, dv(c, 'mkH') / 200 * h);
+    var shape = u === 'stMask' ? dv(c, 'mkS') : '', cx = (0.5 + dv(c, 'mkX') / 100) * w, cy = (0.5 + dv(c, 'mkY') / 100) * h, rx = Math.max(1, dv(c, 'mkW') / 200 * w), ry = Math.max(1, dv(c, 'mkH') / 200 * h);
     var f = Math.max(0.5, dv(c, 'mkF') * k), inv = !!+dv(c, 'mkInv');
-    var l = dv(c, 'cpL') / 100 * w, r = w - dv(c, 'cpR') / 100 * w, t = dv(c, 'cpT') / 100 * h, b = h - dv(c, 'cpB') / 100 * h;
+    var cp = u === 'stCrop', l = cp ? dv(c, 'cpL') / 100 * w : 0, r = cp ? w - dv(c, 'cpR') / 100 * w : w, t = cp ? dv(c, 'cpT') / 100 * h : 0, b = cp ? h - dv(c, 'cpB') / 100 * h : h;
     var sstep = function (e) { return e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e); };
     for (var j = 0; j < mh; j++) for (var i = 0; i < mw; i++) {
       var px = (i + 0.5) / s, py = (j + 0.5) / s, v = px >= l && px < r && py >= t && py < b ? 1 : 0;
@@ -88,17 +116,13 @@ export function maskCanvas(c, w, h, k, gray) {
   });
 }
 
-/** プレビュー：100% の大きさの絵（src、w×h）に重ねる絵と見える範囲を掛けた canvas */
-var WORK = null;
-export function applyDeco(src, w, h, c, k) {
-  if (!hasOver(c) && !hasMask(c)) return src;
-  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
-  WORK = WORK || document.createElement('canvas'); if (WORK.width !== w || WORK.height !== h) { WORK.width = w; WORK.height = h; }
-  var x = WORK.getContext('2d'); x.save(); x.clearRect(0, 0, w, h); x.globalCompositeOperation = 'source-over'; x.drawImage(src, 0, 0, w, h);
-  if (hasOver(c)) x.drawImage(overCanvas(c, w, h, k), 0, 0);
-  if (hasMask(c)) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, w, h, k, false), 0, 0); }
+/** プレビュー：重ねる絵・見える範囲を 1 つ掛ける（buf は w×h の 2D canvas） */
+export function applyUnit(buf, c, u, k) {
+  var w = buf.width, h = buf.height, x = buf.getContext('2d');
+  x.save();
+  if (OVER_UNITS[u]) { x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, w, h, k), 0, 0); }
+  else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, w, h, k, false), 0, 0); }
   x.restore();
-  return WORK;
 }
 /** プレビュー：シャドーを付けて描く準備（cx に影の設定をする）。k は 1080p に対する倍率 */
 export function setShadow(cx, c, k) {
@@ -106,11 +130,13 @@ export function setShadow(cx, c, k) {
   cx.shadowColor = rgba(dv(c, 'shC'), dv(c, 'shOp') / 100);
   cx.shadowBlur = dv(c, 'shB') * k; cx.shadowOffsetX = dv(c, 'shX') * k; cx.shadowOffsetY = dv(c, 'shY') * k;
 }
-/** 書き出し：重ねる絵・見える範囲の PNG（大きさは書き出しの画面に合わせた 100% の大きさ） */
-export function decoImages(c, w, h, k) {
-  var o = {};
-  if (hasOver(c)) o.over = overCanvas(c, w, h, k).toDataURL('image/png');
-  if (hasMask(c)) o.mask = maskCanvas(c, w, h, k, true).toDataURL('image/png');
-  return o;
+/** 書き出し：付いているものの順と、重ねる絵・見える範囲の PNG（大きさは書き出しの画面に合わせた 100% の大きさ） */
+export function decoImages(c, w, h, k, colorOn) {
+  var order = activeOrder(c, colorOn), files = {};
+  order.forEach(function (u) {
+    if (OVER_UNITS[u]) files[u] = overCanvas(c, u, w, h, k).toDataURL('image/png');
+    else if (MASK_UNITS[u]) files[u] = maskCanvas(c, u, w, h, k, true).toDataURL('image/png');
+  });
+  return { order: order, files: files };
 }
 export function rgbOf(hex) { return rgb(hex); }

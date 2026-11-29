@@ -13,7 +13,7 @@ import { PREF } from './prefs';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
-import { applyDeco, hasDeco, setShadow } from './deco';
+import { activeOrder, applyUnit, hasShadow, setShadow } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
 
 /* ================================================================
@@ -109,9 +109,12 @@ export function drawClip(cx,W,H,c,t){if(t==null)t=S.t.edit;var m=M(c.m),src=null
   if(!E.playing&&m.k==='映像'&&m.url)E.idle.frames++;
   if(w){var s0=Math.min(W/w,H/hh),fw=w*s0,fh=hh*s0,dw=fw*sc,dh=fh*sc,off=E.noFx===c.id,cp=off?null:colorOf(c),fx=off?null:fxOf(c);
     /* 色補正（core/color.ts の LUT）とエフェクト（ぼかし・モザイク・周辺を暗く）。書き出しと同じく、100% の大きさで掛けてから拡大・縮小する */
-    if(cp||fx){var cz=process(src,w,hh,fx?fw:Math.min(fw,w),fx?fh:Math.min(fh,hh),cp,fx,H);if(cz)src=cz;}
-    /* スタイル（deco.ts）：縁取り・グラデーション・凸エッジ・クリッピング・マスクは 100% の大きさで、シャドーは描くときに */
-    if(!off&&hasDeco(c)){src=applyDeco(src,fw,fh,c,H/1080);setShadow(cx,c,H/1080);}
+    /* 色補正・エフェクト・スタイルを、エフェクトコントロールの順に 100% の大きさで掛ける（deco.ts の fxOrder。書き出しと同じ順）。
+       色補正だけなら、そのまま WebGL で */
+    if(!off){var ord=activeOrder(c,!!cp);
+      if(ord.length===1&&ord[0]==='color'){var cz=process(src,w,hh,Math.min(fw,w),Math.min(fh,hh),cp,null,H);if(cz)src=cz;}
+      else if(ord.length)src=runUnits(src,fw,fh,c,ord,cp,H);
+      if(hasShadow(c))setShadow(cx,c,H/1080);}
     if(dw>0&&dh>0)cx.drawImage(src,-dw/2,-dh/2,dw,dh);}
   else{if(m.url&&!E.playing)E.idle.ph++;var col=m.col||['#333','#222'],g=cx.createLinearGradient(-W/2,-H/2,W/2,H/2);g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);cx.fillStyle=g;cx.fillRect(-W/2*sc,-H/2*sc,W*sc,H*sc);
     cx.fillStyle='rgba(255,255,255,.78)';cx.font='500 '+Math.round(H*.05*sc)+'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(m.n+(m.url?'（読み込み中）':'（見本）'),0,0);}
@@ -158,6 +161,18 @@ export function drawTitle(cx,W,H,ti,t){if(!String(ti.label||'').trim()){if(NOPH|
   else if(ti.st==='center'){var alc=al||'center',yc=H/2-bh/2;blockAnim(cx,an,blk(ax(W/2),alc,yc),W,H);cx.textAlign=alc;lines.forEach(function(l,i){outl(l,ax(W/2),yc+lh*(i+.5));});}
   else{var aln=al||'left',yb=H*.9-bh;blockAnim(cx,an,blk(ax(W*.06),aln,yb),W,H);cx.textAlign=aln;lines.forEach(function(l,i){outl(l,ax(W*.06),yb+lh*(i+.5));});}
   cx.restore();}
+/* エフェクトを順に掛ける（2D の canvas に結果を持ち、WebGL の処理は 1 つずつ） */
+var UBUF=null;
+function runUnits(src,fw,fh,c,ord,cp,H){var w=Math.max(1,Math.round(fw)),h=Math.max(1,Math.round(fh)),k=H/1080;
+  UBUF=UBUF||document.createElement('canvas');if(UBUF.width!==w||UBUF.height!==h){UBUF.width=w;UBUF.height=h;}
+  var x=UBUF.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(src,0,0,w,h);
+  var gl=function(p,fx){var z=process(UBUF,w,h,w,h,p,fx,H);if(z){x.clearRect(0,0,w,h);x.drawImage(z,0,0);}};
+  ord.forEach(function(u){
+    if(u==='color')gl(cp,null);
+    else if(u==='fxblur')gl(null,{blur:+c.fxBlur||0,mosaic:+c.fxMosaic||0,vig:0});
+    else if(u==='vig')gl(null,{blur:0,mosaic:0,vig:+c.fxVig||0});
+    else applyUnit(UBUF,c,u,k);});
+  return UBUF;}
 /* 止まっているときだけ描き直す（再生中は毎フレーム描くので、素材の読み込みのたびに描くと重くなる） */
 export function idleRedraw(){if(!E.playing)redrawProg();}
 /* AFTER：描いたあとに呼ぶもの（エフェクトページのトラッキングの四角など） */
