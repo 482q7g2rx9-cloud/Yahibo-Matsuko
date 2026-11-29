@@ -8,6 +8,7 @@ import { HOST } from './desktop';
 import { toast } from './menus';
 import { applyMotionPreset } from '../core/keyframes';
 import { canFx } from './pages/fx';
+import { S } from './state';
 
 /** 前の版の調整レイヤー（値がない）は、変える前に前と同じ値を入れておく（1 つ変えたら、ほかが 0 にならないように） */
 export function fillAdj(c) { if (c && c.type === 'adj' && !COLOR_KEYS.some(function (k) { return c[k] != null; }) && c.ccLut == null) Object.assign(c, ADJ_DEFAULT); }
@@ -54,6 +55,12 @@ export function fxApply(c, id) {
   else if (id === 'mosaic') c.fxMosaic = c.fxMosaic || 24;
   else if (id === 'vig') c.fxVig = c.fxVig || 40;
   else if (id.indexOf('mo:') === 0) applyMotionPreset(c, id.slice(3));
+  else if (id === 'st:border') { c.bdW = c.bdW || 8; S.open.stBorder = 1; }
+  else if (id === 'st:shadow') { c.shOp = c.shOp || 60; S.open.stShadow = 1; }
+  else if (id === 'st:crop') { if (!(c.cpL || c.cpR || c.cpT || c.cpB)) { c.cpL = c.cpR = 10; } S.open.stCrop = 1; }
+  else if (id === 'st:maskRect' || id === 'st:maskEllipse') { c.mkS = id === 'st:maskRect' ? 'rect' : 'ellipse'; S.open.stMask = 1; }
+  else if (id === 'st:grad') { c.grOp = c.grOp || 40; S.open.stGrad = 1; }
+  else if (id === 'st:bevel') { c.bvW = c.bvW || 12; S.open.stBevel = 1; }
   else if (id.indexOf('ti:') === 0) c.tin = { k: id.slice(3), d: c.tin && c.tin.d || 0.6 };
   else if (id.indexOf('to:') === 0) c.tout = { k: id.slice(3), d: c.tout && c.tout.d || 0.6 };
   changed();

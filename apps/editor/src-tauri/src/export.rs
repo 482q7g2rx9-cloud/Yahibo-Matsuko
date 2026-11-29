@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use matsuko_core::export::{Fps, Seq, Settings, TitleImage, H264_ENCODERS};
+use matsuko_core::export::{Deco, Fps, Seq, Settings, TitleImage, H264_ENCODERS};
 use matsuko_core::model::Project;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -85,6 +85,17 @@ pub struct LutReq {
     cube: String,
 }
 
+/// スタイルの画像（M6）：重ねる絵・見える範囲（PNG を base64 にしたもの）
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecoReq {
+    clip: String,
+    #[serde(default)]
+    over: Option<String>,
+    #[serde(default)]
+    mask: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportReq {
@@ -95,6 +106,8 @@ pub struct ExportReq {
     titles: Vec<TitleReq>,
     #[serde(default)]
     luts: Vec<LutReq>,
+    #[serde(default)]
+    decos: Vec<DecoReq>,
     width: u32,
     height: u32,
     fps: String,
@@ -199,6 +212,18 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
             luts.insert(c.clone(), name.clone());
         }
     }
+    let mut decos = std::collections::HashMap::new();
+    for (i, d) in req.decos.iter().enumerate() {
+        let one = |data: &Option<String>, tag: &str| -> Result<Option<PathBuf>, String> {
+            let Some(data) = data else { return Ok(None) };
+            let p = work.join(format!("deco{i:03}_{tag}.png"));
+            png(data, &p)?;
+            Ok(Some(p))
+        };
+        let over = one(&d.over, "over")?;
+        let mask = one(&d.mask, "mask")?;
+        decos.insert(d.clip.clone(), Deco { over, mask });
+    }
     let settings = Settings {
         width: req.width.max(16) / 2 * 2,
         height: req.height.max(16) / 2 * 2,
@@ -210,6 +235,7 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
         audio_bitrate: req.audio_bitrate,
         audio_rate: req.audio_rate.unwrap_or(48_000),
         luts,
+        decos,
     };
     let encoders = h264_encoders().await;
     let cancel = Arc::new(AtomicBool::new(false));

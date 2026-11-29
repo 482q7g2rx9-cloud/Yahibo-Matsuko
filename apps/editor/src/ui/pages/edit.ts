@@ -22,6 +22,7 @@ import { COLOR_PRESETS, colorOf } from '../../core/color';
 import { cubeState } from '../colorGL';
 import { fillAdj } from '../colorUI';
 import { ANIM_DEF, TITLE_IN, TITLE_OUT } from '../titleAnim';
+import { dv } from '../deco';
 import { KF_PROPS, hasKf, kfIndex, setValue, srcTime, valueAt } from '../../core/keyframes';
 import { R } from './media';
 import { draw } from '../render';
@@ -136,6 +137,16 @@ export function colorForm(c){var ls=cubeState(c),L=c.ccLut;
     '<div class="row" style="justify-content:flex-end;padding-top:8px">'+btn('元に戻す','ccReset',c.id,'s')+'</div>';}
 /* 調整レイヤーの範囲：幅・高さ（画面に対する %）と中心の位置（キーフレームで動かせる） */
 export function maskForm(c){return numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y');}
+/* スタイル（deco.ts）の欄：色・選択・チェックの行 */
+export function colorRow(label,c,key){return '<div class="fg"><span>'+label+'</span><input type="color" class="inp" data-in="fxColor" data-cid="'+c.id+'" data-k="'+key+'" value="'+h(dv(c,key))+'" aria-label="'+label+'" style="height:28px;padding:2px;width:64px"></div>';}
+export function styleForms(c){var sec=function(key,title,body){return fsec(key,title,null,body,1);};
+  return sec('stBorder','縁取り',numRow('太さ',c,'bdW')+colorRow('色',c,'bdC'))+
+    sec('stShadow','シャドー',numRow('不透明度',c,'shOp')+numRow('ずれ X',c,'shX')+numRow('ずれ Y',c,'shY')+numRow('ぼかし',c,'shB')+colorRow('色',c,'shC'))+
+    sec('stCrop','クリッピング',numRow('左',c,'cpL')+numRow('右',c,'cpR')+numRow('上',c,'cpT')+numRow('下',c,'cpB'))+
+    sec('stMask','マスク','<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="'+c.id+'" data-k="mkS" aria-label="マスクの形">'+[['','なし'],['rect','四角'],['ellipse','円']].map(function(x){return '<option value="'+x[0]+'"'+(dv(c,'mkS')===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+
+      (dv(c,'mkS')?numRow('中心 X',c,'mkX')+numRow('中心 Y',c,'mkY')+numRow('幅',c,'mkW')+numRow('高さ',c,'mkH')+numRow('境界のぼかし',c,'mkF')+'<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="'+c.id+'" data-k="mkInv"'+(+dv(c,'mkInv')?' checked':'')+' aria-label="マスクを反転" style="justify-self:start"></div>':''))+
+    sec('stGrad','グラデーション',numRow('不透明度',c,'grOp')+numRow('角度',c,'grAng')+colorRow('始まりの色',c,'grA')+colorRow('終わりの色',c,'grB'))+
+    sec('stBevel','凸エッジ',numRow('幅',c,'bvW')+numRow('光の強さ',c,'bvL'));}
 /* テロップの登場・退場のアニメーション（titleAnim.ts） */
 export function titleAnimForm(c){var row=function(lb,key,list){var a=c[key]||{},k=a.k||'';
     return '<div class="fg"><span>'+lb+'</span><span class="row" style="gap:6px;min-width:0"><select class="inp grow" data-in="tanimK" data-key="'+key+'" aria-label="'+lb+'の動き">'+list.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===k?' selected':'')+'>'+h(x[1])+'</option>';}).join('')+'</select>'+
@@ -186,7 +197,11 @@ PROPS={fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,ste
   ccExp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccCon:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccSat:{min:-100,max:100,step:1,unit:'',def:0,dec:0},
   ccTemp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccTint:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccGam:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccLutAmt:{min:0,max:100,step:1,unit:'%',def:100,dec:0},
   fxBlur:{min:0,max:40,step:0.5,unit:'px',def:0,dec:1},fxMosaic:{min:0,max:120,step:1,unit:'px',def:0,dec:0},fxVig:{min:0,max:100,step:1,unit:'',def:0,dec:0},
-  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},maskH:{min:2,max:100,step:1,unit:'%',def:100,dec:0}};
+  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},
+  bdW:{min:0,max:60,step:0.5,unit:'px',def:0,dec:1},shOp:{min:0,max:100,step:1,unit:'%',def:0,dec:0},shX:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shY:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shB:{min:0,max:100,step:1,unit:'px',def:16,dec:0},
+  cpL:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpR:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpT:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpB:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},
+  mkX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkW:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkH:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkF:{min:0,max:200,step:1,unit:'px',def:20,dec:0},
+  grOp:{min:0,max:100,step:1,unit:'%',def:0,dec:0},grAng:{min:0,max:360,step:1,unit:'°',def:90,dec:0},bvW:{min:0,max:60,step:0.5,unit:'px',def:0,dec:1},bvL:{min:0,max:100,step:1,unit:'%',def:60,dec:0},maskH:{min:2,max:100,step:1,unit:'%',def:100,dec:0}};
 R.edit=function(){
   var left;
   if(S.etab!=='text'&&S.etab!=='trans'){var L=P.media.filter(function(m){return (m.k==='映像'||m.k==='音声'||m.k==='画像'||m.k==='テイク')&&inBin(m,S.ebin||'all')&&(!S.eq||m.n.indexOf(S.eq)>=0);}),av=S.aview||'grid';

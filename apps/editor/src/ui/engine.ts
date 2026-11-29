@@ -13,6 +13,7 @@ import { PREF } from './prefs';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
+import { applyDeco, hasDeco, setShadow } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
 
 /* ================================================================
@@ -109,6 +110,8 @@ export function drawClip(cx,W,H,c,t){if(t==null)t=S.t.edit;var m=M(c.m),src=null
   if(w){var s0=Math.min(W/w,H/hh),fw=w*s0,fh=hh*s0,dw=fw*sc,dh=fh*sc,off=E.noFx===c.id,cp=off?null:colorOf(c),fx=off?null:fxOf(c);
     /* 色補正（core/color.ts の LUT）とエフェクト（ぼかし・モザイク・周辺を暗く）。書き出しと同じく、100% の大きさで掛けてから拡大・縮小する */
     if(cp||fx){var cz=process(src,w,hh,fx?fw:Math.min(fw,w),fx?fh:Math.min(fh,hh),cp,fx,H);if(cz)src=cz;}
+    /* スタイル（deco.ts）：縁取り・グラデーション・凸エッジ・クリッピング・マスクは 100% の大きさで、シャドーは描くときに */
+    if(!off&&hasDeco(c)){src=applyDeco(src,fw,fh,c,H/1080);setShadow(cx,c,H/1080);}
     if(dw>0&&dh>0)cx.drawImage(src,-dw/2,-dh/2,dw,dh);}
   else{if(m.url&&!E.playing)E.idle.ph++;var col=m.col||['#333','#222'],g=cx.createLinearGradient(-W/2,-H/2,W/2,H/2);g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);cx.fillStyle=g;cx.fillRect(-W/2*sc,-H/2*sc,W*sc,H*sc);
     cx.fillStyle='rgba(255,255,255,.78)';cx.font='500 '+Math.round(H*.05*sc)+'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(m.n+(m.url?'（読み込み中）':'（見本）'),0,0);}

@@ -190,6 +190,17 @@ pub struct Clip {
     pub mask_w: Option<f64>,
     #[serde(rename = "maskH", skip_serializing_if = "Option::is_none")]
     pub mask_h: Option<f64>,
+    /// シャドー（M6）：不透明度（%、0 でなし）、ずれ X・Y とぼかし（1080p の画面での px）、色（#rrggbb）
+    #[serde(rename = "shOp", skip_serializing_if = "Option::is_none")]
+    pub sh_op: Option<f64>,
+    #[serde(rename = "shX", skip_serializing_if = "Option::is_none")]
+    pub sh_x: Option<f64>,
+    #[serde(rename = "shY", skip_serializing_if = "Option::is_none")]
+    pub sh_y: Option<f64>,
+    #[serde(rename = "shB", skip_serializing_if = "Option::is_none")]
+    pub sh_b: Option<f64>,
+    #[serde(rename = "shC", skip_serializing_if = "Option::is_none")]
+    pub sh_c: Option<String>,
 }
 
 impl Clip {

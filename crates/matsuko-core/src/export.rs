@@ -95,6 +95,15 @@ pub struct Settings {
     /// 色補正（M6）：クリップの id → 作業用フォルダーに置いた LUT（.cube）のファイル名。
     /// 画面がプレビューと同じ LUT を作って渡す（src/core/color.ts）。FFmpeg は作業用フォルダーで動かすので、名前だけでよい
     pub luts: HashMap<String, String>,
+    /// スタイル（M6）：クリップの id → 画面が作った重ねる絵・見える範囲（白が見える）の PNG。100% の大きさ（多少違っても合わせる）
+    pub decos: HashMap<String, Deco>,
+}
+
+/// スタイルの画像
+#[derive(Debug, Clone, Default)]
+pub struct Deco {
+    pub over: Option<PathBuf>,
+    pub mask: Option<PathBuf>,
 }
 
 /// 画面が作ったテロップの画像
@@ -754,7 +763,8 @@ fn clip_input(
             fps.arg()
         ));
     }
-    let fx = effects(c, st);
+    let (deco, dn) = deco_chain(c, st, n, len, args);
+    let fx = effects(c, st) + &deco;
     let head = format!("[{n}:v]setpts=PTS-STARTPTS,fps={}", fps.arg());
     // キーフレームがあるとき：画面いっぱいの透明な画像に、フレームごとの位置・大きさ・回転・不透明度で置いたものを返す
     if c.animated() {
@@ -762,8 +772,8 @@ fn clip_input(
             "{head},scale=w={w}:h={h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{fx}"
         );
         let s0 = if m.k == "画像" { src } else { src.max(0.0) };
-        let (f, used) = anim_chain(c, &base, s0, len, n + 1, st, args);
-        return Some((f, 0.0, 0.0, pre, 1 + used));
+        let (f, used) = anim_chain(c, &base, s0, len, n + 1 + dn, st, args);
+        return Some((f, 0.0, 0.0, pre, 1 + dn + used));
     }
     let sc = c.scale.unwrap_or(100.0) / 100.0;
     let rot = c.rot.unwrap_or(0.0);
@@ -782,7 +792,8 @@ fn clip_input(
             "{head},scale=w={w}:h={h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{fx},scale=w='max(2,trunc(iw*{sc:.6}/2)*2)':h='max(2,trunc(ih*{sc:.6}/2)*2)'"
         )
     };
-    if rot != 0.0 || op < 1.0 {
+    let sh = shadow_chain(c, st, &format!("h{n}"));
+    if rot != 0.0 || op < 1.0 || !sh.is_empty() {
         f.push_str(",format=rgba");
         if rot != 0.0 {
             let r = format!("{:.6}", rot.to_radians());
@@ -791,10 +802,83 @@ fn clip_input(
         if op < 1.0 {
             f.push_str(&format!(",colorchannelmixer=aa={:.3}", op));
         }
+        f.push_str(&sh);
     }
     let dx = c.x.unwrap_or(0.0) / 100.0 * w as f64;
     let dy = c.y.unwrap_or(0.0) / 100.0 * h as f64;
-    Some((f, dx, dy, pre, 1))
+    Some((f, dx, dy, pre, 1 + dn))
+}
+
+/// スタイル（縁取り・グラデーション・凸エッジ・クリッピング・マスク）：画面が作った PNG を、100% の大きさの絵に重ね（overlay）、
+/// 見える範囲を当てる（alphamerge）。PNG の大きさは scale2ref で絵に合わせる。入力を args に足し、フィルター（続きの鎖）と入力の数を返す
+fn deco_chain(
+    c: &Clip,
+    st: &Settings,
+    n: usize,
+    len: f64,
+    args: &mut Vec<String>,
+) -> (String, usize) {
+    let Some(d) = st.decos.get(&c.id) else {
+        return (String::new(), 0);
+    };
+    let mut f = String::new();
+    let mut used = 0;
+    let mut input = |p: &PathBuf, args: &mut Vec<String>| {
+        args.extend(["-loop", "1", "-framerate"].map(s));
+        args.push(st.fps.arg());
+        args.push("-t".into());
+        args.push(f3(len));
+        args.push("-i".into());
+        args.push(p.to_string_lossy().into_owned());
+        used += 1;
+        n + used
+    };
+    if let Some(p) = &d.over {
+        let i = input(p, args);
+        f.push_str(&format!(
+            ",format=rgba[d{n}a];[{i}:v]format=rgba[d{n}o];[d{n}o][d{n}a]scale2ref[d{n}p][d{n}b];[d{n}b][d{n}p]overlay=format=auto:eof_action=repeat"
+        ));
+    }
+    if let Some(p) = &d.mask {
+        let i = input(p, args);
+        f.push_str(&format!(
+            ",format=rgba[d{n}c];[{i}:v]format=gray[d{n}m];[d{n}m][d{n}c]scale2ref[d{n}q][d{n}e];[d{n}e][d{n}q]alphamerge"
+        ));
+    }
+    (f, used)
+}
+
+/// シャドー：今の絵（透明なところを除いた形）から影を作り、下に置く（先頭に `,`）。絵は上下左右に広がる（真ん中は変わらない）
+fn shadow_chain(c: &Clip, st: &Settings, tag: &str) -> String {
+    let op = c.sh_op.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+    if op <= 0.0 {
+        return String::new();
+    }
+    let k = st.height as f64 / 1080.0;
+    let (dx, dy) = (
+        (c.sh_x.unwrap_or(12.0) * k).round(),
+        (c.sh_y.unwrap_or(12.0) * k).round(),
+    );
+    let sig = (c.sh_b.unwrap_or(16.0) * k / 2.0).max(0.0);
+    let m = ((dx.abs().max(dy.abs()) + 3.0 * sig).ceil() as i64 + 2) / 2 * 2;
+    let hex = c
+        .sh_c
+        .as_deref()
+        .unwrap_or("#000000")
+        .trim_start_matches('#');
+    let v = u32::from_str_radix(hex, 16).unwrap_or(0);
+    let (r, g, b) = (v >> 16 & 255, v >> 8 & 255, v & 255);
+    let blur = if sig >= 0.1 {
+        format!(",gblur=sigma={sig:.3}")
+    } else {
+        String::new()
+    };
+    format!(
+        ",split[{tag}a][{tag}b];[{tag}b]lutrgb=r={r}:g={g}:b={b},colorchannelmixer=aa={op:.3},pad=iw+{m2}:ih+{m2}:{px}:{py}:color=black@0{blur}[{tag}c];[{tag}a]pad=iw+{m2}:ih+{m2}:{m}:{m}:color=black@0[{tag}d];[{tag}c][{tag}d]overlay=format=auto",
+        m2 = 2 * m,
+        px = m as f64 + dx,
+        py = m as f64 + dy,
+    )
 }
 
 /// 色補正とエフェクト（ぼかし・モザイク・周辺を暗く）のフィルター（先頭に `,`）。画面の大きさ 100% の絵に掛ける。
@@ -898,6 +982,7 @@ fn anim_chain(
         if op < 1.0 {
             f.push_str(&format!(",colorchannelmixer=aa={op:.3}"));
         }
+        f.push_str(&shadow_chain(c, st, &format!("{tag}h{i}")));
         parts.push(format!("{f}[{tag}l{i}]"));
         parts.push(format!(
             "[{tag}c{i}]{trim},setpts=PTS-STARTPTS[{tag}b{i}];[{tag}b{i}][{tag}l{i}]overlay=x=(main_w-overlay_w)/2+({}):y=(main_h-overlay_h)/2+({}):format=auto:shortest=1,setsar=1[{tag}o{i}]",
@@ -1007,6 +1092,7 @@ mod tests {
             audio_bitrate: 192_000,
             audio_rate: 48_000,
             luts: HashMap::new(),
+            decos: HashMap::new(),
         }
     }
     /// テスト用：ファイルがあることにする（実在するパス）

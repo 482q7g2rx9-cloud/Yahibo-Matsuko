@@ -267,6 +267,7 @@ fn settings(from: f64, to: f64) -> Settings {
         audio_bitrate: 128_000,
         audio_rate: 48_000,
         luts: Default::default(),
+        decos: Default::default(),
     }
 }
 
@@ -534,6 +535,7 @@ fn eight_minutes_faster_than_realtime() {
         audio_bitrate: 192_000,
         audio_rate: 48_000,
         luts: Default::default(),
+        decos: Default::default(),
     };
     let out = work.join("8min.mp4");
     let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
@@ -1095,5 +1097,181 @@ fn tracks_a_real_video() {
             "{i}: {p:?} / {want:?}"
         );
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// スタイル（M6）：重ねる絵（overlay）・見える範囲（alphamerge）・シャドー
+#[test]
+fn styles_overlay_mask_and_shadow() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-style", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = |f: &str| dir.join(f).to_string_lossy().into_owned();
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=640x360",
+            "-frames:v",
+            "1",
+            &p("white.png"),
+        ],
+    );
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=640x360",
+            "-frames:v",
+            "1",
+            &p("red.png"),
+        ],
+    );
+    // 重ねる絵：青（半分の濃さ）。見える範囲：左半分が黒（見えない）、右半分が白
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue@0.5:s=320x180,format=rgba",
+            "-frames:v",
+            "1",
+            &p("over.png"),
+        ],
+    );
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=320x180,drawbox=x=0:y=0:w=160:h=180:color=black:t=fill",
+            "-frames:v",
+            "1",
+            &p("mask.png"),
+        ],
+    );
+    let m = |id: &str, f: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(p(f)),
+        ..Default::default()
+    };
+    let tr = |id: &str| Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        h: 40.0,
+        ..Default::default()
+    };
+    let project = Project {
+        v: 2,
+        media: vec![m("w", "white.png"), m("r", "red.png")],
+        tracks: vec![tr("V2"), tr("V1")],
+        clips: vec![
+            Clip {
+                id: "bg".into(),
+                tr: "V1".into(),
+                kind: ClipType::Media,
+                m: Some("w".into()),
+                start: 0.0,
+                src_in: 0.0,
+                src_out: 1.0,
+                ..Default::default()
+            },
+            Clip {
+                id: "c".into(),
+                tr: "V2".into(),
+                kind: ClipType::Media,
+                m: Some("r".into()),
+                start: 0.0,
+                src_in: 0.0,
+                src_out: 1.0,
+                scale: Some(50.0),
+                sh_op: Some(100.0),
+                sh_x: Some(60.0),
+                sh_y: Some(60.0),
+                sh_b: Some(0.0),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut st = settings(0.0, 1.0);
+    st.decos.insert(
+        "c".into(),
+        Deco {
+            over: Some(dir.join("over.png")),
+            mask: Some(dir.join("mask.png")),
+        },
+    );
+    let out = dir.join("style.mp4");
+    let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+    export(
+        &ffmpeg,
+        &project,
+        &[],
+        &st,
+        &dir.join("w"),
+        &out,
+        &encs,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    let px = |x: u32, y: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=4:4:{x}:{y},scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let near = |a: [u8; 3], b: [u8; 3]| {
+        a.iter()
+            .zip(b)
+            .all(|(x, y)| (*x as i32 - y as i32).abs() <= 40)
+    };
+    // 赤い絵は 640×360 の真ん中に 320×180（160〜480, 90〜270）
+    assert!(
+        near(px(400, 180), [128, 0, 127]),
+        "右半分は赤に青が重なる：{:?}",
+        px(400, 180)
+    );
+    assert!(
+        near(px(200, 120), [255, 255, 255]),
+        "左半分は見えない（下の白）：{:?}",
+        px(200, 120)
+    );
+    // シャドー：1080p で 60px（360p で 20px）右下へ。見える右半分の影が、絵の下（y 272〜290）に出る
+    assert!(
+        near(px(400, 280), [0, 0, 0]),
+        "絵の下に影：{:?}",
+        px(400, 280)
+    );
+    assert!(
+        near(px(400, 60), [255, 255, 255]),
+        "絵の上には影がない：{:?}",
+        px(400, 60)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

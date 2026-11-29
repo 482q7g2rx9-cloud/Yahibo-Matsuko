@@ -659,8 +659,8 @@ function sampleCube(cube, r, g, b) {
   }
   return out;
 }
-function applyColor(c, rgb, cube) {
-  let [r, g, b] = rgb;
+function applyColor(c, rgb2, cube) {
+  let [r, g, b] = rgb2;
   if (cube && c.ccLut) {
     const a = c.ccLutAmt == null ? 1 : clamp01(c.ccLutAmt / 100);
     const [lr, lg, lb] = sampleCube(cube, r, g, b);
@@ -1401,16 +1401,16 @@ function frand(x, y) {
   const r = Math.sin(x * 12.9898 + y * 78.233) * 43758.545;
   return r - Math.floor(r);
 }
-let maskCanvas = null;
+let maskCanvas$1 = null;
 function maskMix(cx, a, b, W, H, mw, mh, f, smooth2 = true) {
   mw = Math.max(1, Math.round(mw));
   mh = Math.max(1, Math.round(mh));
-  if (!maskCanvas) maskCanvas = document.createElement("canvas");
-  if (maskCanvas.width !== mw || maskCanvas.height !== mh) {
-    maskCanvas.width = mw;
-    maskCanvas.height = mh;
+  if (!maskCanvas$1) maskCanvas$1 = document.createElement("canvas");
+  if (maskCanvas$1.width !== mw || maskCanvas$1.height !== mh) {
+    maskCanvas$1.width = mw;
+    maskCanvas$1.height = mh;
   }
-  const mc = maskCanvas.getContext("2d");
+  const mc = maskCanvas$1.getContext("2d");
   const t = tmp(W, H), tc2 = t.getContext("2d");
   if (!mc || !tc2) return;
   const img = mc.createImageData(mw, mh), d = img.data;
@@ -1427,7 +1427,7 @@ function maskMix(cx, a, b, W, H, mw, mh, f, smooth2 = true) {
   tc2.drawImage(b, 0, 0, W, H);
   tc2.globalCompositeOperation = "destination-in";
   tc2.imageSmoothingEnabled = smooth2;
-  tc2.drawImage(maskCanvas, 0, 0, W, H);
+  tc2.drawImage(maskCanvas$1, 0, 0, W, H);
   tc2.restore();
   cx.drawImage(a, 0, 0, W, H);
   cx.drawImage(t, 0, 0, W, H);
@@ -3390,6 +3390,457 @@ function applyMotionPreset(c, id) {
   }
   return true;
 }
+var DECO_DEF = {
+  bdW: 0,
+  bdC: "#ffffff",
+  shOp: 0,
+  shX: 12,
+  shY: 12,
+  shB: 16,
+  shC: "#000000",
+  cpL: 0,
+  cpR: 0,
+  cpT: 0,
+  cpB: 0,
+  mkS: "",
+  mkX: 0,
+  mkY: 0,
+  mkW: 60,
+  mkH: 60,
+  mkF: 20,
+  mkInv: 0,
+  grOp: 0,
+  grA: "#ff8a00",
+  grB: "#6a00ff",
+  grAng: 90,
+  bvW: 0,
+  bvL: 60
+};
+function dv(c, k) {
+  var v = c && c[k];
+  return v == null || v === "" ? DECO_DEF[k] : v;
+}
+function hasOver(c) {
+  return dv(c, "bdW") > 0 || dv(c, "grOp") > 0 || dv(c, "bvW") > 0;
+}
+function hasMask(c) {
+  return !!dv(c, "mkS") || dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0;
+}
+function hasShadow(c) {
+  return dv(c, "shOp") > 0;
+}
+function hasDeco(c) {
+  return !!c && (hasOver(c) || hasMask(c) || hasShadow(c));
+}
+function rgb(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  var v = m ? parseInt(m[1], 16) : 0;
+  return [v >> 16 & 255, v >> 8 & 255, v & 255];
+}
+function rgba(hex, a) {
+  var c = rgb(hex);
+  return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+}
+var CACHE = {}, KEYS = [];
+function cached(key, make) {
+  if (CACHE[key]) return CACHE[key];
+  var v = make();
+  CACHE[key] = v;
+  KEYS.push(key);
+  if (KEYS.length > 40) delete CACHE[KEYS.shift()];
+  return v;
+}
+var OVER_KEYS = ["bdW", "bdC", "grOp", "grA", "grB", "grAng", "bvW", "bvL"], MASK_KEYS = ["cpL", "cpR", "cpT", "cpB", "mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"];
+function keyOf$1(c, keys, w, h2, k) {
+  return keys.map(function(x) {
+    return dv(c, x);
+  }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
+}
+function overCanvas(c, w, h2, k) {
+  w = Math.max(1, Math.round(w));
+  h2 = Math.max(1, Math.round(h2));
+  return cached("o" + keyOf$1(c, OVER_KEYS, w, h2, k), function() {
+    var cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h2;
+    var x = cv.getContext("2d");
+    var go2 = dv(c, "grOp") / 100;
+    if (go2 > 0) {
+      var a = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy);
+      var g = x.createLinearGradient(w / 2 - dx * L / 2, h2 / 2 - dy * L / 2, w / 2 + dx * L / 2, h2 / 2 + dy * L / 2);
+      g.addColorStop(0, rgba(dv(c, "grA"), go2));
+      g.addColorStop(1, rgba(dv(c, "grB"), go2));
+      x.fillStyle = g;
+      x.fillRect(0, 0, w, h2);
+    }
+    var bw = dv(c, "bvW") * k, bl = dv(c, "bvL") / 100;
+    if (bw > 0.5) {
+      bw = Math.min(bw, w / 2, h2 / 2);
+      var poly = function(pts, col) {
+        x.beginPath();
+        pts.forEach(function(p, i) {
+          if (i) x.lineTo(p[0], p[1]);
+          else x.moveTo(p[0], p[1]);
+        });
+        x.closePath();
+        x.fillStyle = col;
+        x.fill();
+      };
+      poly([[0, 0], [w, 0], [w - bw, bw], [bw, bw]], "rgba(255,255,255," + 0.75 * bl + ")");
+      poly([[0, 0], [bw, bw], [bw, h2 - bw], [0, h2]], "rgba(255,255,255," + 0.45 * bl + ")");
+      poly([[w, 0], [w, h2], [w - bw, h2 - bw], [w - bw, bw]], "rgba(0,0,0," + 0.45 * bl + ")");
+      poly([[0, h2], [bw, h2 - bw], [w - bw, h2 - bw], [w, h2]], "rgba(0,0,0," + 0.75 * bl + ")");
+    }
+    var sw = dv(c, "bdW") * k;
+    if (sw > 0.25) {
+      x.lineWidth = sw;
+      x.strokeStyle = rgba(dv(c, "bdC"), 1);
+      x.strokeRect(sw / 2, sw / 2, w - sw, h2 - sw);
+    }
+    return cv;
+  });
+}
+function maskCanvas(c, w, h2, k, gray2) {
+  w = Math.max(1, Math.round(w));
+  h2 = Math.max(1, Math.round(h2));
+  return cached((gray2 ? "g" : "m") + keyOf$1(c, MASK_KEYS, w, h2, k), function() {
+    var s = Math.min(1, 640 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
+    var sm = document.createElement("canvas");
+    sm.width = mw;
+    sm.height = mh;
+    var sx = sm.getContext("2d"), im = sx.createImageData(mw, mh), d = im.data;
+    var shape = dv(c, "mkS"), cx = (0.5 + dv(c, "mkX") / 100) * w, cy = (0.5 + dv(c, "mkY") / 100) * h2, rx = Math.max(1, dv(c, "mkW") / 200 * w), ry = Math.max(1, dv(c, "mkH") / 200 * h2);
+    var f = Math.max(0.5, dv(c, "mkF") * k), inv = !!+dv(c, "mkInv");
+    var l = dv(c, "cpL") / 100 * w, r = w - dv(c, "cpR") / 100 * w, t = dv(c, "cpT") / 100 * h2, b = h2 - dv(c, "cpB") / 100 * h2;
+    var sstep = function(e) {
+      return e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
+    };
+    for (var j = 0; j < mh; j++) for (var i = 0; i < mw; i++) {
+      var px = (i + 0.5) / s, py = (j + 0.5) / s, v = px >= l && px < r && py >= t && py < b ? 1 : 0;
+      if (v && shape) {
+        var dist;
+        if (shape === "ellipse") {
+          var ex = (px - cx) / rx, ey = (py - cy) / ry, rr = Math.sqrt(ex * ex + ey * ey);
+          dist = (rr - 1) * Math.min(rx, ry);
+        } else {
+          var qx = Math.abs(px - cx) - rx, qy = Math.abs(py - cy) - ry;
+          dist = qx > 0 || qy > 0 ? Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0)) : Math.max(qx, qy);
+        }
+        var a = sstep(0.5 - dist / f);
+        v *= inv ? 1 - a : a;
+      }
+      var o = (j * mw + i) * 4, g = Math.round(v * 255);
+      if (gray2) {
+        d[o] = d[o + 1] = d[o + 2] = g;
+        d[o + 3] = 255;
+      } else {
+        d[o] = d[o + 1] = d[o + 2] = 255;
+        d[o + 3] = g;
+      }
+    }
+    sx.putImageData(im, 0, 0);
+    if (mw === w && mh === h2) return sm;
+    var cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h2;
+    var x = cv.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    x.drawImage(sm, 0, 0, w, h2);
+    return cv;
+  });
+}
+var WORK = null;
+function applyDeco(src, w, h2, c, k) {
+  if (!hasOver(c) && !hasMask(c)) return src;
+  w = Math.max(1, Math.round(w));
+  h2 = Math.max(1, Math.round(h2));
+  WORK = WORK || document.createElement("canvas");
+  if (WORK.width !== w || WORK.height !== h2) {
+    WORK.width = w;
+    WORK.height = h2;
+  }
+  var x = WORK.getContext("2d");
+  x.save();
+  x.clearRect(0, 0, w, h2);
+  x.globalCompositeOperation = "source-over";
+  x.drawImage(src, 0, 0, w, h2);
+  if (hasOver(c)) x.drawImage(overCanvas(c, w, h2, k), 0, 0);
+  if (hasMask(c)) {
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(maskCanvas(c, w, h2, k, false), 0, 0);
+  }
+  x.restore();
+  return WORK;
+}
+function setShadow(cx, c, k) {
+  if (!hasShadow(c)) return;
+  cx.shadowColor = rgba(dv(c, "shC"), dv(c, "shOp") / 100);
+  cx.shadowBlur = dv(c, "shB") * k;
+  cx.shadowOffsetX = dv(c, "shX") * k;
+  cx.shadowOffsetY = dv(c, "shY") * k;
+}
+function decoImages(c, w, h2, k) {
+  var o = {};
+  if (hasOver(c)) o.over = overCanvas(c, w, h2, k).toDataURL("image/png");
+  if (hasMask(c)) o.mask = maskCanvas(c, w, h2, k, true).toDataURL("image/png");
+  return o;
+}
+var TRK = { job: null };
+function srcDims(c) {
+  var e = E.els[c.id];
+  if (e && e.videoWidth) return [e.videoWidth, e.videoHeight];
+  var m = M(c.m), r = m && String(m.res || "").split(/[×x]/);
+  return r && +r[0] && +r[1] ? [+r[0], +r[1]] : [1920, 1080];
+}
+function toCanvas(c, t, u, v, W, H) {
+  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(0, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
+  return [W / 2 + valueAt(c, "x", t) / 100 * W + (u - 0.5) * dw, H / 2 + valueAt(c, "y", t) / 100 * H + (v - 0.5) * dh, dw, dh];
+}
+function fromCanvas(c, t, x, y, W, H) {
+  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(1e-3, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
+  return [(x - (W / 2 + valueAt(c, "x", t) / 100 * W)) / dw + 0.5, (y - (H / 2 + valueAt(c, "y", t) / 100 * H)) / dh + 0.5];
+}
+function trackAt(c, s) {
+  var L = c.track && c.track.pts;
+  if (!L || !L.length) return null;
+  if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
+  for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) {
+    var a = L[i], b = L[i + 1], k = b[0] > a[0] ? (s - a[0]) / (b[0] - a[0]) : 0;
+    return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  }
+  return [L[L.length - 1][1], L[L.length - 1][2]];
+}
+function isVideoClip(c) {
+  var m = c && c.type === "media" && M(c.m);
+  return !!(m && m.k === "映像" && m.path);
+}
+function trackStart(c, back) {
+  if (!HOST || !HOST.track) return;
+  if (TRK.job) return toast("追跡中です");
+  var m = M(c.m), s = srcTime(c, S.t.edit), box = S.trBox && S.trBox.cid === c.id ? S.trBox : null;
+  if (!box) {
+    var p = trackAt(c, s);
+    if (p && c.track.box) box = { u: p[0], v: p[1], w: c.track.box[0], h: c.track.box[1] };
+  }
+  if (!box) return toast("先にプレビューで追跡する対象を囲んでください");
+  var d = srcDims(c), id = uid("trk");
+  TRK.job = { id, cid: c.id, p: 0, back: !!back, box: [box.w, box.h] };
+  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1] }).then(function() {
+    draw();
+  }).catch(function(e) {
+    TRK.job = null;
+    toast(String(e));
+    draw();
+  });
+}
+function trackCancel() {
+  if (TRK.job && HOST) HOST.track.cancel(TRK.job.id);
+}
+function onJob$1(e) {
+  var j = TRK.job;
+  if (!j || e.id !== j.id) return;
+  if (e.state === "progress") {
+    j.p = e.p;
+    var b = document.querySelector("[data-trbar]");
+    if (b) b.style.width = Math.round(e.p * 100) + "%";
+    return;
+  }
+  TRK.job = null;
+  if (e.state === "error") {
+    toast(String(e.data && e.data.message || "追跡できませんでした"));
+    draw();
+    return;
+  }
+  var c = C(j.cid);
+  if (!c) {
+    draw();
+    return;
+  }
+  var pts = (e.data.pts || []).slice().sort(function(a, b2) {
+    return a[0] - b2[0];
+  });
+  if (!pts.length) {
+    toast("追跡できませんでした");
+    draw();
+    return;
+  }
+  mark();
+  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = c.track && c.track.pts || [];
+  c.track = { box: j.box, pts: old.filter(function(q) {
+    return q[0] < lo - 1e-4 || q[0] > hi + 1e-4;
+  }).concat(pts).sort(function(a, b2) {
+    return a[0] - b2[0];
+  }) };
+  S.trBox = null;
+  S.trSel = false;
+  changed();
+  if (e.data.lost != null) toast("対象を見失いました（" + tc(c.start + (e.data.lost - c.in)) + "）。範囲を囲み直すと、続きから追跡できます");
+  else toast("追跡しました（" + pts.length + " フレーム）");
+}
+function trackClear(c) {
+  if (!c || !c.track) return;
+  mark();
+  delete c.track;
+  changed();
+}
+function simplify(L, tol) {
+  if (L.length <= 2) return L.slice();
+  var keep = new Array(L.length).fill(false);
+  keep[0] = keep[L.length - 1] = true;
+  (function rec(a, b) {
+    var best = -1, bi = -1;
+    for (var i = a + 1; i < b; i++) {
+      var k = (L[i][0] - L[a][0]) / Math.max(1e-9, L[b][0] - L[a][0]), v = L[a][1] + (L[b][1] - L[a][1]) * k, d = Math.abs(L[i][1] - v);
+      if (d > best) {
+        best = d;
+        bi = i;
+      }
+    }
+    if (best > tol) {
+      keep[bi] = true;
+      rec(a, bi);
+      rec(bi, b);
+    }
+  })(0, L.length - 1);
+  return L.filter(function(_, i) {
+    return keep[i];
+  });
+}
+function pathPct(c) {
+  var wh = seqWH(), W = wh[0], H = wh[1];
+  return (c.track && c.track.pts || []).map(function(q) {
+    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H);
+    return { t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100 };
+  }).filter(function(q) {
+    return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
+  });
+}
+function toKf(target, list, key, add) {
+  var L = simplify(list.map(function(q) {
+    return [q.t, q[key] + add];
+  }), 0.05);
+  return L.map(function(q) {
+    return { t: +(target.in + (q[0] - target.start)).toFixed(4), v: +q[1].toFixed(3) };
+  });
+}
+function followTrack(c, tid) {
+  var tg = C(tid);
+  if (!tg) return toast("追従させるクリップを選んでください");
+  var L = pathPct(c).filter(function(q) {
+    return q.t >= tg.start - 1e-6 && q.t <= cEnd(tg) + 1e-6;
+  });
+  if (L.length < 2) return toast("追跡した時間と、そのクリップの時間が重なっていません");
+  mark();
+  var dx = valueAt(tg, "x", L[0].t) - L[0].x, dy = valueAt(tg, "y", L[0].t) - L[0].y;
+  tg.kf = tg.kf || {};
+  tg.kf.x = toKf(tg, L, "x", dx);
+  tg.kf.y = toKf(tg, L, "y", dy);
+  changed();
+  toast("「" + (tg.label ? String(tg.label).split("\n")[0] : M(tg.m) ? M(tg.m).n : "クリップ") + "」を追従させました");
+}
+function hideTrack(c, kind) {
+  var L = pathPct(c);
+  if (L.length < 2) return toast("先に追跡してください");
+  var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
+  var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
+  mark();
+  var tr = addTrack("v"), a = {
+    id: uid("c"),
+    tr: tr.id,
+    type: "adj",
+    start: t0,
+    in: 0,
+    out: Math.max(0.1, t1 - t0),
+    label: kind === "blur" ? "ぼかし（追跡）" : "モザイク（追跡）",
+    ccSat: 0,
+    maskW: Math.min(100, +(b[0] * sz[2] / W * 100 * 1.15).toFixed(2)),
+    maskH: Math.min(100, +(b[1] * sz[3] / H * 100 * 1.15).toFixed(2))
+  };
+  if (kind === "blur") a.fxBlur = 14;
+  else a.fxMosaic = 28;
+  a.kf = { x: toKf(a, L, "x", 0), y: toKf(a, L, "y", 0) };
+  P.clips.push(a);
+  S.sel = [c.id];
+  changed();
+  toast((kind === "blur" ? "ぼかし" : "モザイク") + "の調整レイヤーを " + tr.id + " に作りました");
+}
+function drawOverlay() {
+  var ov = document.querySelector("canvas[data-trov]"), pg = document.querySelector(".pc canvas[data-prog]");
+  if (!ov || !pg) return;
+  ov.style.left = pg.offsetLeft + "px";
+  ov.style.top = pg.offsetTop + "px";
+  ov.style.width = pg.offsetWidth + "px";
+  ov.style.height = pg.offsetHeight + "px";
+  if (ov.width !== pg.width || ov.height !== pg.height) {
+    ov.width = pg.width;
+    ov.height = pg.height;
+  }
+  var x = ov.getContext("2d"), W = ov.width, H = ov.height, c = C(ov.dataset.trov);
+  x.clearRect(0, 0, W, H);
+  if (!c) return;
+  x.lineWidth = Math.max(1.5, W / 640);
+  x.strokeStyle = "#ffb454";
+  x.fillStyle = "#ffb454";
+  var t = S.t.edit;
+  (c.track && c.track.pts || []).forEach(function(q, i) {
+    if (i % 2) return;
+    var T0 = c.start + (q[0] - c.in);
+    if (Math.abs(T0 - t) > 2) return;
+    var p = toCanvas(c, t, q[1], q[2], W, H);
+    x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
+  });
+  var bx = null;
+  if (S.trBox && S.trBox.cid === c.id) bx = S.trBox;
+  else {
+    var p0 = trackAt(c, srcTime(c, t));
+    if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0], h: c.track.box[1] };
+  }
+  if (bx) {
+    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W, H);
+    x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+  }
+  if (S.trDrag) {
+    x.setLineDash([6, 4]);
+    x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]);
+    x.setLineDash([]);
+  }
+}
+function onDown$1(e) {
+  var ov = e.target.closest && e.target.closest("canvas[data-trov]");
+  if (!ov || !S.trSel) return;
+  var c = C(ov.dataset.trov);
+  if (!c) return;
+  e.preventDefault();
+  var r = ov.getBoundingClientRect(), k = ov.width / r.width, at = function(ev) {
+    return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k];
+  }, p0 = at(e);
+  var mv = function(ev) {
+    var p = at(ev);
+    S.trDrag = [Math.min(p0[0], p[0]), Math.min(p0[1], p[1]), Math.max(p0[0], p[0]), Math.max(p0[1], p[1])];
+    drawOverlay();
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    var d = S.trDrag;
+    S.trDrag = null;
+    if (!d || d[2] - d[0] < 6 || d[3] - d[1] < 6) {
+      drawOverlay();
+      return;
+    }
+    var W = ov.width, H = ov.height, a = fromCanvas(c, S.t.edit, d[0], d[1], W, H), b = fromCanvas(c, S.t.edit, d[2], d[3], W, H);
+    S.trBox = { cid: c.id, u: (a[0] + b[0]) / 2, v: (a[1] + b[1]) / 2, w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
+    S.trSel = false;
+    draw();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
+function init$m() {
+  if (HOST && HOST.track) HOST.track.onJob(onJob$1);
+  document.addEventListener("pointerdown", onDown$1);
+  AFTER.push(drawOverlay);
+}
 var TITLE_IN = [["", "なし"], ["fade", "フェード"], ["up", "下から"], ["left", "左から"], ["zoom", "ズーム"], ["pop", "ポップ"], ["wipe", "ワイプ"], ["type", "タイプライター"], ["charFade", "1文字ずつ"], ["charDrop", "1文字ずつ落ちる"]];
 var TITLE_OUT = [["", "なし"], ["fade", "フェード"], ["down", "下へ"], ["right", "右へ"], ["zoom", "ズーム"], ["wipe", "ワイプ"], ["charFade", "1文字ずつ"]];
 var CHAR_KINDS = { type: 1, charFade: 1, charDrop: 1 };
@@ -3697,6 +4148,13 @@ function deskStart(j) {
   }).concat([set.audio ? null : cubesReady(inRange)])).then(function() {
     req.titles = set.audio ? [] : titleImages(set.from || 0, to, W, H, set.fps);
     req.luts = set.audio ? [] : exportLuts(inRange);
+    req.decos = set.audio ? [] : inRange.filter(function(c) {
+      return c.type === "media" && (hasOver(c) || hasMask(c));
+    }).map(function(c) {
+      var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), o = decoImages(c, d[0] * s0, d[1] * s0, H / 1080);
+      o.clip = c.id;
+      return o;
+    });
     return HOST.export.start(req);
   }).catch(function(e) {
     j.st = "err";
@@ -3765,7 +4223,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$m() {
+function init$l() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -3827,7 +4285,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$l() {
+function init$k() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -3941,7 +4399,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$k() {
+function init$j() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -3982,262 +4440,6 @@ function init$k() {
     }).join("") + '<div class="box" style="margin-top:12px;padding:14px;border:1px solid var(--dv);line-height:1.9">推定サイズ　約 ' + mb(est || 0) + (HOST ? "<br>" : "<br>書き出しにかかる時間　約 " + mmss(rg[1] - rg[0]) + "（実際の長さと同じ）<br>") + '</div></div><div class="row" style="gap:8px;padding:12px 16px;border-top:1px solid var(--dv)">' + btn("キューに追加", "qadd", "", "sec", "", "flex:1;height:36px") + btn("書き出し", "xrun", "", "pri", "", "flex:1;height:36px") + "</div></div>";
   };
 }
-var TRK = { job: null };
-function srcDims(c) {
-  var e = E.els[c.id];
-  if (e && e.videoWidth) return [e.videoWidth, e.videoHeight];
-  var m = M(c.m), r = m && String(m.res || "").split(/[×x]/);
-  return r && +r[0] && +r[1] ? [+r[0], +r[1]] : [1920, 1080];
-}
-function toCanvas(c, t, u, v, W, H) {
-  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(0, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
-  return [W / 2 + valueAt(c, "x", t) / 100 * W + (u - 0.5) * dw, H / 2 + valueAt(c, "y", t) / 100 * H + (v - 0.5) * dh, dw, dh];
-}
-function fromCanvas(c, t, x, y, W, H) {
-  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(1e-3, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
-  return [(x - (W / 2 + valueAt(c, "x", t) / 100 * W)) / dw + 0.5, (y - (H / 2 + valueAt(c, "y", t) / 100 * H)) / dh + 0.5];
-}
-function trackAt(c, s) {
-  var L = c.track && c.track.pts;
-  if (!L || !L.length) return null;
-  if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
-  for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) {
-    var a = L[i], b = L[i + 1], k = b[0] > a[0] ? (s - a[0]) / (b[0] - a[0]) : 0;
-    return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-  }
-  return [L[L.length - 1][1], L[L.length - 1][2]];
-}
-function isVideoClip(c) {
-  var m = c && c.type === "media" && M(c.m);
-  return !!(m && m.k === "映像" && m.path);
-}
-function trackStart(c, back) {
-  if (!HOST || !HOST.track) return;
-  if (TRK.job) return toast("追跡中です");
-  var m = M(c.m), s = srcTime(c, S.t.edit), box = S.trBox && S.trBox.cid === c.id ? S.trBox : null;
-  if (!box) {
-    var p = trackAt(c, s);
-    if (p && c.track.box) box = { u: p[0], v: p[1], w: c.track.box[0], h: c.track.box[1] };
-  }
-  if (!box) return toast("先にプレビューで追跡する対象を囲んでください");
-  var d = srcDims(c), id = uid("trk");
-  TRK.job = { id, cid: c.id, p: 0, back: !!back, box: [box.w, box.h] };
-  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1] }).then(function() {
-    draw();
-  }).catch(function(e) {
-    TRK.job = null;
-    toast(String(e));
-    draw();
-  });
-}
-function trackCancel() {
-  if (TRK.job && HOST) HOST.track.cancel(TRK.job.id);
-}
-function onJob$1(e) {
-  var j = TRK.job;
-  if (!j || e.id !== j.id) return;
-  if (e.state === "progress") {
-    j.p = e.p;
-    var b = document.querySelector("[data-trbar]");
-    if (b) b.style.width = Math.round(e.p * 100) + "%";
-    return;
-  }
-  TRK.job = null;
-  if (e.state === "error") {
-    toast(String(e.data && e.data.message || "追跡できませんでした"));
-    draw();
-    return;
-  }
-  var c = C(j.cid);
-  if (!c) {
-    draw();
-    return;
-  }
-  var pts = (e.data.pts || []).slice().sort(function(a, b2) {
-    return a[0] - b2[0];
-  });
-  if (!pts.length) {
-    toast("追跡できませんでした");
-    draw();
-    return;
-  }
-  mark();
-  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = c.track && c.track.pts || [];
-  c.track = { box: j.box, pts: old.filter(function(q) {
-    return q[0] < lo - 1e-4 || q[0] > hi + 1e-4;
-  }).concat(pts).sort(function(a, b2) {
-    return a[0] - b2[0];
-  }) };
-  S.trBox = null;
-  S.trSel = false;
-  changed();
-  if (e.data.lost != null) toast("対象を見失いました（" + tc(c.start + (e.data.lost - c.in)) + "）。範囲を囲み直すと、続きから追跡できます");
-  else toast("追跡しました（" + pts.length + " フレーム）");
-}
-function trackClear(c) {
-  if (!c || !c.track) return;
-  mark();
-  delete c.track;
-  changed();
-}
-function simplify(L, tol) {
-  if (L.length <= 2) return L.slice();
-  var keep = new Array(L.length).fill(false);
-  keep[0] = keep[L.length - 1] = true;
-  (function rec(a, b) {
-    var best = -1, bi = -1;
-    for (var i = a + 1; i < b; i++) {
-      var k = (L[i][0] - L[a][0]) / Math.max(1e-9, L[b][0] - L[a][0]), v = L[a][1] + (L[b][1] - L[a][1]) * k, d = Math.abs(L[i][1] - v);
-      if (d > best) {
-        best = d;
-        bi = i;
-      }
-    }
-    if (best > tol) {
-      keep[bi] = true;
-      rec(a, bi);
-      rec(bi, b);
-    }
-  })(0, L.length - 1);
-  return L.filter(function(_, i) {
-    return keep[i];
-  });
-}
-function pathPct(c) {
-  var wh = seqWH(), W = wh[0], H = wh[1];
-  return (c.track && c.track.pts || []).map(function(q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H);
-    return { t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100 };
-  }).filter(function(q) {
-    return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
-  });
-}
-function toKf(target, list, key, add) {
-  var L = simplify(list.map(function(q) {
-    return [q.t, q[key] + add];
-  }), 0.05);
-  return L.map(function(q) {
-    return { t: +(target.in + (q[0] - target.start)).toFixed(4), v: +q[1].toFixed(3) };
-  });
-}
-function followTrack(c, tid) {
-  var tg = C(tid);
-  if (!tg) return toast("追従させるクリップを選んでください");
-  var L = pathPct(c).filter(function(q) {
-    return q.t >= tg.start - 1e-6 && q.t <= cEnd(tg) + 1e-6;
-  });
-  if (L.length < 2) return toast("追跡した時間と、そのクリップの時間が重なっていません");
-  mark();
-  var dx = valueAt(tg, "x", L[0].t) - L[0].x, dy = valueAt(tg, "y", L[0].t) - L[0].y;
-  tg.kf = tg.kf || {};
-  tg.kf.x = toKf(tg, L, "x", dx);
-  tg.kf.y = toKf(tg, L, "y", dy);
-  changed();
-  toast("「" + (tg.label ? String(tg.label).split("\n")[0] : M(tg.m) ? M(tg.m).n : "クリップ") + "」を追従させました");
-}
-function hideTrack(c, kind) {
-  var L = pathPct(c);
-  if (L.length < 2) return toast("先に追跡してください");
-  var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
-  var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
-  mark();
-  var tr = addTrack("v"), a = {
-    id: uid("c"),
-    tr: tr.id,
-    type: "adj",
-    start: t0,
-    in: 0,
-    out: Math.max(0.1, t1 - t0),
-    label: kind === "blur" ? "ぼかし（追跡）" : "モザイク（追跡）",
-    ccSat: 0,
-    maskW: Math.min(100, +(b[0] * sz[2] / W * 100 * 1.15).toFixed(2)),
-    maskH: Math.min(100, +(b[1] * sz[3] / H * 100 * 1.15).toFixed(2))
-  };
-  if (kind === "blur") a.fxBlur = 14;
-  else a.fxMosaic = 28;
-  a.kf = { x: toKf(a, L, "x", 0), y: toKf(a, L, "y", 0) };
-  P.clips.push(a);
-  S.sel = [c.id];
-  changed();
-  toast((kind === "blur" ? "ぼかし" : "モザイク") + "の調整レイヤーを " + tr.id + " に作りました");
-}
-function drawOverlay() {
-  var ov = document.querySelector("canvas[data-trov]"), pg = document.querySelector(".pc canvas[data-prog]");
-  if (!ov || !pg) return;
-  ov.style.left = pg.offsetLeft + "px";
-  ov.style.top = pg.offsetTop + "px";
-  ov.style.width = pg.offsetWidth + "px";
-  ov.style.height = pg.offsetHeight + "px";
-  if (ov.width !== pg.width || ov.height !== pg.height) {
-    ov.width = pg.width;
-    ov.height = pg.height;
-  }
-  var x = ov.getContext("2d"), W = ov.width, H = ov.height, c = C(ov.dataset.trov);
-  x.clearRect(0, 0, W, H);
-  if (!c) return;
-  x.lineWidth = Math.max(1.5, W / 640);
-  x.strokeStyle = "#ffb454";
-  x.fillStyle = "#ffb454";
-  var t = S.t.edit;
-  (c.track && c.track.pts || []).forEach(function(q, i) {
-    if (i % 2) return;
-    var T0 = c.start + (q[0] - c.in);
-    if (Math.abs(T0 - t) > 2) return;
-    var p = toCanvas(c, t, q[1], q[2], W, H);
-    x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
-  });
-  var bx = null;
-  if (S.trBox && S.trBox.cid === c.id) bx = S.trBox;
-  else {
-    var p0 = trackAt(c, srcTime(c, t));
-    if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0], h: c.track.box[1] };
-  }
-  if (bx) {
-    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W, H);
-    x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
-  }
-  if (S.trDrag) {
-    x.setLineDash([6, 4]);
-    x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]);
-    x.setLineDash([]);
-  }
-}
-function onDown$1(e) {
-  var ov = e.target.closest && e.target.closest("canvas[data-trov]");
-  if (!ov || !S.trSel) return;
-  var c = C(ov.dataset.trov);
-  if (!c) return;
-  e.preventDefault();
-  var r = ov.getBoundingClientRect(), k = ov.width / r.width, at = function(ev) {
-    return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k];
-  }, p0 = at(e);
-  var mv = function(ev) {
-    var p = at(ev);
-    S.trDrag = [Math.min(p0[0], p[0]), Math.min(p0[1], p[1]), Math.max(p0[0], p[0]), Math.max(p0[1], p[1])];
-    drawOverlay();
-  };
-  var up = function() {
-    removeEventListener("pointermove", mv);
-    removeEventListener("pointerup", up);
-    var d = S.trDrag;
-    S.trDrag = null;
-    if (!d || d[2] - d[0] < 6 || d[3] - d[1] < 6) {
-      drawOverlay();
-      return;
-    }
-    var W = ov.width, H = ov.height, a = fromCanvas(c, S.t.edit, d[0], d[1], W, H), b = fromCanvas(c, S.t.edit, d[2], d[3], W, H);
-    S.trBox = { cid: c.id, u: (a[0] + b[0]) / 2, v: (a[1] + b[1]) / 2, w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
-    S.trSel = false;
-    draw();
-  };
-  addEventListener("pointermove", mv);
-  addEventListener("pointerup", up);
-}
-function init$j() {
-  if (HOST && HOST.track) HOST.track.onJob(onJob$1);
-  document.addEventListener("pointerdown", onDown$1);
-  AFTER.push(drawOverlay);
-}
 var KF_LABEL = { x: "位置 X", y: "位置 Y", scale: "拡大率", rot: "回転", op: "不透明度" };
 function fxLib() {
   return [
@@ -4245,7 +4447,16 @@ function fxLib() {
       return ["cc:" + p.id, p.name, { warm: "linear-gradient(135deg,#f6c27a,#e07b39)", cool: "linear-gradient(135deg,#9fd3f5,#3b7bd1)", vivid: "linear-gradient(135deg,#ff5f6d,#ffc371)", soft: "linear-gradient(135deg,#c9bfb2,#8e8a84)", bright: "linear-gradient(135deg,#fff3c4,#f5c542)", night: "linear-gradient(135deg,#3a4a7a,#141a33)", mono: "linear-gradient(135deg,#eee,#333)" }[p.id]];
     })],
     ["ぼかし・モザイク", [["blur", "ぼかし", "radial-gradient(circle,#9ab 0,#cde 70%)"], ["mosaic", "モザイク", "repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px"]]],
-    ["スタイル", [["vig", "周辺を暗く", "radial-gradient(circle,#ddd 30%,#222 100%)"]]],
+    ["スタイル", [
+      ["vig", "周辺を暗く", "radial-gradient(circle,#ddd 30%,#222 100%)"],
+      ["st:border", "縁取り", "linear-gradient(#888,#888) padding-box,#fff"],
+      ["st:shadow", "シャドー", "linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333"],
+      ["st:crop", "クリッピング", "linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)"],
+      ["st:maskRect", "マスク（四角）", "linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222"],
+      ["st:maskEllipse", "マスク（円）", "radial-gradient(circle,#8ab 0 45%,#222 47%)"],
+      ["st:grad", "グラデーション", "linear-gradient(90deg,#ff8a00,#6a00ff)"],
+      ["st:bevel", "凸エッジ", "linear-gradient(135deg,#eee 0 20%,#999 20% 80%,#444 80%)"]
+    ]],
     ["テロップの登場", TITLE_IN.slice(1).map(function(x) {
       return ["ti:" + x[0], x[1], "linear-gradient(90deg,transparent 0 20%,var(--ac) 20% 80%,transparent 80%),var(--bg4)"];
     })],
@@ -4281,6 +4492,7 @@ function canFx(c, id) {
   if (!c) return false;
   var m = c.m && M(c.m), pic = c.type === "media" && m && (m.k === "映像" || m.k === "画像");
   if (id.indexOf("mo:") === 0) return pic || c.type === "title" && c.st !== "credit";
+  if (id.indexOf("st:") === 0) return pic;
   if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return c.type === "title" && c.st !== "credit";
   return pic || c.type === "adj";
 }
@@ -4386,6 +4598,7 @@ function controls(c) {
     out += fsec("color", "色補正", null, colorForm(c), 1);
     out += fsec("fxblur", "ぼかし・モザイク", null, numRow("ぼかし", c, "fxBlur") + numRow("モザイク", c, "fxMosaic"), 1);
     out += fsec("fxvig", "周辺を暗く", null, numRow("強さ", c, "fxVig"), 1);
+    if (pic) out += styleForms(c);
   }
   var tq = c.type === "media" && trPairs().filter(function(q) {
     return q.b === c;
@@ -4555,7 +4768,27 @@ function fxApply(c, id) {
   else if (id === "mosaic") c.fxMosaic = c.fxMosaic || 24;
   else if (id === "vig") c.fxVig = c.fxVig || 40;
   else if (id.indexOf("mo:") === 0) applyMotionPreset(c, id.slice(3));
-  else if (id.indexOf("ti:") === 0) c.tin = { k: id.slice(3), d: c.tin && c.tin.d || 0.6 };
+  else if (id === "st:border") {
+    c.bdW = c.bdW || 8;
+    S.open.stBorder = 1;
+  } else if (id === "st:shadow") {
+    c.shOp = c.shOp || 60;
+    S.open.stShadow = 1;
+  } else if (id === "st:crop") {
+    if (!(c.cpL || c.cpR || c.cpT || c.cpB)) {
+      c.cpL = c.cpR = 10;
+    }
+    S.open.stCrop = 1;
+  } else if (id === "st:maskRect" || id === "st:maskEllipse") {
+    c.mkS = id === "st:maskRect" ? "rect" : "ellipse";
+    S.open.stMask = 1;
+  } else if (id === "st:grad") {
+    c.grOp = c.grOp || 40;
+    S.open.stGrad = 1;
+  } else if (id === "st:bevel") {
+    c.bvW = c.bvW || 12;
+    S.open.stBevel = 1;
+  } else if (id.indexOf("ti:") === 0) c.tin = { k: id.slice(3), d: c.tin && c.tin.d || 0.6 };
   else if (id.indexOf("to:") === 0) c.tout = { k: id.slice(3), d: c.tout && c.tout.d || 0.6 };
   changed();
 }
@@ -6124,24 +6357,24 @@ function swdxToLink(s) {
   return { file, cards };
 }
 function readZip(b) {
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const dv2 = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65535); i--)
-    if (dv.getUint32(i, true) === 101010256) {
+    if (dv2.getUint32(i, true) === 101010256) {
       eocd = i;
       break;
     }
   if (eocd < 0) throw new Error("ZIP ではありません");
-  const n = dv.getUint16(eocd + 10, true);
-  let p = dv.getUint32(eocd + 16, true);
+  const n = dv2.getUint16(eocd + 10, true);
+  let p = dv2.getUint32(eocd + 16, true);
   const out = [];
   const dec = new TextDecoder();
   for (let k = 0; k < n; k++) {
-    if (dv.getUint32(p, true) !== 33639248) throw new Error("ZIP が壊れています");
-    const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    if (dv2.getUint32(p, true) !== 33639248) throw new Error("ZIP が壊れています");
+    const method = dv2.getUint16(p + 10, true), size = dv2.getUint32(p + 20, true), nl = dv2.getUint16(p + 28, true), el = dv2.getUint16(p + 30, true), cl = dv2.getUint16(p + 32, true), lo = dv2.getUint32(p + 42, true);
     const name = dec.decode(b.subarray(p + 46, p + 46 + nl));
-    if (dv.getUint32(lo, true) !== 67324752) throw new Error("ZIP が壊れています");
-    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    if (dv2.getUint32(lo, true) !== 67324752) throw new Error("ZIP が壊れています");
+    const start = lo + 30 + dv2.getUint16(lo + 26, true) + dv2.getUint16(lo + 28, true);
     out.push({ name, method, data: b.subarray(start, start + size) });
     p += 46 + nl + el + cl;
   }
@@ -6834,6 +7067,17 @@ function colorForm(c) {
 function maskForm(c) {
   return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
 }
+function colorRow(label, c, key) {
+  return '<div class="fg"><span>' + label + '</span><input type="color" class="inp" data-in="fxColor" data-cid="' + c.id + '" data-k="' + key + '" value="' + h(dv(c, key)) + '" aria-label="' + label + '" style="height:28px;padding:2px;width:64px"></div>';
+}
+function styleForms(c) {
+  var sec = function(key, title, body) {
+    return fsec(key, title, null, body, 1);
+  };
+  return sec("stBorder", "縁取り", numRow("太さ", c, "bdW") + colorRow("色", c, "bdC")) + sec("stShadow", "シャドー", numRow("不透明度", c, "shOp") + numRow("ずれ X", c, "shX") + numRow("ずれ Y", c, "shY") + numRow("ぼかし", c, "shB") + colorRow("色", c, "shC")) + sec("stCrop", "クリッピング", numRow("左", c, "cpL") + numRow("右", c, "cpR") + numRow("上", c, "cpT") + numRow("下", c, "cpB")) + sec("stMask", "マスク", '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="mkS" aria-label="マスクの形">' + [["", "なし"], ["rect", "四角"], ["ellipse", "円"]].map(function(x) {
+    return '<option value="' + x[0] + '"' + (dv(c, "mkS") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + "</select></div>" + (dv(c, "mkS") ? numRow("中心 X", c, "mkX") + numRow("中心 Y", c, "mkY") + numRow("幅", c, "mkW") + numRow("高さ", c, "mkH") + numRow("境界のぼかし", c, "mkF") + '<div class="fg"><span>反転</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="mkInv"' + (+dv(c, "mkInv") ? " checked" : "") + ' aria-label="マスクを反転" style="justify-self:start"></div>' : "")) + sec("stGrad", "グラデーション", numRow("不透明度", c, "grOp") + numRow("角度", c, "grAng") + colorRow("始まりの色", c, "grA") + colorRow("終わりの色", c, "grB")) + sec("stBevel", "凸エッジ", numRow("幅", c, "bvW") + numRow("光の強さ", c, "bvL"));
+}
 function titleAnimForm(c) {
   var row = function(lb, key, list) {
     var a = c[key] || {}, k = a.k || "";
@@ -6947,6 +7191,24 @@ function init$e() {
     fxMosaic: { min: 0, max: 120, step: 1, unit: "px", def: 0, dec: 0 },
     fxVig: { min: 0, max: 100, step: 1, unit: "", def: 0, dec: 0 },
     maskW: { min: 2, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    bdW: { min: 0, max: 60, step: 0.5, unit: "px", def: 0, dec: 1 },
+    shOp: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
+    shX: { min: -100, max: 100, step: 1, unit: "px", def: 12, dec: 0 },
+    shY: { min: -100, max: 100, step: 1, unit: "px", def: 12, dec: 0 },
+    shB: { min: 0, max: 100, step: 1, unit: "px", def: 16, dec: 0 },
+    cpL: { min: 0, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    cpR: { min: 0, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    cpT: { min: 0, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    cpB: { min: 0, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
+    mkX: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
+    mkY: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
+    mkW: { min: 1, max: 200, step: 1, unit: "%", def: 60, dec: 0 },
+    mkH: { min: 1, max: 200, step: 1, unit: "%", def: 60, dec: 0 },
+    mkF: { min: 0, max: 200, step: 1, unit: "px", def: 20, dec: 0 },
+    grOp: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
+    grAng: { min: 0, max: 360, step: 1, unit: "°", def: 90, dec: 0 },
+    bvW: { min: 0, max: 60, step: 0.5, unit: "px", def: 0, dec: 1 },
+    bvL: { min: 0, max: 100, step: 1, unit: "%", def: 60, dec: 0 },
     maskH: { min: 2, max: 100, step: 1, unit: "%", def: 100, dec: 0 }
   };
   R.edit = function() {
@@ -8483,6 +8745,10 @@ function drawClip(cx, W, H, c, t) {
       var cz = process(src, w, hh, fx ? fw : Math.min(fw, w), fx ? fh : Math.min(fh, hh), cp, fx, H);
       if (cz) src = cz;
     }
+    if (!off && hasDeco(c)) {
+      src = applyDeco(src, fw, fh, c, H / 1080);
+      setShadow(cx, c, H / 1080);
+    }
     if (dw > 0 && dh > 0) cx.drawImage(src, -dw / 2, -dh / 2, dw, dh);
   } else {
     if (m.url && !E.playing) E.idle.ph++;
@@ -9589,8 +9855,8 @@ function gainTip(e, d) {
   if (d.k === "trlen") {
     t = "長さ " + (c.xin && c.xin.d || 0).toFixed(2) + " 秒";
   } else if (d.k === "gain") {
-    var v = c.vol || 0, dv = v - d.v0;
-    t = v.toFixed(1) + " dB　(" + (dv >= 0 ? "+" : "") + dv.toFixed(1) + " dB)";
+    var v = c.vol || 0, dv2 = v - d.v0;
+    t = v.toFixed(1) + " dB　(" + (dv2 >= 0 ? "+" : "") + dv2.toFixed(1) + " dB)";
   } else {
     var f = fades(c);
     t = (d.side === "in" ? "フェードイン " : "フェードアウト ") + f[d.side === "in" ? 0 : 1].toFixed(2) + " 秒";
@@ -10484,6 +10750,15 @@ function init$1() {
         else delete ta[key];
         changed();
       }
+    } else if (k === "fxColor" || k === "fxSel" || k === "fxChk") {
+      var cc = C(e.target.dataset.cid);
+      if (cc) {
+        mark();
+        var key = e.target.dataset.k;
+        cc[key] = k === "fxChk" ? e.target.checked ? 1 : 0 : e.target.value;
+        if (key === "mkS" && !cc.mkS) delete cc.mkS;
+        changed();
+      }
     } else if (k === "trTarget") {
       S.trTarget = e.target.value;
     } else if (k === "kfProp") {
@@ -10729,14 +11004,14 @@ init$a();
 init$9();
 init$s();
 init$d();
-init$m();
 init$l();
+init$k();
 init$5();
 init$4();
 init$e();
 init$i();
 init$3();
-init$k();
+init$j();
 init$7();
 init$b();
 init$c();
@@ -10749,6 +11024,6 @@ init$o();
 init$f();
 init$n();
 init$h();
-init$j();
+init$m();
 init();
 </script>
