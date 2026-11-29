@@ -101,12 +101,12 @@ function kfTimeline(c) {
     var on = p === cur, hgt = on ? 64 : 28, L = kfList(c, p) || [];
     hd += '<div class="hd" style="top:' + y + 'px;height:' + hgt + 'px' + (on ? ';color:var(--ac)' : '') + '" role="button" tabindex="0"' + A('kfProp', p) + '><span>' + h(KF_LABEL[p]) + '</span></div>';
     ar += '<div class="lane" data-kfarea="' + p + '" style="top:' + y + 'px;height:' + hgt + 'px"></div>';
-    /* 選んだプロパティは、値の線（クリップの長さを 80 に分けて計算） */
-    if (on && L.length) {
+    /* 値の線（クリップの長さを 80 に分けて計算）。選んでいないプロパティも、細い行に薄い色で描く */
+    if (L.length) {
       var lo = Infinity, hi = -Infinity, pts = [];
       for (var k = 0; k <= 80; k++) { var t = a + len * k / 80, v = valueAt(c, p, t); pts.push([k / 80 * 100, v]); lo = Math.min(lo, v); hi = Math.max(hi, v); }
       if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
-      ar += '<svg style="position:absolute;left:0;top:' + (y + 6) + 'px;width:100%;height:' + (hgt - 12) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--ac)" stroke-width="1.5" vector-effect="non-scaling-stroke" points="' + pts.map(function (q) { return q[0].toFixed(2) + ',' + (100 - (q[1] - lo) / (hi - lo) * 100).toFixed(2); }).join(' ') + '"/></svg>';
+      ar += '<svg style="position:absolute;left:0;top:' + (y + (on ? 6 : 4)) + 'px;width:100%;height:' + (hgt - (on ? 12 : 8)) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (on ? 'var(--ac)' : 'var(--tx2)') + '" stroke-opacity="' + (on ? 1 : 0.7) + '" stroke-width="' + (on ? 1.5 : 1.2) + '" vector-effect="non-scaling-stroke" points="' + pts.map(function (q) { return q[0].toFixed(2) + ',' + (100 - (q[1] - lo) / (hi - lo) * 100).toFixed(2); }).join(' ') + '"/></svg>';
     }
     L.forEach(function (k, j) {
       var T0 = a + (k.t - c.in), at = Math.abs(T0 - S.t.edit) < 0.02;

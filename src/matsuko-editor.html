@@ -4810,7 +4810,7 @@ function kfTimeline(c) {
     var on = p === cur, hgt = on ? 64 : 28, L = kfList(c, p) || [];
     hd += '<div class="hd" style="top:' + y + "px;height:" + hgt + "px" + (on ? ";color:var(--ac)" : "") + '" role="button" tabindex="0"' + A("kfProp", p) + "><span>" + h(KF_LABEL[p]) + "</span></div>";
     ar += '<div class="lane" data-kfarea="' + p + '" style="top:' + y + "px;height:" + hgt + 'px"></div>';
-    if (on && L.length) {
+    if (L.length) {
       var lo = Infinity, hi = -Infinity, pts = [];
       for (var k = 0; k <= 80; k++) {
         var t = a + len * k / 80, v = valueAt(c, p, t);
@@ -4822,7 +4822,7 @@ function kfTimeline(c) {
         hi += 1;
         lo -= 1;
       }
-      ar += '<svg style="position:absolute;left:0;top:' + (y + 6) + "px;width:100%;height:" + (hgt - 12) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--ac)" stroke-width="1.5" vector-effect="non-scaling-stroke" points="' + pts.map(function(q) {
+      ar += '<svg style="position:absolute;left:0;top:' + (y + (on ? 6 : 4)) + "px;width:100%;height:" + (hgt - (on ? 12 : 8)) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (on ? "var(--ac)" : "var(--tx2)") + '" stroke-opacity="' + (on ? 1 : 0.7) + '" stroke-width="' + (on ? 1.5 : 1.2) + '" vector-effect="non-scaling-stroke" points="' + pts.map(function(q) {
         return q[0].toFixed(2) + "," + (100 - (q[1] - lo) / (hi - lo) * 100).toFixed(2);
       }).join(" ") + '"/></svg>';
     }
