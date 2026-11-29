@@ -57,10 +57,10 @@ function previewPick(done) {
 
 export function openPicker(btn) {
   closePicker();
-  var host = hostById(btn.dataset.cid), key = btn.dataset.k; if (!host) return;
-  /* 鍵に '.' があれば中の値（look.fill など） */
-  var path = key.split('.'), get = function () { var o = host; for (var i = 0; i < path.length; i++) { if (o == null) return null; o = o[path[i]]; } return o; };
-  var set = function (v) { var o = host; for (var i = 0; i < path.length - 1; i++) { if (o[path[i]] == null || typeof o[path[i]] !== 'object') o[path[i]] = {}; o = o[path[i]]; } o[path[path.length - 1]] = v; };
+  var host = hostById(btn.dataset.cid), key = btn.dataset.k || ''; if (!host && !btn._set) return;
+  /* 鍵に '.' があれば中の値（look.fill など）。ボタンに _get・_set があれば、それで読み書きする（文字の一部の色など） */
+  var path = key.split('.'), get = btn._get || function () { var o = host; for (var i = 0; i < path.length; i++) { if (o == null) return null; o = o[path[i]]; } return o; };
+  var set = btn._set || function (v) { var o = host; for (var i = 0; i < path.length - 1; i++) { if (o[path[i]] == null || typeof o[path[i]] !== 'object') o[path[i]] = {}; o = o[path[i]]; } o[path[path.length - 1]] = v; };
   var hex = String(get() || btn.dataset.v || '#ffffff').toLowerCase(), hsv = hexToHsv(hex);
   var el = document.createElement('div'); el.className = 'cpkpop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '色を選ぶ');
   var sw = function (c) { return '<button class="cpksw" style="--c:' + c + '" data-c="' + c + '" aria-label="' + c + '" title="' + c + '"></button>'; };

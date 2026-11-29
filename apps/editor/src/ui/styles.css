@@ -557,3 +557,8 @@ body.cpkpicking .mon{cursor:crosshair}
 .cvted{position:fixed;z-index:58;margin:0;padding:0;border:0;background:transparent;color:transparent;resize:none;outline:none;overflow:hidden;white-space:pre}
 .cvted::selection{background:rgba(74,163,255,.38);color:transparent}
 body.cvmove,body.cvmove *{cursor:move!important}
+
+/* 選んだ文字の見た目のバー（canvasEdit.ts） */
+.rtbar{position:fixed;z-index:59;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--bg1);border:1px solid var(--bd2);border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.rtbar .inp{height:26px;max-width:150px}
+.rtbar .cpk{width:26px;height:26px}

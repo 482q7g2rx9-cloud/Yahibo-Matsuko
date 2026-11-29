@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { placeTemplate, templateName } from './myTemplates';
+import { relabel } from './richText';
 import { SYS_PREFIX, canQueryLocalFonts, fontById, presetById, queryLocalFonts, systemFontsState } from './titleStyles';
 import { transitionById } from './transitions';
 import { focusBinName, moveToBin, renameBin } from './bins';
@@ -130,7 +131,7 @@ document.addEventListener('input',function(e){var k=e.target.dataset&&e.target.d
   else if(k==='zoom'){var v=+e.target.value;zoomTo(2*Math.pow(200,v/100));}
   else if(k==='cp'){setProp(e.target.dataset.cid,e.target.dataset.k,parseFloat(e.target.value));}
   else if(k==='fxq'){S.fxq=e.target.value;draw();var q=document.querySelector('[data-in="fxq"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
-  else if(k==='ttext'){var ti=selTitle();if(ti){ti.label=e.target.value;saveP();redrawProg();}}
+  else if(k==='ttext'){var ti=selTitle();if(ti){relabel(ti,e.target.value);saveP();redrawProg();}}
   /* 色を選んでいる途中も、プレビューに反映する（元に戻すの記録は最初の 1 回だけ。決めたときに画面全体を描き直す） */
   else if(k==='fxColor'){var hc=hostById(e.target.dataset.cid);if(hc){if(!e.target._marked){mark();e.target._marked=1;}hc[e.target.dataset.k]=e.target.value;redrawProg();saveP();}}});
 document.addEventListener('focusin',function(e){var k=e.target.dataset&&e.target.dataset.in;if(k==='ttext'||k==='cp'&&Date.now()-(S.rgMark||0)>500)mark();});

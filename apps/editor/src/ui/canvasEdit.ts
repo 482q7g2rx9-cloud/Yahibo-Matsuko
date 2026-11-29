@@ -14,7 +14,9 @@ import { locked, selIds } from './editOps';
 import { setProp, propVal } from './pages/edit';
 import { changed, mark, saveP } from './store';
 import { draw } from './render';
-import { titleFont } from './titleStyles';
+import { TITLE_FONTS, TITLE_PRESETS, fontById, titleFont } from './titleStyles';
+import { relabel, runAt, setRun } from './richText';
+import { closePicker } from './colorPicker';
 
 var SW = 640, SC = null;
 function scratch(w, h) { SC = SC || document.createElement('canvas'); if (SC.width !== w || SC.height !== h) { SC.width = w; SC.height = h; } var x = SC.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); return x; }
@@ -116,8 +118,8 @@ var CURS = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize
 /* ---------- テロップの文字をプレビューの上で直す ---------- */
 var ED = null;
 function closeEditor(keep) {
-  if (!ED) return; var e = ED; ED = null; removeEventListener('pointerdown', e.out, true);
-  if (!keep) { e.c.label = e.old; }
+  if (!ED) return; var e = ED; ED = null; removeEventListener('pointerdown', e.out, true); closePicker(); if (e.bar) e.bar.remove();
+  if (!keep) { e.c.label = e.old; if (e.oldRuns) e.c.runs = e.oldRuns; else delete e.c.runs; }
   e.ta.remove(); changed();
 }
 /* 画面の文字をそのまま直す：見えない入力欄（文字は透明、カーソルと選択の色だけ見える）を、
@@ -140,17 +142,60 @@ function openEditor(c, cv, e) {
   ta.style.cssText = 'left:' + left + 'px;top:' + top + 'px;width:' + W + 'px;height:' + (lh * lines) + 'px;font:' + titleFont(c.font, c.weight, fs) + ';line-height:' + lh + 'px;text-align:' + al +
     ';letter-spacing:' + ((c.ls || 0) * k) + 'px;transform-origin:' + (px - left) + 'px ' + (py - top) + 'px;transform:rotate(' + rot + 'deg);caret-color:' + (c.look && typeof c.look.fill === 'string' && c.look.fill.toLowerCase() !== '#ffffff' ? c.look.fill : '#4aa3ff');
   document.body.appendChild(ta);
-  ED = { c: c, ta: ta, old: c.label || '' };
-  ta.addEventListener('input', function () { c.label = ta.value; ta.style.height = lh * ta.value.split('\n').length + 'px'; saveP(); redrawProg(); });
+  ED = { c: c, ta: ta, old: c.label || '', oldRuns: c.runs ? JSON.parse(JSON.stringify(c.runs)) : null, sel: null };
+  ta.addEventListener('input', function () { relabel(c, ta.value); ta.style.height = lh * ta.value.split('\n').length + 'px'; saveP(); redrawProg(); syncBar(); });
+  /* 文字の一部を選ぶと、その部分の見た目を変える小さなバーを出す */
+  ['select', 'keyup', 'mouseup'].forEach(function (ev) { ta.addEventListener(ev, function () { setTimeout(syncBar, 0); }); });
   ta.addEventListener('keydown', function (ev) {
     ev.stopPropagation();
     if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(false); }
     else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); closeEditor(true); }
   });
-  ED.out = function (ev) { if (ev.target !== ta) closeEditor(true); };
+  ED.out = function (ev) { if (ev.target !== ta && !(ev.target.closest && ev.target.closest('.rtbar,.cpkpop'))) closeEditor(true); };
   addEventListener('pointerdown', ED.out, true);
   redrawProg();
   ta.focus(); ta.select();
+}
+
+/* ---------- 文字の一部の見た目のバー ----------
+   色・フォント・太さ・大きさ・スタイル（ふち・影など）を、選んだ文字だけに付ける。「戻す」で全体と同じ見た目に */
+function syncBar() {
+  if (!ED) return; var ta = ED.ta, s = ta.selectionStart, e = ta.selectionEnd;
+  if (document.activeElement === ta) ED.sel = s !== e ? [s, e] : null;
+  if (!ED.sel) { if (ED.bar) { ED.bar.remove(); ED.bar = null; } return; }
+  var c = ED.c, st = runAt(c, ED.sel[0]);
+  var bar = ED.bar; if (!bar) { bar = ED.bar = document.createElement('div'); bar.className = 'rtbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', '選んだ文字の見た目'); document.body.appendChild(bar); bar.addEventListener('change', onBar); bar.addEventListener('click', onBar); }
+  var fill = st.fill || (c.look && typeof c.look.fill === 'string' ? c.look.fill : '#ffffff'), opt = function (v, l, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + l + '</option>'; };
+  bar.innerHTML = '<button class="cpk rtc" aria-label="選んだ文字の色" title="色" style="background:' + fill + '"></button>' +
+    '<select class="inp" data-rt="font" aria-label="フォント">' + opt('', 'フォント', st.font || '') + TITLE_FONTS.map(function (f) { return opt(f.id, f.name.replace(/（.*）/, ''), st.font || ''); }).join('') + '</select>' +
+    '<select class="inp" data-rt="weight" aria-label="太さ">' + opt('', '太さ', st.weight || '') + [[400, '細め'], [700, '標準'], [900, '極太']].map(function (w) { return opt(w[0], w[1], st.weight || ''); }).join('') + '</select>' +
+    '<select class="inp" data-rt="size" aria-label="大きさ">' + [50, 75, 100, 125, 150, 200, 300].map(function (z) { return opt(z, z + '%', st.size || 100); }).join('') + '</select>' +
+    '<select class="inp" data-rt="look" aria-label="スタイル">' + opt('', 'スタイル', st.lookId || '') + TITLE_PRESETS.map(function (p) { return opt(p.id, p.name, st.lookId || ''); }).join('') + '</select>' +
+    '<button class="b s" data-rt="reset" aria-label="選んだ文字を全体と同じ見た目に戻す">戻す</button>';
+  var cb = bar.querySelector('.rtc');
+  cb._get = function () { return runAt(ED.c, ED.sel[0]).fill || fill; };
+  cb._set = function (v) { applyRun({ fill: v }, true); };
+  cb.dataset.cpk = ''; cb.dataset.v = fill;
+  /* 位置：入力欄の上（画面からはみ出さない） */
+  var r = ta.getBoundingClientRect(), bw = bar.offsetWidth, bh = bar.offsetHeight;
+  bar.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + 'px';
+  bar.style.top = (r.top - bh - 44 > 8 ? r.top - bh - 44 : r.bottom + 12) + 'px';
+}
+/** 選んだ文字に見た目を付ける（live：色選びの途中。元に戻すの記録は編集の始めの 1 回だけ） */
+function applyRun(patch, live) {
+  if (!ED || !ED.sel) return; var c = ED.c;
+  setRun(c, ED.sel[0], ED.sel[1], patch); saveP(); redrawProg();
+  if (!live) { ED.ta.focus(); ED.ta.setSelectionRange(ED.sel[0], ED.sel[1]); syncBar(); }
+}
+function onBar(e) {
+  var t = e.target, k = t.dataset && t.dataset.rt; if (!k) return;
+  if (e.type === 'click' && k !== 'reset') return;
+  if (k === 'reset') return applyRun(null);
+  var v = t.value;
+  if (k === 'font') { var pf = { font: v || null }; if (v && fontById(v).weight) pf.weight = null; applyRun(pf); }
+  else if (k === 'weight') applyRun({ weight: v ? +v : null });
+  else if (k === 'size') applyRun({ size: +v === 100 ? null : +v });
+  else if (k === 'look') { var pr = TITLE_PRESETS.filter(function (p) { return p.id === v; })[0]; applyRun(pr ? { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null } : { look: null, lookId: null }); }
 }
 
 /* ---------- 押す・ドラッグ ---------- */
