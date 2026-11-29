@@ -26,6 +26,8 @@ export interface TitlePreset {
   id: string;
   name: string;
   look: TitleLook;
+  /** このスタイルで使うフォント（あれば、付けたときにテロップのフォントも変える） */
+  font?: string;
 }
 
 const COLORS: [string, string][] = [
@@ -54,6 +56,19 @@ const METAL: [string, string][] = [
 function metalStops(c: string): [number, string][] {
   return [[0, lighten(c, 0.75)], [0.44, lighten(c, 0.25)], [0.5, darken(c, 0.45)], [0.7, darken(c, 0.1)], [1, lighten(c, 0.5)]];
 }
+/* 明朝・白ふち（オレンジ・ピンク・紫・青・緑・黄・白）と、そのグラデーション */
+const SERIF: [string, string][] = [
+  ['オレンジ', '#ff7a1a'], ['ピンク', '#ff2d8a'], ['紫', '#8a35e8'], ['青', '#1f6bff'], ['緑', '#22b52a'], ['黄', '#ffd600'], ['白', '#ffffff'],
+];
+const serifLook = (c: string, grad: boolean): TitleLook => {
+  const white = c === '#ffffff';
+  return {
+    fill: grad ? lighten(c, white ? 0 : 0.6) : c,
+    fill2: grad ? (white ? '#b9bec6' : darken(c, 0.12)) : undefined,
+    strokes: [[white ? '#7d8087' : '#ffffff', 0.22]] as Stroke[],
+    shadow: ['rgba(0,0,0,.65)', 0.1, 0.05, 0.07],
+  };
+};
 const pick = (names: string[]) => COLORS.filter((c) => names.includes(c[0]));
 const ROW = ['白', '黄', 'ピンク', '赤', '緑', '水色', '青'];
 const ROW2 = ['黄', 'ピンク', 'オレンジ', '赤', '緑', '水色', '紫'];
@@ -67,6 +82,8 @@ export const TITLE_PRESETS: TitlePreset[] = [
   ...pick(ROW2).map(([n, c]) => ({ id: 'white-' + n, name: '白・' + n + 'ふち', look: { fill: '#ffffff', strokes: [[c, 0.24], [darken(c), 0.38]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'grad-' + n, name: n + '・グラデーション', look: { fill: lighten(c), fill2: c, strokes: [['#ffffff', 0.16], ['#202020', 0.32]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'glow-' + n, name: n + '・光る', look: { fill: '#ffffff', strokes: [[c, 0.1]] as Stroke[], glow: [c, 0.55] as [string, number] } })),
+  ...SERIF.map(([n, c]) => ({ id: 'serif-' + n, name: n + '・明朝白ふち', font: 'mincho', look: serifLook(c, false) })),
+  ...SERIF.map(([n, c]) => ({ id: 'serifg-' + n, name: n + '・明朝グラデーション', font: 'mincho', look: serifLook(c, true) })),
   /* メタリック：光って見える何色ものグラデーション、黒い細ふちと白い太ふち、斜体 */
   ...METAL.map(([n, c]) => ({ id: 'metal-' + n, name: n + '・メタリック', look: { fill: c, metal: true, slant: -0.18, strokes: [['#ffffff', 0.36], ['#1a1a1a', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.45)', 0.06, 0.03, 0.05] as [string, number, number, number] } })),
   ...pick(ROW).map(([n, c]) => ({ id: 'shadow-' + n, name: n + '・影', look: { fill: c, strokes: [['#000000', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.85)', 0.18, 0.07, 0.09] as [string, number, number, number] } })),
@@ -147,12 +164,25 @@ export function presetThumb(p: TitlePreset): string {
   const cx = c.getContext('2d');
   if (!cx) return '';
   const fs = 70;
-  cx.font = '700 ' + fs + 'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';
+  /* スタイル用のフォントがまだ読み込まれていなければ、読み込めたら描き直す（それまでは覚えない） */
+  let ready = true;
+  if (p.font) {
+    const fstr = (fontById(p.font).weight || 700) + ' 40px ' + fontById(p.font).family;
+    try { ready = !document.fonts || document.fonts.check(fstr, 'あア'); } catch (e) { ready = true; }
+    if (!ready) loadFont(p.font, undefined, () => { if (thumbHook) thumbHook(); });
+  }
+  const fam = p.font ? fontById(p.font).family + ',"Noto Sans JP",sans-serif' : '"Noto Sans JP","Noto Sans JP Variable",sans-serif';
+  cx.font = (p.font && fontById(p.font).weight ? fontById(p.font).weight : 700) + ' ' + fs + 'px ' + fam;
   cx.textAlign = 'center';
   cx.textBaseline = 'middle';
   drawLookText(cx, 'あア', 128, 82, fs, p.look);
-  return (thumbs[p.id] = c.toDataURL('image/png'));
+  const url = c.toDataURL('image/png');
+  if (ready) thumbs[p.id] = url;
+  return url;
 }
+let thumbHook: (() => void) | null = null;
+/** 見本のフォントが読み込めたときに呼ぶもの（画面の描き直し） */
+export function setThumbHook(fn: () => void): void { thumbHook = fn; }
 /** 日本語のフォントが読み込まれたら、見本を描き直すために捨てる */
 export function clearThumbs(): void {
   for (const k of Object.keys(thumbs)) delete thumbs[k];

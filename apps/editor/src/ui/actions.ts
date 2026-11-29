@@ -155,8 +155,8 @@ ACT={
   hist:function(){openHistory();},hRestore:function(v){restoreHistory(v);},
   tLook:function(v){var pr=presetById(v);if(!pr)return;if(styleSelection(pr))return toast('選んだ文字を「'+pr.name+'」にしました');var lk=function(){return JSON.parse(JSON.stringify(pr.look));};
     var L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&!locked(c);});
-    if(L.length){mark();L.forEach(function(c){c.look=lk();c.lookId=pr.id;});changed();return toast('スタイルを「'+pr.name+'」にしました');}
-    addTitle('center',S.t.edit);var c=C(S.sel[0]);if(c&&c.type==='title'){c.look=lk();c.lookId=pr.id;changed();}},
+    if(L.length){mark();L.forEach(function(c){c.look=lk();c.lookId=pr.id;if(pr.font){c.font=pr.font;delete c.weight;}});changed();return toast('スタイルを「'+pr.name+'」にしました');}
+    addTitle('center',S.t.edit);var c=C(S.sel[0]);if(c&&c.type==='title'){c.look=lk();c.lookId=pr.id;if(pr.font){c.font=pr.font;delete c.weight;}changed();}},
   updCheck:function(){checkUpdate(false);},updInstall:function(){installUpdate();},logOpen:function(){if(HOST)HOST.log.open().catch(function(e){toast(String(e));});},logSave:function(){if(HOST)HOST.log.save().then(function(p){if(p)toast('ログを保存しました');}).catch(function(e){toast(String(e));});},
   insToggle:function(){toggleInspector();},
   binAdd:function(){addBin();},binRen:function(v){S.binEdit=v;S.bin='b:'+v;draw();focusBinName();},binDel:function(v){deleteBin(v);},

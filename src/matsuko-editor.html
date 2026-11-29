@@ -1241,6 +1241,24 @@ const METAL = [
 function metalStops(c) {
   return [[0, lighten(c, 0.75)], [0.44, lighten(c, 0.25)], [0.5, darken(c, 0.45)], [0.7, darken(c, 0.1)], [1, lighten(c, 0.5)]];
 }
+const SERIF = [
+  ["オレンジ", "#ff7a1a"],
+  ["ピンク", "#ff2d8a"],
+  ["紫", "#8a35e8"],
+  ["青", "#1f6bff"],
+  ["緑", "#22b52a"],
+  ["黄", "#ffd600"],
+  ["白", "#ffffff"]
+];
+const serifLook = (c, grad) => {
+  const white = c === "#ffffff";
+  return {
+    fill: grad ? lighten(c, white ? 0 : 0.6) : c,
+    fill2: grad ? white ? "#b9bec6" : darken(c, 0.12) : void 0,
+    strokes: [[white ? "#7d8087" : "#ffffff", 0.22]],
+    shadow: ["rgba(0,0,0,.65)", 0.1, 0.05, 0.07]
+  };
+};
 const pick = (names) => COLORS.filter((c) => names.includes(c[0]));
 const ROW = ["白", "黄", "ピンク", "赤", "緑", "水色", "青"];
 const ROW2 = ["黄", "ピンク", "オレンジ", "赤", "緑", "水色", "紫"];
@@ -1252,6 +1270,8 @@ const TITLE_PRESETS = [
   ...pick(ROW2).map(([n, c]) => ({ id: "white-" + n, name: "白・" + n + "ふち", look: { fill: "#ffffff", strokes: [[c, 0.24], [darken(c), 0.38]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "grad-" + n, name: n + "・グラデーション", look: { fill: lighten(c), fill2: c, strokes: [["#ffffff", 0.16], ["#202020", 0.32]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "glow-" + n, name: n + "・光る", look: { fill: "#ffffff", strokes: [[c, 0.1]], glow: [c, 0.55] } })),
+  ...SERIF.map(([n, c]) => ({ id: "serif-" + n, name: n + "・明朝白ふち", font: "mincho", look: serifLook(c, false) })),
+  ...SERIF.map(([n, c]) => ({ id: "serifg-" + n, name: n + "・明朝グラデーション", font: "mincho", look: serifLook(c, true) })),
   /* メタリック：光って見える何色ものグラデーション、黒い細ふちと白い太ふち、斜体 */
   ...METAL.map(([n, c]) => ({ id: "metal-" + n, name: n + "・メタリック", look: { fill: c, metal: true, slant: -0.18, strokes: [["#ffffff", 0.36], ["#1a1a1a", 0.12]], shadow: ["rgba(0,0,0,.45)", 0.06, 0.03, 0.05] } })),
   ...pick(ROW).map(([n, c]) => ({ id: "shadow-" + n, name: n + "・影", look: { fill: c, strokes: [["#000000", 0.12]], shadow: ["rgba(0,0,0,.85)", 0.18, 0.07, 0.09] } }))
@@ -1325,11 +1345,30 @@ function presetThumb(p) {
   const cx = c.getContext("2d");
   if (!cx) return "";
   const fs = 70;
-  cx.font = "700 " + fs + 'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';
+  let ready2 = true;
+  if (p.font) {
+    const fstr = (fontById(p.font).weight || 700) + " 40px " + fontById(p.font).family;
+    try {
+      ready2 = !document.fonts || document.fonts.check(fstr, "あア");
+    } catch (e) {
+      ready2 = true;
+    }
+    if (!ready2) loadFont(p.font, void 0, () => {
+      if (thumbHook) thumbHook();
+    });
+  }
+  const fam = p.font ? fontById(p.font).family + ',"Noto Sans JP",sans-serif' : '"Noto Sans JP","Noto Sans JP Variable",sans-serif';
+  cx.font = (p.font && fontById(p.font).weight ? fontById(p.font).weight : 700) + " " + fs + "px " + fam;
   cx.textAlign = "center";
   cx.textBaseline = "middle";
   drawLookText(cx, "あア", 128, 82, fs, p.look);
-  return thumbs$1[p.id] = c.toDataURL("image/png");
+  const url = c.toDataURL("image/png");
+  if (ready2) thumbs$1[p.id] = url;
+  return url;
+}
+let thumbHook = null;
+function setThumbHook(fn) {
+  thumbHook = fn;
 }
 function clearThumbs() {
   for (const k of Object.keys(thumbs$1)) delete thumbs$1[k];
@@ -2892,6 +2931,9 @@ function init$t() {
     });
   } catch (e) {
   }
+  setThumbHook(function() {
+    draw();
+  });
 }
 const SILENCE_PAD = 0.1;
 const SILENCE_MIN_MARK = 0.2;
@@ -6159,7 +6201,7 @@ function reselect() {
 }
 function styleSelection(pr) {
   if (!ED || !ED.sel) return false;
-  setRun(ED.c, ED.sel[0], ED.sel[1], { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null });
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null, font: pr.font || null });
   saveP();
   redrawProg();
   setTimeout(reselect, 0);
@@ -6167,7 +6209,7 @@ function styleSelection(pr) {
 }
 function unstyleSelection() {
   if (!ED || !ED.sel) return false;
-  setRun(ED.c, ED.sel[0], ED.sel[1], { look: null, lookId: null, fill: null });
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: null, lookId: null, fill: null, font: null });
   saveP();
   redrawProg();
   setTimeout(reselect, 0);
@@ -7593,6 +7635,10 @@ function init$i() {
         L.forEach(function(c2) {
           c2.look = lk();
           c2.lookId = pr.id;
+          if (pr.font) {
+            c2.font = pr.font;
+            delete c2.weight;
+          }
         });
         changed();
         return toast("スタイルを「" + pr.name + "」にしました");
@@ -7602,6 +7648,10 @@ function init$i() {
       if (c && c.type === "title") {
         c.look = lk();
         c.lookId = pr.id;
+        if (pr.font) {
+          c.font = pr.font;
+          delete c.weight;
+        }
         changed();
       }
     },
@@ -12361,6 +12411,10 @@ function dropTitle(e, id) {
   if (c && c.type === "title") {
     c.look = JSON.parse(JSON.stringify(pr.look));
     c.lookId = pr.id;
+    if (pr.font) {
+      c.font = pr.font;
+      delete c.weight;
+    }
     changed();
   }
 }

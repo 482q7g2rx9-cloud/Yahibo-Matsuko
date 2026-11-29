@@ -173,13 +173,13 @@ function reselect() { if (!ED) return; ED.ta.focus(); if (ED.sel) ED.ta.setSelec
 /** 選んだ部分にスタイルを付ける（付けたら true。選んでいなければ false で、ふつうにテロップ全体に付ける） */
 export function styleSelection(pr) {
   if (!ED || !ED.sel) return false;
-  setRun(ED.c, ED.sel[0], ED.sel[1], { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null });
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, fill: null, font: pr.font || null });
   saveP(); redrawProg(); setTimeout(reselect, 0); return true;
 }
 /** 選んだ部分のスタイルを外す（テロップ全体のスタイルに戻す） */
 export function unstyleSelection() {
   if (!ED || !ED.sel) return false;
-  setRun(ED.c, ED.sel[0], ED.sel[1], { look: null, lookId: null, fill: null }); saveP(); redrawProg(); setTimeout(reselect, 0); return true;
+  setRun(ED.c, ED.sel[0], ED.sel[1], { look: null, lookId: null, fill: null, font: null }); saveP(); redrawProg(); setTimeout(reselect, 0); return true;
 }
 /* 「文字の色」のボタン：選んだ部分があれば、その部分の色を読み書きする */
 function onColorBtn(e) {
