@@ -35,6 +35,7 @@ import { init as iTrack } from './tracking';
 import { init as iCpk } from './colorPicker';
 import { init as iCx } from './cxmenu';
 import { init as iMp } from './mediaPlayer';
+import { init as iCe } from './canvasEdit';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -71,4 +72,5 @@ iTrack();
 iCpk();
 iCx();
 iMp();
+iCe();
 i26();

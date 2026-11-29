@@ -557,6 +557,10 @@ body.cpkpicking .mon{cursor:crosshair}
 .mpwb.aud audio{width:100%}
 .mpwn{color:var(--tx2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* プレビューの上での編集（canvasEdit.ts） */
+.cvted{position:fixed;z-index:58;padding:5px;border:1px solid var(--ac);border-radius:3px;background:rgba(0,0,0,.6);color:#fff;font-family:"Noto Sans JP",sans-serif;font-weight:700;line-height:1.3;text-align:center;resize:both;outline:none;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+body.cvmove,body.cvmove *{cursor:move!important}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -575,7 +579,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$z() {
+function init$A() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1105,7 +1109,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$y() {
+function init$z() {
   P = sampleProject();
   uid = uid$1;
 }
@@ -1141,7 +1145,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$x() {
+function init$y() {
   S = {
     page: "edit",
     theme: "system",
@@ -1876,7 +1880,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$w() {
+function init$x() {
   IDB = {
     db: null,
     open: function() {
@@ -2227,7 +2231,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$v() {
+function init$w() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2552,7 +2556,7 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$u() {
+function init$v() {
   IMP = { total: 0, done: 0, cur: "" };
 }
 var PREF;
@@ -2625,7 +2629,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$t() {
+function init$u() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -2671,7 +2675,7 @@ function fit() {
   }
 }
 var ZOOM;
-function init$s() {
+function init$t() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -2812,7 +2816,7 @@ function startPreview(id) {
     })();
   })();
 }
-function init$r() {
+function init$s() {
   PV = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -2969,7 +2973,7 @@ function installUpdate() {
     render("error", String(e));
   });
 }
-function init$q() {
+function init$r() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -4128,7 +4132,7 @@ function drawOverlay() {
     x.setLineDash([]);
   }
 }
-function onDown$1(e) {
+function onDown$2(e) {
   var ov = e.target.closest && e.target.closest("canvas[data-trov]");
   if (!ov || !S.trSel) return;
   var c = C(ov.dataset.trov);
@@ -4159,9 +4163,9 @@ function onDown$1(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$p() {
+function init$q() {
   if (HOST && HOST.track) HOST.track.onJob(onJob$1);
-  document.addEventListener("pointerdown", onDown$1);
+  document.addEventListener("pointerdown", onDown$2);
   AFTER.push(drawOverlay);
 }
 var TITLE_IN = [["", "なし"], ["fade", "フェード"], ["up", "下から"], ["left", "左から"], ["zoom", "ズーム"], ["pop", "ポップ"], ["wipe", "ワイプ"], ["type", "タイプライター"], ["charFade", "1文字ずつ"], ["charDrop", "1文字ずつ落ちる"]];
@@ -4547,7 +4551,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$o() {
+function init$p() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -4609,7 +4613,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$n() {
+function init$o() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -4723,7 +4727,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$m() {
+function init$n() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -5214,7 +5218,7 @@ function onBarDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function onDown(e) {
+function onDown$1(e) {
   if (S.page !== "fx" || e.button !== 0) return;
   var ar = e.target.closest && e.target.closest("[data-fxar]");
   if (!ar) return;
@@ -5366,9 +5370,9 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$l() {
+function init$m() {
   document.addEventListener("pointerdown", onBarDown, true);
-  document.addEventListener("pointerdown", onDown);
+  document.addEventListener("pointerdown", onDown$1);
   document.addEventListener("wheel", onWheel, { passive: false });
   document.addEventListener("pointerdown", onSecDown);
   document.addEventListener("pointerdown", onLibDown);
@@ -5726,7 +5730,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$k() {
+function init$l() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -5771,7 +5775,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$j() {
+function init$k() {
   ACT = {
     go,
     bin: function(v) {
@@ -7462,7 +7466,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$i() {
+function init$j() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -7926,7 +7930,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$h() {
+function init$i() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -8111,10 +8115,10 @@ function linked(c) {
 function locked(c) {
   return locked$1(P, c);
 }
-function selIds(id, alone) {
+function selIds(id, alone2) {
   var c = C(id);
   if (!c) return [];
-  return [id].concat(alone ? [] : linked(c).map(function(x) {
+  return [id].concat(alone2 ? [] : linked(c).map(function(x) {
     return x.id;
   }));
 }
@@ -8337,7 +8341,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$g() {
+function init$h() {
   EPS = 1e-6;
 }
 var KB;
@@ -8465,7 +8469,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$f() {
+function init$g() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -8751,7 +8755,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$e() {
+function init$f() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -9148,7 +9152,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$d() {
+function init$e() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -10036,7 +10040,7 @@ function progStop() {
   redrawProg();
   syncPlayBtn();
 }
-function init$c() {
+function init$d() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -10254,7 +10258,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$b() {
+function init$c() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -10464,11 +10468,11 @@ function go(p) {
   persist();
   draw();
 }
-function init$a() {
+function init$b() {
   lastPage = null;
 }
 var PW, PW_DEF;
-var DRAG$1 = null, LAST$1 = null;
+var DRAG$1 = null, LAST$2 = null;
 function pw(k) {
   return PW[k] || PW_DEF[k];
 }
@@ -10485,7 +10489,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$9() {
+function init$a() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -10501,14 +10505,14 @@ function init$9() {
     e.preventDefault();
     e.stopPropagation();
     var pn = h2.parentElement, now = Date.now();
-    if (LAST$1 && LAST$1.k === h2.dataset.split && now - LAST$1.t < 400) {
-      LAST$1 = null;
+    if (LAST$2 && LAST$2.k === h2.dataset.split && now - LAST$2.t < 400) {
+      LAST$2 = null;
       delete PW[h2.dataset.split];
       save();
       draw();
       return;
     }
-    LAST$1 = { k: h2.dataset.split, t: now };
+    LAST$2 = { k: h2.dataset.split, t: now };
     DRAG$1 = { k: h2.dataset.split, x: e.clientX, w: pn.getBoundingClientRect().width / SCALE, pn, h: h2, left: h2.classList.contains("l") };
     h2.classList.add("on");
     document.body.classList.add("resizing");
@@ -10527,7 +10531,7 @@ function init$9() {
     DRAG$1 = null;
     document.body.classList.remove("resizing");
     if (moved) {
-      LAST$1 = null;
+      LAST$2 = null;
       save();
       draw();
     }
@@ -10543,7 +10547,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$8() {
+function init$9() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -10619,7 +10623,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$7() {
+function init$8() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -10753,7 +10757,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$6() {
+function init$7() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -10845,7 +10849,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$5() {
+function init$6() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -11405,7 +11409,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$4() {
+function init$5() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -11945,7 +11949,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init$3() {
+function init$4() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -12221,7 +12225,7 @@ function openPicker(btn2) {
   addEventListener("keydown", p.key, true);
   paint();
 }
-function init$2() {
+function init$3() {
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
@@ -12231,7 +12235,7 @@ function init$2() {
     if (POP) POP.btn = b;
   });
 }
-var LAST = null;
+var LAST$1 = null;
 var W = null;
 function canPreview(m) {
   return !!m && !!m.url && !m.loading && (m.k === "映像" || m.k === "音声" || m.k === "テイク");
@@ -12260,18 +12264,18 @@ function openPlayer(id, key) {
   if (!canPreview(m)) return toast(m.url || m.loading ? "この素材は再生できません" : "ファイルを読み込んでいない素材は再生できません");
   stopAll();
   if (HOST && HOST.player) {
-    if (key && LAST === id) {
+    if (key && LAST$1 === id) {
       HOST.player.toggle().then(function(ok) {
         if (!ok) {
-          LAST = null;
+          LAST$1 = null;
           openPlayer(id);
         }
       });
       return;
     }
-    LAST = id;
+    LAST$1 = id;
     HOST.player.open(m.url, m.n, m.k !== "映像").catch(function(e) {
-      LAST = null;
+      LAST$1 = null;
       toast(String(e));
     });
     return;
@@ -12322,7 +12326,7 @@ function openPlayer(id, key) {
     addEventListener("pointerup", up);
   });
 }
-function init$1() {
+function init$2() {
   addEventListener("keydown", function(e) {
     if (!W) return;
     var t = e.target, tag = t && t.tagName;
@@ -12492,7 +12496,7 @@ function itemsFor(t) {
   if (q("canvas[data-prog],canvas[data-progtop],canvas[data-trov],[data-srcbox],[data-scrub],video,.mon")) return monitorItems();
   return pageItems();
 }
-function init() {
+function init$1() {
   addEventListener("contextmenu", function(e) {
     if (e.defaultPrevented) return;
     e.preventDefault();
@@ -12596,40 +12600,237 @@ function init() {
     }
   });
 }
-init$9();
+var SW = 384, SC = null;
+function scratch(w, h2) {
+  SC = SC || document.createElement("canvas");
+  if (SC.width !== w || SC.height !== h2) {
+    SC.width = w;
+    SC.height = h2;
+  }
+  var x = SC.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = "source-over";
+  x.clearRect(0, 0, w, h2);
+  return x;
+}
+function onPage() {
+  return S.page === "edit" || S.page === "fx";
+}
+function editable(c) {
+  return c && (c.type === "media" || c.type === "title" && c.st !== "credit") && !locked(c);
+}
+function layers(t) {
+  var out = [];
+  vTracks().forEach(function(tr) {
+    if (tr.hide) return;
+    P.clips.forEach(function(c) {
+      if (c.tr === tr.id && t >= c.start - 1e-9 && t < cEnd(c) && (c.type === "media" || c.type === "title")) out.push(c);
+    });
+  });
+  return out;
+}
+function alone(c, ar, t) {
+  var w = SW, h2 = Math.max(1, Math.round(SW / ar)), x = scratch(w, h2);
+  if (c.type === "title") drawTitleClip(x, w, h2, c, t);
+  else drawClip(x, w, h2, c, t);
+  return { x, w, h: h2 };
+}
+function hitAt(fx, fy, ar) {
+  var t = S.t.edit, L = layers(t);
+  for (var i = 0; i < L.length; i++) {
+    var r = alone(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
+    if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
+    var a = r.x.getImageData(px, py, 1, 1).data[3];
+    if (a > 12) return L[i];
+  }
+  return null;
+}
+function boundsOf(c, ar) {
+  var r = alone(c, ar, S.t.edit), d = r.x.getImageData(0, 0, r.w, r.h).data, x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+  for (var j = 0; j < r.h; j++) for (var i = 0; i < r.w; i++) if (d[(j * r.w + i) * 4 + 3] > 12) {
+    if (i < x0) x0 = i;
+    if (i > x1) x1 = i;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  if (x1 < 0) return null;
+  return [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+}
+function selClip() {
+  var c = C(S.sel[0]);
+  return editable(c) && S.t.edit >= c.start - 1e-9 && S.t.edit < cEnd(c) ? c : null;
+}
+function fracOf(cv, e) {
+  var b = contentBox(cv), r = cv.getBoundingClientRect(), k = r.width / Math.max(1, cv.offsetWidth), ox = (b[0] - cv.offsetLeft) * k, oy = (b[1] - cv.offsetTop) * k;
+  return { fx: (e.clientX - r.left - ox) / (b[2] * k), fy: (e.clientY - r.top - oy) / (b[3] * k), bw: b[2] * k, bh: b[3] * k, left: r.left + ox, top: r.top + oy };
+}
+function drawSel() {
+  if (!onPage() || E.playing || ED) return;
+  var c = selClip();
+  if (!c) return;
+  [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
+    var base = o.previousElementSibling;
+    if (!base || !base.hasAttribute("data-prog")) return;
+    var b = boundsOf(c, base.width / base.height);
+    if (!b) return;
+    var x = o.getContext("2d"), W2 = o.width, H = o.height, d = window.devicePixelRatio || 1;
+    x.save();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.lineWidth = Math.max(1, d);
+    x.setLineDash([4 * d, 3 * d]);
+    x.strokeStyle = "rgba(0,0,0,.6)";
+    x.strokeRect(Math.round(b[0] * W2) + 0.5, Math.round(b[1] * H) + 0.5, Math.round(b[2] * W2), Math.round(b[3] * H));
+    x.lineDashOffset = 3.5 * d;
+    x.strokeStyle = "#4aa3ff";
+    x.strokeRect(Math.round(b[0] * W2) + 0.5, Math.round(b[1] * H) + 0.5, Math.round(b[2] * W2), Math.round(b[3] * H));
+    x.restore();
+  });
+}
+var ED = null;
+function closeEditor(keep) {
+  if (!ED) return;
+  var e = ED;
+  ED = null;
+  removeEventListener("pointerdown", e.out, true);
+  if (!keep) {
+    e.c.label = e.old;
+  }
+  e.ta.remove();
+  changed();
+}
+function openEditor(c, cv, e) {
+  closeEditor(true);
+  var f = fracOf(cv, e), b = boundsOf(c, cv.width / cv.height) || [0.3, 0.45, 0.4, 0.1];
+  mark();
+  var ta = document.createElement("textarea");
+  ta.className = "cvted";
+  ta.value = c.label || "";
+  ta.setAttribute("aria-label", "テロップの文字");
+  var fs = Math.max(12, Math.min(48, (c.fsz || 59) / 1080 * f.bh));
+  ta.style.cssText = "left:" + (f.left + b[0] * f.bw - 6) + "px;top:" + (f.top + b[1] * f.bh - 6) + "px;min-width:" + Math.max(120, b[2] * f.bw + 12) + "px;min-height:" + (b[3] * f.bh + 12) + "px;font-size:" + fs + "px";
+  document.body.appendChild(ta);
+  ED = { c, ta, old: c.label || "" };
+  ta.addEventListener("input", function() {
+    c.label = ta.value;
+    saveP();
+    redrawProg();
+  });
+  ta.addEventListener("keydown", function(ev) {
+    ev.stopPropagation();
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeEditor(false);
+    } else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      closeEditor(true);
+    }
+  });
+  ED.out = function(ev) {
+    if (ev.target !== ta) closeEditor(true);
+  };
+  addEventListener("pointerdown", ED.out, true);
+  ta.focus();
+  ta.select();
+}
+var LAST = { id: null, t: 0 };
+function onDown(e) {
+  if (!onPage() || e.button !== 0 || S.trSel || ED) return;
+  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
+  if (!cv) return;
+  var f = fracOf(cv, e);
+  if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
+  var c = hitAt(f.fx, f.fy, cv.width / cv.height);
+  if (!c || !editable(c)) return;
+  e.preventDefault();
+  var now = Date.now(), dbl = LAST.id === c.id && now - LAST.t < 450;
+  LAST = { id: c.id, t: now };
+  if (dbl && c.type === "title" && c.st !== "shape") {
+    LAST = { id: null, t: 0 };
+    openEditor(c, document.querySelector("canvas[data-prog]") || cv, e);
+    return;
+  }
+  if (S.sel[0] !== c.id) {
+    S.sel = selIds(c.id);
+    draw();
+  }
+  var x0 = propVal(c, "x"), y0 = propVal(c, "y"), sx = e.clientX, sy = e.clientY, moved = false;
+  var mv = function(ev) {
+    var dx = ev.clientX - sx, dy = ev.clientY - sy;
+    if (!moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return;
+      moved = true;
+      mark();
+      document.body.classList.add("cvmove");
+    }
+    if (ev.shiftKey) {
+      if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+      else dx = 0;
+    }
+    setProp(c.id, "x", +(x0 + dx / f.bw * 100).toFixed(2));
+    setProp(c.id, "y", +(y0 + dy / f.bh * 100).toFixed(2));
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    document.body.classList.remove("cvmove");
+    if (moved) changed();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
+var HOV = 0;
+function onMove(e) {
+  if (!onPage() || e.buttons || ED) return;
+  var cv = e.target.closest && e.target.closest("canvas[data-prog]");
+  if (!cv) return;
+  if (HOV) return;
+  HOV = requestAnimationFrame(function() {
+    HOV = 0;
+    var f = fracOf(cv, e), c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height) : null;
+    cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
+  });
+}
+function init() {
+  AFTER.push(drawSel);
+  document.addEventListener("pointerdown", onDown);
+  document.addEventListener("pointermove", onMove);
+}
+init$a();
+init$A();
 init$z();
 init$y();
-init$x();
-init$b();
-init$w();
-init$u();
-init$d();
 init$c();
+init$x();
 init$v();
-init$g();
-init$o();
-init$n();
-init$8();
-init$7();
-init$h();
-init$l();
-init$6();
-init$m();
-init$a();
 init$e();
-init$f();
-init$t();
-init$j();
-init$5();
-init$4();
-init$s();
-init$r();
-init$i();
-init$q();
-init$k();
+init$d();
+init$w();
+init$h();
 init$p();
+init$o();
+init$9();
+init$8();
+init$i();
+init$m();
+init$7();
+init$n();
+init$b();
+init$f();
+init$g();
+init$u();
+init$k();
+init$6();
+init$5();
+init$t();
+init$s();
+init$j();
+init$r();
+init$l();
+init$q();
+init$3();
+init$1();
 init$2();
 init();
-init$1();
-init$3();
+init$4();
 </script>
