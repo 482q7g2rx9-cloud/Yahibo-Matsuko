@@ -37,7 +37,7 @@ export function tickStep(pps){var st=[1/30,2/30,5/30,10/30,.5,1,2,5,10,15,30,60,
 /* クリップの色（8 色）。c.clr に番号。なければ種類ごとの色 */
 export var CLIP_COLORS=[['赤','#f28b82'],['オレンジ','#fbbc6a'],['黄','#f2dc6b'],['緑','#8fd694'],['水色','#8fd3ee'],['青','#8fb4f5'],['紫','#c3a6f0'],['ピンク','#f4a7cf']];
 export function clipColor(c){var x=c&&c.clr!=null&&CLIP_COLORS[c.clr];return x?x[1]:null;}
-export function colorChips(c){return '<div class="row" style="gap:6px;flex-wrap:wrap;padding:4px 0">'+'<button class="b s" style="width:28px;padding:0'+(c.clr==null?';box-shadow:0 0 0 2px var(--ac)':'')+'" aria-label="元の色" title="元の色"'+A('clipClr',-1)+'>—</button>'+
+export function colorChips(c){return '<div class="row" style="gap:5px;flex-wrap:nowrap;padding:4px 0">'+'<button class="b s" style="width:22px;height:22px;border-radius:0;padding:0'+(c.clr==null?';box-shadow:0 0 0 2px var(--ac)':'')+'" aria-label="元の色" title="元の色"'+A('clipClr',-1)+'>—</button>'+
   CLIP_COLORS.map(function(x,i){return '<button class="clrb" style="background:'+x[1]+(c.clr===i?';box-shadow:0 0 0 2px var(--ac)':'')+'" aria-label="'+x[0]+'" title="'+x[0]+'"'+A('clipClr',i)+'></button>';}).join('')+'</div>';}
 export function clipHtml(c,r,pps){var m=c.m?M(c.m):null,on=S.sel.indexOf(c.id)>=0,tr=T(c.tr),x=c.start*pps,w=Math.max(2,cLen(c)*pps),
     st='left:'+x.toFixed(1)+'px;width:'+w.toFixed(1)+'px;top:'+r.y+'px;height:'+r.h+'px;',cls=(on?' on':'')+(tr.lock?' lkd':''),
@@ -169,17 +169,19 @@ export function titleAnimForm(c){var row=function(lb,key,list){var a=c[key]||{},
       '<input class="inp" type="number" min="0.1" max="5" step="0.1" data-in="tanimD" data-key="'+key+'" value="'+(a.d||ANIM_DEF)+'" aria-label="'+lb+'の長さ（秒）" style="width:64px"'+(k?'':' disabled')+'><span class="mu">秒</span></span></div>';};
   return '<div style="display:flex;flex-direction:column;gap:6px;padding:4px 0">'+row('登場','tin',TITLE_IN)+row('退場','tout',TITLE_OUT)+'</div>';}
 export function selTitle(){var c=primary();return c&&c.type==='title'?c:null;}
-export function inspector(){var L=S.sel.map(C).filter(Boolean),c=primary();
+/* インスペクタ：いちばん下に「クリップの色」 */
+export function inspector(){var r=inspector0(),c=primary();if(c)r.html+=fsec('clipclr','クリップの色',null,colorChips(c),1);return r;}
+function inspector0(){var L=S.sel.map(C).filter(Boolean),c=primary();
   if(!c)return {name:'',html:fsec('clip','クリップ',null,'')};
   var pair=L.length===2&&L[0].link&&L[0].link===L[1].link;
   if(L.length>1&&!pair){var tot=L.reduce(function(a,x){return a+cLen(x);},0);
     return {name:L.length+' 個を選択',html:fsec('clip','選んだクリップ',null,kv('数',L.length+' 個')+kv('合計の長さ',mmss(tot))+'<div class="row" style="gap:6px;flex-wrap:wrap;padding:8px 12px 2px">'+btn('削除','delSel','','s')+btn('リップル削除','rdel','','s')+btn(L.some(function(x){return x.link;})?'リンク解除':'リンク','lnk','','s')+btn('コピー','copy','','s')+'</div>')};}
   if(isShape(c))return {name:'図形',html:fsec('shape','図形',null,shapeForm(c),1)+fsec('motion','モーション・不透明度',null,motionForm(c),1)+fsec('tanim','アニメーション',null,titleAnimForm(c),1)+fsec('clip','クリップ',null,'<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="'+cLen(c).toFixed(1)+'" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div>')};
-  if(c.type==='title')return {name:'テロップ',html:fsec('motion','モーション・不透明度',null,titleMotion(c),1)+(c.st!=='credit'?fsec('tanim','アニメーション',null,titleAnimForm(c),1):'')+fsec('clip','テロップ',null,titleForm(c)+'<div class="fg"><span>クリップの色</span>'+colorChips(c)+'</div>')};
+  if(c.type==='title')return {name:'テロップ',html:fsec('motion','モーション・不透明度',null,titleMotion(c),1)+(c.st!=='credit'?fsec('tanim','アニメーション',null,titleAnimForm(c),1):'')+fsec('clip','テロップ',null,titleForm(c))};
   var m=c.m?M(c.m):null,a=pair?L.filter(function(x){return T(x.tr).kind==='a';})[0]:T(c.tr).kind==='a'?c:null,v=T(c.tr).kind==='v'?c:null;
   var info=kv('素材',h(m?m.n:c.label||'—'))+kv('トラック',c.tr+(a&&v?' / '+a.tr:''))+kv('開始',tc(c.start))+(c.type==='media'?kv('イン',tc(c.in))+kv('アウト',tc(c.out)):'')+kv('長さ',mmss(cLen(c)))+
     '<div class="row" style="gap:6px;flex-wrap:wrap;padding:8px 12px 2px">'+btn('再生ヘッドで分割','split','','s')+btn('削除','delSel','','s')+btn('リップル削除','rdel','','s')+(c.link||pair?btn('リンク解除','lnk','','s'):'')+'</div>';
-  var h2=fsec('clip','クリップ',null,info+'<div class="fg"><span>クリップの色</span>'+colorChips(c)+'</div>');
+  var h2=fsec('clip','クリップ',null,info);
   if(v&&v.type==='media')h2+=fsec('motion','モーション・不透明度',null,motionForm(v),1);
   if(v&&v.type==='adj')h2+=fsec('mask','範囲',null,maskForm(v),1);
   if(v&&(v.type==='adj'||m&&(m.k==='映像'||m.k==='画像')))h2+=fsec('color','色補正',null,colorForm(v),1);
