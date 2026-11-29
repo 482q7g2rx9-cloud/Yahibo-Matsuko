@@ -28,11 +28,7 @@ function points(k, w, h, c) {
   var off = k === 'oct' ? Math.PI / 8 : k === 'hex' ? 0 : -Math.PI / 2;
   if (k === 'hex') off = Math.PI / 6 - Math.PI / 2;
   for (var j = 0; j < sides; j++) { var b = off + j * 2 * Math.PI / sides; pts.push([Math.cos(b) * w / 2, Math.sin(b) * h / 2]); }
-  /* 三角形・五角形は、上下いっぱいに広げる */
-  if (k === 'tri' || k === 'pent') {
-    var ys = pts.map(function (p) { return p[1]; }), lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
-    pts = pts.map(function (p) { return [p[0], -h / 2 + (p[1] - lo) / (hi - lo) * h]; });
-  }
+  /* 幅と高さが同じなら正多角形（円に内接する形のまま。縦に引き伸ばさない） */
   return pts;
 }
 /** 角を丸めた多角形の道筋 */

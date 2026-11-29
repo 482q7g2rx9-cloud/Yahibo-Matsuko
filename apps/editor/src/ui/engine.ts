@@ -199,7 +199,8 @@ export function topTitles(t){var L=vTracks(),out=[];
   return out;}
 function topCanvas(c){var o=c.nextElementSibling;if(!o||!o.hasAttribute('data-progtop')){o=document.createElement('canvas');o.setAttribute('data-progtop','');o.style.cssText='position:absolute;pointer-events:none';c.parentNode.insertBefore(o,c.nextSibling);}
   o.style.left=c.offsetLeft+'px';o.style.top=c.offsetTop+'px';o.style.width=c.offsetWidth+'px';o.style.height=c.offsetHeight+'px';
-  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,w=Math.max(c.width,Math.round(r.width*d)),h=Math.max(c.height,Math.round(r.height*d));if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
+  /* 縦横の比はプレビューの canvas と同じにする（片方だけ大きくすると、図形やテロップがゆがむ） */
+  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,sc=Math.max(1,r.width*d/c.width),w=Math.round(c.width*sc),h=Math.round(c.height*sc);if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
 export function clearTops(){[].forEach.call(document.querySelectorAll('canvas[data-progtop]'),function(o){o.getContext('2d').clearRect(0,0,o.width,o.height);});}
 export function redrawProg(){if(X&&X.run&&!X.desk){clearTops();return;}var t=S.t.edit,tt=topTitles(t),skip={};tt.forEach(function(c){skip[c.id]=1;});
   [].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){drawFrame(c.getContext('2d'),c.width,c.height,t,skip);

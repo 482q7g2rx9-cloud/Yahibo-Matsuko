@@ -203,6 +203,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:14px;height:
 .ci .fm{position:absolute;left:0;right:0;top:18px;bottom:0;opacity:.95}
 .ci.title{background:#8fd3ee;border:1px solid #d9f3fc;display:flex;align-items:center;gap:4px;padding:0 6px;color:#06222f}
 .ci.title.on{background:#bfe9f8;box-shadow:inset 0 0 0 2px var(--wt)}
+.ci.title.shape{background:#f3c27a;border-color:#fbe4c2;color:#3a2400}
+.ci.title.shape.on{background:#f8dbab}
 .ci.adj{background:#b565d6;border:1px solid #e4b8f5;color:#26072f;padding:0 10px;line-height:18px}
 .ci.na{background:#8e6bd1;border:1px solid #cdb8f2;color:#14072e;padding:0 10px}
 .ci.bgm{background:repeating-linear-gradient(135deg,#1aa184 0 6px,#25bf98 6px 12px);border:1px solid #7fe0c4;color:#032a20;padding:0 10px}
@@ -7228,14 +7230,6 @@ function points(k, w, h2, c) {
     var b = off + j * 2 * Math.PI / sides;
     pts.push([Math.cos(b) * w / 2, Math.sin(b) * h2 / 2]);
   }
-  if (k === "tri" || k === "pent") {
-    var ys = pts.map(function(p) {
-      return p[1];
-    }), lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
-    pts = pts.map(function(p) {
-      return [p[0], -h2 / 2 + (p[1] - lo) / (hi - lo) * h2];
-    });
-  }
   return pts;
 }
 function roundPoly(cx, pts, r) {
@@ -7306,9 +7300,11 @@ function tickStep(pps) {
   return 600;
 }
 function clipHtml(c, r, pps) {
-  var m = c.m ? M(c.m) : null, on = S.sel.indexOf(c.id) >= 0, tr = T(c.tr), x = c.start * pps, w = Math.max(2, cLen(c) * pps), st = "left:" + x.toFixed(1) + "px;width:" + w.toFixed(1) + "px;top:" + r.y + "px;height:" + r.h + "px;", cls = (on ? " on" : "") + (tr.lock ? " lkd" : ""), fx = c.type === "title" || r.kind === "v" && c.type === "media" && (hasFx(c) || m && m.sample) ? '<span class="fxb" style="width:16px;height:12px;line-height:12px">fx</span>' : "", nm = h(c.type === "title" ? String(c.label || "").split("\n")[0] || "テキストを入力" : c.type === "adj" ? c.label : m ? m.n : "（素材なし）"), tip = ' title="' + nm + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + (c.link ? "（リンク）" : "") + '"', tm = linkBadge(c) + '<span class="trim l"></span><span class="trim r"></span>';
+  var m = c.m ? M(c.m) : null, on = S.sel.indexOf(c.id) >= 0, tr = T(c.tr), x = c.start * pps, w = Math.max(2, cLen(c) * pps), st = "left:" + x.toFixed(1) + "px;width:" + w.toFixed(1) + "px;top:" + r.y + "px;height:" + r.h + "px;", cls = (on ? " on" : "") + (tr.lock ? " lkd" : ""), fx = c.type === "title" || r.kind === "v" && c.type === "media" && (hasFx(c) || m && m.sample) ? '<span class="fxb" style="width:16px;height:12px;line-height:12px">fx</span>' : "", nm = h(isShape(c) ? (SHAPES.filter(function(x2) {
+    return x2[0] === (c.spK || "rect");
+  })[0] || [0, "図形"])[1] : c.type === "title" ? String(c.label || "").split("\n")[0] || "テキストを入力" : c.type === "adj" ? c.label : m ? m.n : "（素材なし）"), tip = ' title="' + nm + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + (c.link ? "（リンク）" : "") + '"', tm = linkBadge(c) + '<span class="trim l"></span><span class="trim r"></span>';
   if (r.kind === "v") {
-    if (c.type === "title") return '<div class="ci title' + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + "line-height:" + (r.h - 2) + 'px">' + fx + nm + tm + "</div>";
+    if (c.type === "title") return '<div class="ci title' + (isShape(c) ? " shape" : "") + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + "line-height:" + (r.h - 2) + 'px">' + fx + nm + tm + "</div>";
     if (c.type === "adj") return '<div class="ci adj' + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + "line-height:" + (r.h - 2) + 'px">' + nm + tm + "</div>";
     return '<div class="ci video' + cls + '" data-c="' + c.id + '"' + tip + ' style="' + st + '"><div class="chd">' + fx + nm + (c.link ? '<span class="lnk" aria-hidden="true">⛓</span>' : "") + "</div>" + (r.h >= 40 ? '<div class="fm" style="' + filmStyle(m) + '"></div>' : "") + tm + "</div>";
   }
@@ -9504,7 +9500,7 @@ function topCanvas(c) {
   o.style.top = c.offsetTop + "px";
   o.style.width = c.offsetWidth + "px";
   o.style.height = c.offsetHeight + "px";
-  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(c.width, Math.round(r.width * d)), h2 = Math.max(c.height, Math.round(r.height * d));
+  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = Math.max(1, r.width * d / c.width), w = Math.round(c.width * sc), h2 = Math.round(c.height * sc);
   if (o.width !== w || o.height !== h2) {
     o.width = w;
     o.height = h2;
