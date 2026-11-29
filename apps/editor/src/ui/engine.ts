@@ -181,7 +181,7 @@ export function drawTitle(cx,W,H,ti,t){
     if(txt)a.push({t:txt,st:cur});return a.length?a:[{t:'',st:null}];}
   function sfsOf(st){return st&&st.size?fs*st.size/100:fs;}
   function fontOf(st){if(st&&st.font)loadFont(st.font,st.weight,redrawProg);return titleFont(st&&st.font||ti.font,st&&st.weight||ti.weight,Math.round(sfsOf(st)));}
-  function lookOf(st){var L=st&&st.look?st.look:lk;if(st&&st.fill)L=Object.assign({},L||{},{fill:st.fill,fill2:undefined});return L;}
+  function lookOf(st){var L=st&&st.look?st.look:lk;if(st&&st.fill)L=Object.assign({},L||{},{fill:st.fill,fill2:undefined,stops:undefined});return L;}
   function segW(sg){cx.save();cx.font=fontOf(sg.st);var w=cx.measureText(sg.t).width;cx.restore();return w;}
   function lineW(i){return R?segsOf(i).reduce(function(a,sg){return a+segW(sg);},0):cx.measureText(lines[i]).width;}
   var tw=Math.max.apply(null,lines.map(function(l,i){return lineW(i);}).concat([0])),bh=lh*lines.length;

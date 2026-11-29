@@ -1229,6 +1229,18 @@ function darken(hex, k = 0.55) {
   const m = (v) => Math.round(v * (1 - k)).toString(16).padStart(2, "0");
   return "#" + m(r) + m(g) + m(b);
 }
+const METAL = [
+  ["金", "#c9922b"],
+  ["銀", "#9a9ea4"],
+  ["赤", "#d81e1e"],
+  ["紫", "#b52fd6"],
+  ["青", "#2b5fd9"],
+  ["緑", "#27c23a"],
+  ["黄", "#d9cf1f"]
+];
+function metalStops(c) {
+  return [[0, lighten(c, 0.75)], [0.44, lighten(c, 0.25)], [0.5, darken(c, 0.45)], [0.7, darken(c, 0.1)], [1, lighten(c, 0.5)]];
+}
 const pick = (names) => COLORS.filter((c) => names.includes(c[0]));
 const ROW = ["白", "黄", "ピンク", "赤", "緑", "水色", "青"];
 const ROW2 = ["黄", "ピンク", "オレンジ", "赤", "緑", "水色", "紫"];
@@ -1240,6 +1252,8 @@ const TITLE_PRESETS = [
   ...pick(ROW2).map(([n, c]) => ({ id: "white-" + n, name: "白・" + n + "ふち", look: { fill: "#ffffff", strokes: [[c, 0.24], [darken(c), 0.38]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "grad-" + n, name: n + "・グラデーション", look: { fill: lighten(c), fill2: c, strokes: [["#ffffff", 0.16], ["#202020", 0.32]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "glow-" + n, name: n + "・光る", look: { fill: "#ffffff", strokes: [[c, 0.1]], glow: [c, 0.55] } })),
+  /* メタリック：光って見える何色ものグラデーション、黒い細ふちと白い太ふち、斜体 */
+  ...METAL.map(([n, c]) => ({ id: "metal-" + n, name: n + "・メタリック", look: { fill: c, metal: true, slant: -0.18, strokes: [["#ffffff", 0.36], ["#1a1a1a", 0.12]], shadow: ["rgba(0,0,0,.45)", 0.06, 0.03, 0.05] } })),
   ...pick(ROW).map(([n, c]) => ({ id: "shadow-" + n, name: n + "・影", look: { fill: c, strokes: [["#000000", 0.12]], shadow: ["rgba(0,0,0,.85)", 0.18, 0.07, 0.09] } }))
 ];
 function presetById(id) {
@@ -1247,6 +1261,12 @@ function presetById(id) {
 }
 function drawLookText(cx, text, x, y, fs, look) {
   cx.save();
+  if (look.slant) {
+    cx.translate(x, y);
+    cx.transform(1, 0, look.slant, 1, 0, 0);
+    x = 0;
+    y = 0;
+  }
   cx.lineJoin = "round";
   cx.miterLimit = 2;
   const strokes = (look.strokes || []).slice().sort((a, b) => b[1] - a[1]);
@@ -1281,7 +1301,12 @@ function drawLookText(cx, text, x, y, fs, look) {
     noShadow();
   }
   let fill = look.fill;
-  if (look.fill2) {
+  const stops = look.metal && /^#[0-9a-f]{6}$/i.test(look.fill) ? metalStops(look.fill) : look.stops;
+  if (stops && stops.length) {
+    const g = cx.createLinearGradient(0, y - fs * 0.5, 0, y + fs * 0.5);
+    stops.forEach((st) => g.addColorStop(Math.max(0, Math.min(1, st[0])), st[1]));
+    fill = g;
+  } else if (look.fill2) {
     const g = cx.createLinearGradient(0, y - fs * 0.5, 0, y + fs * 0.5);
     g.addColorStop(0, look.fill);
     g.addColorStop(1, look.fill2);
@@ -10676,7 +10701,7 @@ function drawTitle(cx, W2, H, ti, t) {
   }
   function lookOf(st) {
     var L = st && st.look ? st.look : lk;
-    if (st && st.fill) L = Object.assign({}, L || {}, { fill: st.fill, fill2: void 0 });
+    if (st && st.fill) L = Object.assign({}, L || {}, { fill: st.fill, fill2: void 0, stops: void 0 });
     return L;
   }
   function segW(sg) {

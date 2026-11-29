@@ -14,6 +14,12 @@ export interface TitleLook {
   shadow?: [string, number, number, number];
   /** 光：[色, ぼかし] */
   glow?: [string, number];
+  /** 上から下へのグラデーション（いくつもの色）：[位置 0〜1, 色]。あれば fill・fill2 より優先 */
+  stops?: [number, string][];
+  /** メタリック：fill の色から、金属のように見えるグラデーションを作る（色を変えても同じ感じになる） */
+  metal?: boolean;
+  /** 斜め（横へのずらし。-0.2 なら右へ傾く斜体） */
+  slant?: number;
 }
 
 export interface TitlePreset {
@@ -40,6 +46,14 @@ function darken(hex: string, k = 0.55): string {
   return '#' + m(r) + m(g) + m(b);
 }
 
+/* メタリックの色（金・銀・赤・紫・青・緑・黄） */
+const METAL: [string, string][] = [
+  ['金', '#c9922b'], ['銀', '#9a9ea4'], ['赤', '#d81e1e'], ['紫', '#b52fd6'], ['青', '#2b5fd9'], ['緑', '#27c23a'], ['黄', '#d9cf1f'],
+];
+/** 金属のように見えるグラデーション：上は明るく、真ん中で一度暗くなり、下でまた少し明るくなる */
+function metalStops(c: string): [number, string][] {
+  return [[0, lighten(c, 0.75)], [0.44, lighten(c, 0.25)], [0.5, darken(c, 0.45)], [0.7, darken(c, 0.1)], [1, lighten(c, 0.5)]];
+}
 const pick = (names: string[]) => COLORS.filter((c) => names.includes(c[0]));
 const ROW = ['白', '黄', 'ピンク', '赤', '緑', '水色', '青'];
 const ROW2 = ['黄', 'ピンク', 'オレンジ', '赤', '緑', '水色', '紫'];
@@ -53,6 +67,8 @@ export const TITLE_PRESETS: TitlePreset[] = [
   ...pick(ROW2).map(([n, c]) => ({ id: 'white-' + n, name: '白・' + n + 'ふち', look: { fill: '#ffffff', strokes: [[c, 0.24], [darken(c), 0.38]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'grad-' + n, name: n + '・グラデーション', look: { fill: lighten(c), fill2: c, strokes: [['#ffffff', 0.16], ['#202020', 0.32]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'glow-' + n, name: n + '・光る', look: { fill: '#ffffff', strokes: [[c, 0.1]] as Stroke[], glow: [c, 0.55] as [string, number] } })),
+  /* メタリック：光って見える何色ものグラデーション、黒い細ふちと白い太ふち、斜体 */
+  ...METAL.map(([n, c]) => ({ id: 'metal-' + n, name: n + '・メタリック', look: { fill: c, metal: true, slant: -0.18, strokes: [['#ffffff', 0.36], ['#1a1a1a', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.45)', 0.06, 0.03, 0.05] as [string, number, number, number] } })),
   ...pick(ROW).map(([n, c]) => ({ id: 'shadow-' + n, name: n + '・影', look: { fill: c, strokes: [['#000000', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.85)', 0.18, 0.07, 0.09] as [string, number, number, number] } })),
 ];
 
@@ -63,6 +79,13 @@ export function presetById(id: string | undefined): TitlePreset | undefined {
 /** 1行の文字をスタイルで描く。x・y は文字の基準点（textAlign・textBaseline は呼ぶ側で決める）、fs は文字の大きさ（px） */
 export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: number, y: number, fs: number, look: TitleLook): void {
   cx.save();
+  /* 斜体：文字の基準点を中心に、横へずらす */
+  if (look.slant) {
+    cx.translate(x, y);
+    cx.transform(1, 0, look.slant, 1, 0, 0);
+    x = 0;
+    y = 0;
+  }
   cx.lineJoin = 'round';
   cx.miterLimit = 2;
   const strokes = (look.strokes || []).slice().sort((a, b) => b[1] - a[1]);
@@ -98,7 +121,12 @@ export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: numb
     noShadow();
   }
   let fill: string | CanvasGradient = look.fill;
-  if (look.fill2) {
+  const stops = look.metal && /^#[0-9a-f]{6}$/i.test(look.fill) ? metalStops(look.fill) : look.stops;
+  if (stops && stops.length) {
+    const g = cx.createLinearGradient(0, y - fs * 0.5, 0, y + fs * 0.5);
+    stops.forEach((st) => g.addColorStop(Math.max(0, Math.min(1, st[0])), st[1]));
+    fill = g;
+  } else if (look.fill2) {
     const g = cx.createLinearGradient(0, y - fs * 0.5, 0, y + fs * 0.5);
     g.addColorStop(0, look.fill);
     g.addColorStop(1, look.fill2);
