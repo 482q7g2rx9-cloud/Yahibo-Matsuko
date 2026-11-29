@@ -140,7 +140,7 @@ export function colorForm(c){var ls=cubeState(c),L=c.ccLut;
 export function shapeForm(c){var k=sv(c,'spK'),chk='<input type="checkbox" data-in="fxChk" data-cid="'+c.id+'" data-k="spFillOn"'+(+sv(c,'spFillOn')?' checked':'')+' aria-label="塗りつぶす" style="justify-self:start">';
   return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="'+c.id+'" data-k="spK" aria-label="図形の形">'+SHAPES.map(function(x){return '<option value="'+x[0]+'"'+(k===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+
     numRow('幅',c,'spW')+numRow('高さ',c,'spH')+(k!=='circle'?numRow('角丸',c,'spR'):'')+(k==='star'?numRow('先の数',c,'spN')+numRow('内側の大きさ',c,'spIn'):k==='poly'?numRow('頂点の数',c,'spN'):'')+
-    '<div class="fg"><span>塗りつぶし</span>'+chk+'</div>'+colorRow('塗りの色',c,'spFill')+numRow('線の太さ',c,'spSW')+colorRow('線の色',c,'spStroke');}
+    '<div class="fg"><span>塗りつぶし</span>'+chk+'</div>'+colorRow('塗りの色',c,'spFill')+numRow('ストロークの太さ',c,'spSW')+colorRow('ストロークの色',c,'spStroke');}
 /* 調整レイヤーの範囲：幅・高さ（画面に対する %）と中心の位置（キーフレームで動かせる） */
 export function maskForm(c){return numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y');}
 /* スタイル（deco.ts）の欄：色・選択・チェックの行 */

@@ -10,7 +10,7 @@ import { A, h } from './util';
 export var SHAPES = [
   ['rect', '四角形'], ['tri', '三角形'], ['pent', '五角形'], ['hex', '六角形'], ['oct', '八角形'], ['star', '星'], ['circle', '円'], ['diamond', 'ひし形'], ['poly', '多角形'],
 ];
-export var SHAPE_DEF = { spK: 'rect', spW: 420, spH: 420, spR: 0, spSW: 0, spFill: '#ffffff', spStroke: '#000000', spFillOn: 1, spN: 5, spIn: 45 };
+export var SHAPE_DEF = { spK: 'rect', spW: 420, spH: 420, spR: 0, spSW: 0, spFill: '#ffffff', spStroke: '#ffffff', spFillOn: 1, spN: 5, spIn: 45 };
 export function sv(c, k) { var v = c && c[k]; return v == null || v === '' ? SHAPE_DEF[k] : v; }
 export function isShape(c) { return !!c && c.type === 'title' && c.st === 'shape'; }
 
@@ -55,7 +55,8 @@ export function drawShape(cx, W, H, c) {
   if (kind === 'circle') cx.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
   else roundPoly(cx, points(kind, w, hh, c), Math.max(0, sv(c, 'spR') * k));
   if (+sv(c, 'spFillOn')) { cx.fillStyle = sv(c, 'spFill'); cx.fill(); }
-  if (sw > 0) { cx.lineWidth = sw; cx.lineJoin = 'round'; cx.strokeStyle = sv(c, 'spStroke'); cx.stroke(); }
+  /* ストローク（図形の線）：角丸がなければ角をとがらせる（丸い角にすると、ぼやけて見える） */
+  if (sw > 0) { cx.lineWidth = sw; cx.lineJoin = sv(c, 'spR') > 0 || kind === 'circle' ? 'round' : 'miter'; cx.miterLimit = 20; cx.strokeStyle = sv(c, 'spStroke'); cx.stroke(); }
   cx.restore();
 }
 /** 図形の範囲（アニメーションの中心・ワイプの範囲） */

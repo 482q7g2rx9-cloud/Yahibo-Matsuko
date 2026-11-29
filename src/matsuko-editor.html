@@ -7203,7 +7203,7 @@ var SHAPES = [
   ["diamond", "ひし形"],
   ["poly", "多角形"]
 ];
-var SHAPE_DEF = { spK: "rect", spW: 420, spH: 420, spR: 0, spSW: 0, spFill: "#ffffff", spStroke: "#000000", spFillOn: 1, spN: 5, spIn: 45 };
+var SHAPE_DEF = { spK: "rect", spW: 420, spH: 420, spR: 0, spSW: 0, spFill: "#ffffff", spStroke: "#ffffff", spFillOn: 1, spN: 5, spIn: 45 };
 function sv(c, k) {
   var v = c && c[k];
   return v == null || v === "" ? SHAPE_DEF[k] : v;
@@ -7270,7 +7270,8 @@ function drawShape(cx, W, H, c) {
   }
   if (sw > 0) {
     cx.lineWidth = sw;
-    cx.lineJoin = "round";
+    cx.lineJoin = sv(c, "spR") > 0 || kind === "circle" ? "round" : "miter";
+    cx.miterLimit = 20;
     cx.strokeStyle = sv(c, "spStroke");
     cx.stroke();
   }
@@ -7522,7 +7523,7 @@ function shapeForm(c) {
   var k = sv(c, "spK"), chk = '<input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="spFillOn"' + (+sv(c, "spFillOn") ? " checked" : "") + ' aria-label="塗りつぶす" style="justify-self:start">';
   return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spK" aria-label="図形の形">' + SHAPES.map(function(x) {
     return '<option value="' + x[0] + '"' + (k === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("線の太さ", c, "spSW") + colorRow("線の色", c, "spStroke");
+  }).join("") + "</select></div>" + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("ストロークの太さ", c, "spSW") + colorRow("ストロークの色", c, "spStroke");
 }
 function maskForm(c) {
   return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
@@ -9503,7 +9504,7 @@ function topCanvas(c) {
   o.style.top = c.offsetTop + "px";
   o.style.width = c.offsetWidth + "px";
   o.style.height = c.offsetHeight + "px";
-  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(1, Math.round(r.width * d)), h2 = Math.max(1, Math.round(r.height * d));
+  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, w = Math.max(c.width, Math.round(r.width * d)), h2 = Math.max(c.height, Math.round(r.height * d));
   if (o.width !== w || o.height !== h2) {
     o.width = w;
     o.height = h2;
