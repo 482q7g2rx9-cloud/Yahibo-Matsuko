@@ -6,7 +6,7 @@ Matsuko Editor（デスクトップ版）を、署名つきのインストーラ
 
 - `v` で始まるタグ（例：`v0.2.0`）を push すると、GitHub Actions（`.github/workflows/editor.yml`）が 4 種類のアプリをビルドし、Releases にインストーラーを置く。
 - 版の番号はタグから取る（`tauri.conf.json` の `version` は、タグのないビルドで使う）。
-- 自動更新：アプリは `https://github.com/482q7g2rx9-cloud/Yahibo-Matsuko/releases/latest/download/latest.json` を見て、新しい版があれば知らせる。更新のファイルは署名を確かめてから入れる。
+- 自動更新：アプリは `https://github.com/marimonokeshin/Yahibo-Matsuko/releases/latest/download/latest.json` を見て、新しい版があれば知らせる。更新のファイルは署名を確かめてから入れる。
 - 署名や鍵は、リポジトリの Secrets / Variables にあるときだけ使う。ないときは、署名のないビルド・更新の機能のないビルドになる（ビルドは通る）。
 
 | 設定する場所 | 名前 | 中身 | ないとき |
