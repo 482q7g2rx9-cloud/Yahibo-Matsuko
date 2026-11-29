@@ -22,7 +22,7 @@ export function saveP(){historyTick();clearTimeout(saveTimer);if(HOST){if(HOST.p
 export var HIST, REDO;
 export function snap(){return JSON.stringify({tracks:P.tracks,clips:P.clips,pin:P.pin,pout:P.pout,bins:P.bins||[],media:P.media.map(function(m){return [m.id,m.inP,m.outP,m.rate,m.r,m.marks,m.bin];})});}
 export function mark(){HIST.push(snap());if(HIST.length>100)HIST.shift();REDO=[];}
-export function restore(s){var o=JSON.parse(s);P.tracks=o.tracks;P.clips=o.clips;P.pin=o.pin;P.pout=o.pout;P.bins=o.bins||[];o.media.forEach(function(a){var m=M(a[0]);if(m){m.inP=a[1];m.outP=a[2];m.rate=a[3];m.r=a[4];m.marks=a[5];if(a[6])m.bin=a[6];else delete m.bin;}});S.sel=S.sel.filter(function(id){return !!C(id);});}
+export function restore(s){var o=JSON.parse(s);P.tracks=o.tracks;P.clips=o.clips;P.pin=o.pin;P.pout=o.pout;P.bins=o.bins||[];o.media.forEach(function(a){var m=M(a[0]);if(m){/* 記録のときになかった値は null になっているので、消す（null のまま保存すると、デスクトップ版の書き出しが読めない） */['inP','outP','rate','r','marks'].forEach(function(k,i){var v=a[i+1];if(v==null)delete m[k];else m[k]=v;});if(a[6])m.bin=a[6];else delete m.bin;}});S.sel=S.sel.filter(function(id){return !!C(id);});}
 export function undo(){if(!HIST.length)return toast('元に戻せる操作はありません');REDO.push(snap());restore(HIST.pop());changed();toast('元に戻しました');}
 export function redo(){if(!REDO.length)return toast('やり直せる操作はありません');HIST.push(snap());restore(REDO.pop());changed();toast('やり直しました');}
 export function changed(){clampProg();saveP();draw();}

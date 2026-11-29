@@ -1823,11 +1823,11 @@ function restore(s) {
   o.media.forEach(function(a) {
     var m = M(a[0]);
     if (m) {
-      m.inP = a[1];
-      m.outP = a[2];
-      m.rate = a[3];
-      m.r = a[4];
-      m.marks = a[5];
+      ["inP", "outP", "rate", "r", "marks"].forEach(function(k, i) {
+        var v = a[i + 1];
+        if (v == null) delete m[k];
+        else m[k] = v;
+      });
       if (a[6]) m.bin = a[6];
       else delete m.bin;
     }

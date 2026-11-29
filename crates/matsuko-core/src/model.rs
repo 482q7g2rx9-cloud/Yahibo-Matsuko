@@ -1,20 +1,42 @@
 //! プロジェクトの型（保存形式 v2）。JSON の項目名はブラウザ版（src/matsuko-editor.html の P）に合わせる。
 //! タイムラインの仕様は docs/timeline-spec.md。
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// null を既定値として読む（ブラウザ版の「元に戻す」で、ない値が null になって保存されていたことがある）
+fn nd<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
+/// キーフレーム：null の項目は読み飛ばす
+fn kf_nd<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<std::collections::BTreeMap<String, Vec<crate::keyframes::Kf>>>, D::Error> {
+    let m = Option::<std::collections::BTreeMap<String, Option<Vec<crate::keyframes::Kf>>>>::deserialize(d)?;
+    Ok(m.map(|m| {
+        m.into_iter()
+            .filter_map(|(k, v)| v.map(|v| (k, v)))
+            .collect()
+    }))
+}
 
 /// 1つの番組（プロジェクト）
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Project {
     /// 保存形式の版（2）
+    #[serde(deserialize_with = "nd")]
     pub v: u32,
     /// 見本プロジェクトなら 1
+    #[serde(deserialize_with = "nd")]
     pub sample: u8,
+    #[serde(deserialize_with = "nd")]
     pub media: Vec<Media>,
     /// トラック。画面の上から V3, V2, V1, A1, A2, A3 の順
+    #[serde(deserialize_with = "nd")]
     pub tracks: Vec<Track>,
     /// すべてのトラックのクリップ
+    #[serde(deserialize_with = "nd")]
     pub clips: Vec<Clip>,
     /// 書き出し範囲のイン点（秒）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -41,24 +63,27 @@ pub enum TrackKind {
 #[serde(default)]
 pub struct Track {
     /// V1・A1 など
+    #[serde(deserialize_with = "nd")]
     pub id: String,
+    #[serde(deserialize_with = "nd")]
     pub kind: TrackKind,
     /// 画面上の高さ（px）
+    #[serde(deserialize_with = "nd")]
     pub h: f64,
     /// 補足の名前（「テロップ」「BGM」など）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// 映像トラックを表示しない
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "std::ops::Not::not")]
     pub hide: bool,
     /// 編集できないようにする
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "std::ops::Not::not")]
     pub lock: bool,
     /// 音声トラックを鳴らさない
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "std::ops::Not::not")]
     pub mute: bool,
     /// 音声トラックのソロ（ソロのトラックがあれば、ソロだけを鳴らす）
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "std::ops::Not::not")]
     pub solo: bool,
 }
 
@@ -66,18 +91,25 @@ pub struct Track {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Media {
+    #[serde(deserialize_with = "nd")]
     pub id: String,
     /// 表示名
+    #[serde(deserialize_with = "nd")]
     pub n: String,
     /// 種別：「映像」「音声」「テイク」「画像」「台本」
+    #[serde(deserialize_with = "nd")]
     pub k: String,
     /// 長さ（秒）。画像は 0
+    #[serde(deserialize_with = "nd")]
     pub d: f64,
     /// 記号（V-01 など）
+    #[serde(deserialize_with = "nd")]
     pub c: String,
     /// 権利の状態：ok / wn / free / own
+    #[serde(deserialize_with = "nd")]
     pub r: String,
     /// ファイル名
+    #[serde(deserialize_with = "nd")]
     pub f: String,
     /// ソースモニターのイン点・アウト点（秒）
     #[serde(rename = "inP", skip_serializing_if = "Option::is_none")]
@@ -85,12 +117,13 @@ pub struct Media {
     #[serde(rename = "outP", skip_serializing_if = "Option::is_none")]
     pub out_point: Option<f64>,
     /// 無音などの不要部分
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "Vec::is_empty")]
     pub marks: Vec<Mark>,
     /// 読み込んだファイルなら 1（見本は 0）
+    #[serde(deserialize_with = "nd")]
     pub file: u8,
     /// 映像の素材に音声がないとき 1
-    #[serde(rename = "noAudio")]
+    #[serde(deserialize_with = "nd", rename = "noAudio")]
     pub no_audio: u8,
     /// デスクトップ版：素材ファイルのフルパスと、プロジェクトフォルダーからの相対パス（`/` 区切り）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,7 +131,7 @@ pub struct Media {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rel: Option<String>,
     /// 表示用の色（ファイルのない見本の素材は、書き出しでこの色の画面になる）
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "nd", skip_serializing_if = "Vec::is_empty")]
     pub col: Vec<String>,
 }
 
@@ -119,7 +152,9 @@ pub enum ClipType {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Transition {
+    #[serde(deserialize_with = "nd")]
     pub k: String,
+    #[serde(deserialize_with = "nd")]
     pub d: f64,
 }
 
@@ -127,18 +162,21 @@ pub struct Transition {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Clip {
+    #[serde(deserialize_with = "nd")]
     pub id: String,
     /// 置いているトラックの id
+    #[serde(deserialize_with = "nd")]
     pub tr: String,
-    #[serde(rename = "type")]
+    #[serde(deserialize_with = "nd", rename = "type")]
     pub kind: ClipType,
     /// タイムライン上の開始（秒）
+    #[serde(deserialize_with = "nd")]
     pub start: f64,
     /// 素材の中の開始（秒）。テロップなどは 0 からの長さ
-    #[serde(rename = "in")]
+    #[serde(deserialize_with = "nd", rename = "in")]
     pub src_in: f64,
     /// 素材の中の終了（秒）
-    #[serde(rename = "out")]
+    #[serde(deserialize_with = "nd", rename = "out")]
     pub src_out: f64,
     /// 素材の id（type が media のとき）
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -176,7 +214,7 @@ pub struct Clip {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sz: Option<String>,
     /// キーフレーム（M6）：x・y・scale・rot・op ごとの列（時刻は素材の秒）
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "kf_nd", skip_serializing_if = "Option::is_none")]
     pub kf: Option<std::collections::BTreeMap<String, Vec<crate::keyframes::Kf>>>,
     /// エフェクト（M6）：ぼかし（1080p の画面での px）、モザイクの大きさ（同）、周辺を暗く（0〜100）
     #[serde(rename = "fxBlur", skip_serializing_if = "Option::is_none")]
@@ -262,10 +300,14 @@ impl Clip {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Mark {
+    #[serde(deserialize_with = "nd")]
     pub a: f64,
+    #[serde(deserialize_with = "nd")]
     pub b: f64,
+    #[serde(deserialize_with = "nd")]
     pub k: String,
     /// 削除にしたら true
+    #[serde(deserialize_with = "nd")]
     pub done: bool,
 }
 
@@ -278,5 +320,16 @@ impl Project {
     }
     pub fn track(&self, id: &str) -> Option<&Track> {
         self.tracks.iter().find(|t| t.id == id)
+    }
+}
+
+#[cfg(test)]
+mod null_tests {
+    use super::*;
+    #[test]
+    fn nulls_from_undo_are_read_as_empty() {
+        let p = Project::from_json(r#"{"v":2,"media":[{"id":"m1","n":"a","k":"映像","d":3,"r":"ok","marks":null,"col":null,"inP":null,"outP":null}],"tracks":[{"id":"V1","kind":"v","h":null}],"clips":[{"id":"c1","tr":"V1","type":"title","start":0,"in":0,"out":2,"kf":{"x":null,"y":[{"t":0,"v":1}]},"label":null}]}"#).unwrap();
+        assert!(p.media[0].marks.is_empty());
+        assert_eq!(p.clips[0].kf.as_ref().unwrap().len(), 1);
     }
 }
