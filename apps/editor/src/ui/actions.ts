@@ -79,6 +79,8 @@ ACT={
   selAll:function(){S.sel=P.clips.filter(function(c){return !locked(c);}).map(function(c){return c.id;});draw();},
   lnk:function(){toggleLink();},
   snapT:function(){S.snap=!S.snap;draw();toast('スナップを'+(S.snap?'オンにしました':'オフにしました'));},
+  /* クリップの色：選んでいるクリップ（リンクしたものも）に。-1 で元の色 */
+  clipClr:function(v){var n=+v,L=S.sel.map(C).filter(Boolean);if(!L.length)return;mark();L.forEach(function(c){if(n<0)delete c.clr;else c.clr=n;});changed();},
   thUp:function(){trackH(12);},thDn:function(){trackH(-12);},
   zin:function(){zoomTo((S.pps||10)*1.5);},zout:function(){zoomTo((S.pps||10)/1.5);},zfit:function(){fitZoom();drawTL();},
   addTrk:function(){var b=document.querySelector('[data-a="addTrk"]'),r=b?b.getBoundingClientRect():{left:300,bottom:300};openCx(r.left,r.bottom,[['映像トラックを追加','addV'],['音声トラックを追加','addA']]);},

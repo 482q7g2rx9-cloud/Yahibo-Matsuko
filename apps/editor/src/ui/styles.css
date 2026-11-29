@@ -509,3 +509,4 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 .fxline{position:fixed;height:2px;background:var(--ac);z-index:50;pointer-events:none}
 .fxmoving{opacity:.5}
 body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!important}
+.clrb{width:22px;height:22px;border-radius:4px;border:1px solid var(--bd2);padding:0;cursor:pointer}
