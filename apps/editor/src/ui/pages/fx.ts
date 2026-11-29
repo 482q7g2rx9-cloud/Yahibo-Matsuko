@@ -22,6 +22,7 @@ import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
 import { insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
+import { fxApply } from '../colorUI';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
@@ -195,8 +196,28 @@ function onDown(e) {
   addEventListener('pointermove', mv2); addEventListener('pointerup', up2);
 }
 
+/* 一覧のエフェクトを、エフェクトコントロール（右のパネル）かプレビューへドラッグして付ける */
+function onLibDown(e) {
+  if (S.page !== 'fx' || e.button !== 0) return;
+  var it = e.target.closest && e.target.closest('[data-a="fxApply"]'); if (!it) return;
+  var id = it.dataset.v, x0 = e.clientX, y0 = e.clientY, gh = null, over = null;
+  var target = function (ev) { var el = document.elementFromPoint(ev.clientX, ev.clientY); return el && el.closest('.pc .mon, .pn.r:not(.insc), .pn.r.insc'); };
+  var mv = function (ev) {
+    if (!gh) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 6) return; gh = document.createElement('div'); gh.className = 'fxgh'; gh.textContent = it.innerText; document.body.appendChild(gh); }
+    gh.style.left = ev.clientX + 12 + 'px'; gh.style.top = ev.clientY + 8 + 'px';
+    var t = target(ev); if (t !== over) { if (over) over.classList.remove('fxdrop'); over = t; if (over) over.classList.add('fxdrop'); }
+  };
+  var up = function (ev) {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+    if (!gh) return; gh.remove(); if (over) over.classList.remove('fxdrop');
+    if (target(ev)) { S.fx = id; fxApply(fxClip(), id); }
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
+
 export function init() {
   document.addEventListener('pointerdown', onDown);
+  document.addEventListener('pointerdown', onLibDown);
   R.fx = function () {
     var c = fxClip(), after = S.ba !== 'before';
     E.noFx = after || !c ? null : c.id;

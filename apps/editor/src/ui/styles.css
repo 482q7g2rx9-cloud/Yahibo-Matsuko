@@ -498,3 +498,7 @@ body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!impor
 /* トラックの高さを変えるつまみ（見出しの下の端） */
 .tl2 .trsz{position:absolute;left:0;right:0;height:6px;z-index:3;cursor:ns-resize}
 .tl2 .trsz:hover{background:var(--ac);opacity:.5}
+
+/* エフェクトをドラッグしているとき */
+.fxgh{position:fixed;z-index:50;pointer-events:none;padding:4px 10px;border-radius:4px;background:var(--ac);color:#fff;font-size:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.fxdrop{outline:2px dashed var(--ac);outline-offset:-2px}
