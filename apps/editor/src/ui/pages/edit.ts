@@ -87,7 +87,14 @@ export function drawTL(){var w=document.querySelector('[data-tlwrap]');if(!w)ret
 export var PROPS;
 /* テロップの文字サイズ（1080p の画面での px）。まだ決めていなければ、前の「小・中・大」から */
 export var TITLE_PX={'小':45,'中':59,'大':81};
-export function propVal(c,key){if(KF_PROPS.indexOf(key)>=0&&c.kf)return +valueAt(c,key,S.t.edit).toFixed(3);if(key.slice(0,2)==='cc'&&key!=='ccLutAmt'&&c.type==='adj'){var cp=colorOf(c);return cp&&cp[key]!=null?cp[key]:0;}if(key==='xd')return c.xin&&c.xin.d||1;if(key==='fsz'&&c.fsz==null)return TITLE_PX[c.sz||'中']||59;if(key==='spSz')return Math.max(sv(c,'spW'),sv(c,'spH'));return c[key]==null?PROPS[key].def:c[key];}
+/* テロップのスタイルのふち（look.strokes：[色, 太さ（文字の大きさに対する割合）]）。ふちは外側ほど太く重ねて描くので、
+   見える太さは、内側のふちは太さの半分、外側のふちは内側との差の半分。インスペクタでは見える太さ（1080p の px）で変える */
+function rings(c){var L=(c.look&&c.look.strokes||[]).map(function(s,i){return {s:s,i:i};});L.sort(function(a,b){return a.s[1]-b.s[1];});return L;}
+function titlePx(c){return c.fsz||TITLE_PX[c.sz||'中']||59;}
+function ringVal(c,n){var L=rings(c),r=L[n];if(!r)return 0;var prev=n>0?L[n-1].s[1]:0;return +((r.s[1]-prev)/2*titlePx(c)).toFixed(1);}
+function setRing(c,n,v){var L=rings(c);if(!L[n])return;var vis=L.map(function(r,i){return (r.s[1]-(i>0?L[i-1].s[1]:0))/2;});vis[n]=Math.max(0,v)/titlePx(c);var acc=0;L.forEach(function(r,i){acc+=vis[i]*2;c.look.strokes[r.i]=[r.s[0],+acc.toFixed(4)];});}
+export function ringRows(c){var L=rings(c);if(!L.length)return '';if(L.length===1)return numRow('ふちの太さ',c,'bw1');return numRow('内側のふちの太さ',c,'bw1')+numRow('外側のふちの太さ',c,'bw2');}
+export function propVal(c,key){if(key==='bw1'||key==='bw2')return ringVal(c,key==='bw1'?0:1);if(KF_PROPS.indexOf(key)>=0&&c.kf)return +valueAt(c,key,S.t.edit).toFixed(3);if(key.slice(0,2)==='cc'&&key!=='ccLutAmt'&&c.type==='adj'){var cp=colorOf(c);return cp&&cp[key]!=null?cp[key]:0;}if(key==='xd')return c.xin&&c.xin.d||1;if(key==='fsz'&&c.fsz==null)return TITLE_PX[c.sz||'中']||59;if(key==='spSz')return Math.max(sv(c,'spW'),sv(c,'spH'));return c[key]==null?PROPS[key].def:c[key];}
 export function propPct(key,v){var p=PROPS[key];return Math.max(0,Math.min(100,(v-p.min)/(p.max-p.min)*100));}
 export function propTxt(key,v){return (+v).toFixed(PROPS[key].dec);}
 export function numRow(label,c,key){var p=PROPS[key],v=propVal(c,key),id=c.id;
@@ -101,6 +108,9 @@ export function motionForm(c){return numRow('位置 X',c,'x')+numRow('位置 Y',
   '<div class="row" style="justify-content:flex-end;padding-top:8px">'+btn('元に戻す','mreset',c.id,'s')+'</div>';}
 /* 値を変えて、同じ値を表示している部品（スライダー・数値）をそろえる */
 export function setProp(cid,key,v){var c=hostById(cid),p=PROPS[key];if(!c||!p||isNaN(v))return;if(key==='fin'||key==='fout')v=Math.min(v,Math.max(0,cLen(c)-(key==='fin'?fades(c)[1]:fades(c)[0])));v=Math.round(Math.max(p.min,Math.min(p.max,v))/p.step)*p.step;v=+v.toFixed(3);if(key.slice(0,2)==='cc')fillAdj(c);if(key==='xd'){if(c.xin)c.xin.d=v;drawTL();redrawProg();saveP();return;}
+  if(key==='bw1'||key==='bw2'){if(!c.look)return;setRing(c,key==='bw1'?0:1,v);
+    [].forEach.call(document.querySelectorAll('[data-k="'+key+'"][data-cid="'+cid+'"]'),function(x){if(x.tagName==='INPUT'&&x.type==='range'){x.value=v;x.style.setProperty('--p',propPct(key,v)+'%');}else if(x.hasAttribute('data-hot')){x.firstChild.nodeValue=propTxt(key,v);x.setAttribute('aria-valuenow',v);}});
+    redrawProg();saveP();return;}
   /* サイズ：幅と高さを、縦横の比を保ったまま一緒に変える（長いほうの辺の長さ） */
   if(key==='spSz'){var w0=sv(c,'spW'),h0=sv(c,'spH'),r=v/Math.max(w0,h0);c.spW=Math.max(4,Math.round(w0*r));c.spH=Math.max(4,Math.round(h0*r));
     ['spSz','spW','spH'].forEach(function(k2){var v2=propVal(c,k2);[].forEach.call(document.querySelectorAll('[data-k="'+k2+'"][data-cid="'+cid+'"]'),function(x){if(x.tagName==='INPUT'&&x.type==='range'){x.value=v2;x.style.setProperty('--p',propPct(k2,v2)+'%');}else if(x.hasAttribute('data-hot')){x.firstChild.nodeValue=propTxt(k2,v2);x.setAttribute('aria-valuenow',v2);}});});
@@ -125,6 +135,7 @@ export function titleForm(c){return '<div style="display:flex;flex-direction:col
   numRow('行間',c,'lh')+numRow('文字の間隔',c,'ls')+
   /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>'+(c.look&&!presetById(c.lookId)?'<option value="custom" selected>カスタム</option>':'')+TITLE_PRESETS.map(function(p){return '<option value="'+p.id+'"'+(c.look&&c.lookId===p.id?' selected':'')+'>'+h(p.name)+'</option>';}).join('')+'</select></div>'+
+  ringRows(c)+
   '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div>'+
   '<div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="'+cLen(c).toFixed(1)+'" aria-label="長さ（秒）"></div>'+
   '<div class="row" style="gap:8px">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div></div>';}
@@ -231,7 +242,7 @@ PROPS={fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,ste
   cpL:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpR:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpT:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpB:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},
   mkX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkW:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkH:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkF:{min:0,max:200,step:1,unit:'px',def:20,dec:0},
   grOp:{min:0,max:100,step:1,unit:'%',def:0,dec:0},grAng:{min:0,max:360,step:1,unit:'°',def:90,dec:0},bvW:{min:0,max:60,step:0.5,unit:'px',def:0,dec:1},bvL:{min:0,max:100,step:1,unit:'%',def:60,dec:0},maskH:{min:2,max:100,step:1,unit:'%',def:100,dec:0},
-  spW:{min:4,max:3840,step:2,unit:'px',def:420,dec:0},spH:{min:4,max:2160,step:2,unit:'px',def:420,dec:0},spR:{min:0,max:500,step:1,unit:'px',def:0,dec:0},spSW:{min:0,max:540,step:0.5,unit:'px',def:0,dec:1},spSz:{min:4,max:3840,step:2,unit:'px',def:420,dec:0},mb:{min:0,max:360,step:1,unit:'°',def:180,dec:0},rbA:{min:0,max:100,step:1,unit:'%',def:0,dec:0},rbX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},rbY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},lbR:{min:0,max:100,step:0.5,unit:'px',def:0,dec:1},grX:{min:-100,max:100,step:0.5,unit:'%',def:0,dec:1},grY:{min:-100,max:100,step:0.5,unit:'%',def:0,dec:1},grS:{min:5,max:400,step:1,unit:'%',def:100,dec:0},grAo:{min:0,max:100,step:1,unit:'%',def:100,dec:0},grBo:{min:0,max:100,step:1,unit:'%',def:100,dec:0},spN:{min:3,max:64,step:1,unit:'',def:5,dec:0},spIn:{min:5,max:95,step:1,unit:'%',def:45,dec:0}};
+  spW:{min:4,max:3840,step:2,unit:'px',def:420,dec:0},spH:{min:4,max:2160,step:2,unit:'px',def:420,dec:0},spR:{min:0,max:500,step:1,unit:'px',def:0,dec:0},spSW:{min:0,max:540,step:0.5,unit:'px',def:0,dec:1},spSz:{min:4,max:3840,step:2,unit:'px',def:420,dec:0},mb:{min:0,max:360,step:1,unit:'°',def:180,dec:0},bw1:{min:0,max:40,step:0.5,unit:'px',def:0,dec:1},bw2:{min:0,max:40,step:0.5,unit:'px',def:0,dec:1},rbA:{min:0,max:100,step:1,unit:'%',def:0,dec:0},rbX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},rbY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},lbR:{min:0,max:100,step:0.5,unit:'px',def:0,dec:1},grX:{min:-100,max:100,step:0.5,unit:'%',def:0,dec:1},grY:{min:-100,max:100,step:0.5,unit:'%',def:0,dec:1},grS:{min:5,max:400,step:1,unit:'%',def:100,dec:0},grAo:{min:0,max:100,step:1,unit:'%',def:100,dec:0},grBo:{min:0,max:100,step:1,unit:'%',def:100,dec:0},spN:{min:3,max:64,step:1,unit:'',def:5,dec:0},spIn:{min:5,max:95,step:1,unit:'%',def:45,dec:0}};
 R.edit=function(){
   var left;
   if(S.etab!=='text'&&S.etab!=='trans'&&S.etab!=='shape'){var L=P.media.filter(function(m){return (m.k==='映像'||m.k==='音声'||m.k==='画像'||m.k==='テイク')&&inBin(m,S.ebin||'all')&&(!S.eq||m.n.indexOf(S.eq)>=0);}),av=S.aview||'grid';

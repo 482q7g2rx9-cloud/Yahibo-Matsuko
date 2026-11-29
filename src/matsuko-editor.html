@@ -8664,7 +8664,45 @@ function drawTL() {
 }
 var PROPS;
 var TITLE_PX = { "小": 45, "中": 59, "大": 81 };
+function rings(c) {
+  var L = (c.look && c.look.strokes || []).map(function(s, i) {
+    return { s, i };
+  });
+  L.sort(function(a, b) {
+    return a.s[1] - b.s[1];
+  });
+  return L;
+}
+function titlePx(c) {
+  return c.fsz || TITLE_PX[c.sz || "中"] || 59;
+}
+function ringVal(c, n) {
+  var L = rings(c), r = L[n];
+  if (!r) return 0;
+  var prev = n > 0 ? L[n - 1].s[1] : 0;
+  return +((r.s[1] - prev) / 2 * titlePx(c)).toFixed(1);
+}
+function setRing(c, n, v) {
+  var L = rings(c);
+  if (!L[n]) return;
+  var vis = L.map(function(r, i) {
+    return (r.s[1] - (i > 0 ? L[i - 1].s[1] : 0)) / 2;
+  });
+  vis[n] = Math.max(0, v) / titlePx(c);
+  var acc = 0;
+  L.forEach(function(r, i) {
+    acc += vis[i] * 2;
+    c.look.strokes[r.i] = [r.s[0], +acc.toFixed(4)];
+  });
+}
+function ringRows(c) {
+  var L = rings(c);
+  if (!L.length) return "";
+  if (L.length === 1) return numRow("ふちの太さ", c, "bw1");
+  return numRow("内側のふちの太さ", c, "bw1") + numRow("外側のふちの太さ", c, "bw2");
+}
 function propVal(c, key) {
+  if (key === "bw1" || key === "bw2") return ringVal(c, key === "bw1" ? 0 : 1);
   if (KF_PROPS.indexOf(key) >= 0 && c.kf) return +valueAt(c, key, S.t.edit).toFixed(3);
   if (key.slice(0, 2) === "cc" && key !== "ccLutAmt" && c.type === "adj") {
     var cp = colorOf(c);
@@ -8700,6 +8738,22 @@ function setProp(cid, key, v) {
   if (key === "xd") {
     if (c.xin) c.xin.d = v;
     drawTL();
+    redrawProg();
+    saveP();
+    return;
+  }
+  if (key === "bw1" || key === "bw2") {
+    if (!c.look) return;
+    setRing(c, key === "bw1" ? 0 : 1, v);
+    [].forEach.call(document.querySelectorAll('[data-k="' + key + '"][data-cid="' + cid + '"]'), function(x) {
+      if (x.tagName === "INPUT" && x.type === "range") {
+        x.value = v;
+        x.style.setProperty("--p", propPct(key, v) + "%");
+      } else if (x.hasAttribute("data-hot")) {
+        x.firstChild.nodeValue = propTxt(key, v);
+        x.setAttribute("aria-valuenow", v);
+      }
+    });
     redrawProg();
     saveP();
     return;
@@ -8788,7 +8842,7 @@ function titleForm(c) {
   }).join("") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>' + (c.look && !presetById(c.lookId) ? '<option value="custom" selected>カスタム</option>' : "") + TITLE_PRESETS.map(function(p) {
     return '<option value="' + p.id + '"' + (c.look && c.lookId === p.id ? " selected" : "") + ">" + h(p.name) + "</option>";
-  }).join("") + '</select></div><div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
+  }).join("") + "</select></div>" + ringRows(c) + '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
 }
 function fontRow(c) {
   var cur = c.font || "gothic", sys = systemFonts(), st = systemFontsState(), desk = !!HOST;
@@ -8980,6 +9034,8 @@ function init$g() {
     spSW: { min: 0, max: 540, step: 0.5, unit: "px", def: 0, dec: 1 },
     spSz: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
     mb: { min: 0, max: 360, step: 1, unit: "°", def: 180, dec: 0 },
+    bw1: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
+    bw2: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
     rbA: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
     rbX: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
     rbY: { min: -50, max: 50, step: 0.5, unit: "%", def: 0, dec: 1 },
