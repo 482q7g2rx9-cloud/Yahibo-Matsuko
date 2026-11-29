@@ -547,6 +547,16 @@ body.cpkpicking .mon{cursor:crosshair}
 .fxsb i{position:absolute;top:2px;bottom:2px;min-width:16px;border-radius:3px;background:var(--bd2);cursor:grab}
 .fxsb i:hover{background:var(--tx2)}
 
+/* 素材のプレビュー再生のウィンドウ（mediaPlayer.ts） */
+.mpw{position:fixed;z-index:55;display:flex;flex-direction:column;min-width:280px;min-height:96px;background:var(--bg1);border:1px solid var(--bd2);border-radius:6px;box-shadow:0 8px 32px rgba(0,0,0,.45);overflow:hidden;resize:both}
+.mpwh{flex:none;height:34px;display:flex;align-items:center;gap:8px;padding:0 6px 0 12px;background:var(--bg2);border-bottom:1px solid var(--dv);cursor:move;user-select:none}
+.mpwt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.mpwb{flex:1;min-height:0;background:#000;display:flex;align-items:center;justify-content:center}
+.mpwb video{width:100%;height:100%;object-fit:contain;background:#000}
+.mpwb.aud{flex-direction:column;gap:10px;padding:14px;background:var(--bg1)}
+.mpwb.aud audio{width:100%}
+.mpwn{color:var(--tx2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -565,7 +575,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$y() {
+function init$z() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1095,7 +1105,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$x() {
+function init$y() {
   P = sampleProject();
   uid = uid$1;
 }
@@ -1131,7 +1141,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$w() {
+function init$x() {
   S = {
     page: "edit",
     theme: "system",
@@ -1435,10 +1445,10 @@ const smooth = (e0, e1, x) => {
 };
 let pixCanvas = null;
 let tmpCanvas = null;
-function tmp(W, H) {
+function tmp(W2, H) {
   if (!tmpCanvas) tmpCanvas = document.createElement("canvas");
-  if (tmpCanvas.width !== W || tmpCanvas.height !== H) {
-    tmpCanvas.width = W;
+  if (tmpCanvas.width !== W2 || tmpCanvas.height !== H) {
+    tmpCanvas.width = W2;
     tmpCanvas.height = H;
   }
   return tmpCanvas;
@@ -1448,7 +1458,7 @@ function frand(x, y) {
   return r - Math.floor(r);
 }
 let maskCanvas$1 = null;
-function maskMix(cx, a, b, W, H, mw, mh, f, smooth2 = true) {
+function maskMix(cx, a, b, W2, H, mw, mh, f, smooth2 = true) {
   mw = Math.max(1, Math.round(mw));
   mh = Math.max(1, Math.round(mh));
   if (!maskCanvas$1) maskCanvas$1 = document.createElement("canvas");
@@ -1457,7 +1467,7 @@ function maskMix(cx, a, b, W, H, mw, mh, f, smooth2 = true) {
     maskCanvas$1.height = mh;
   }
   const mc = maskCanvas$1.getContext("2d");
-  const t = tmp(W, H), tc2 = t.getContext("2d");
+  const t = tmp(W2, H), tc2 = t.getContext("2d");
   if (!mc || !tc2) return;
   const img = mc.createImageData(mw, mh), d = img.data;
   for (let y = 0; y < mh; y++) {
@@ -1469,36 +1479,36 @@ function maskMix(cx, a, b, W, H, mw, mh, f, smooth2 = true) {
   mc.putImageData(img, 0, 0);
   tc2.save();
   tc2.globalCompositeOperation = "source-over";
-  tc2.clearRect(0, 0, W, H);
-  tc2.drawImage(b, 0, 0, W, H);
+  tc2.clearRect(0, 0, W2, H);
+  tc2.drawImage(b, 0, 0, W2, H);
   tc2.globalCompositeOperation = "destination-in";
   tc2.imageSmoothingEnabled = smooth2;
-  tc2.drawImage(maskCanvas$1, 0, 0, W, H);
+  tc2.drawImage(maskCanvas$1, 0, 0, W2, H);
   tc2.restore();
-  cx.drawImage(a, 0, 0, W, H);
-  cx.drawImage(t, 0, 0, W, H);
+  cx.drawImage(a, 0, 0, W2, H);
+  cx.drawImage(t, 0, 0, W2, H);
 }
 let grayCanvas = null;
-function gray(img, W, H, k) {
+function gray(img, W2, H, k) {
   if (!grayCanvas) grayCanvas = document.createElement("canvas");
   const g = k === 0 ? grayCanvas : document.createElement("canvas");
-  g.width = W;
+  g.width = W2;
   g.height = H;
   const gc = g.getContext("2d");
   if (gc) {
-    gc.drawImage(img, 0, 0, W, H);
+    gc.drawImage(img, 0, 0, W2, H);
     gc.globalCompositeOperation = "saturation";
     gc.fillStyle = "#808080";
-    gc.fillRect(0, 0, W, H);
+    gc.fillRect(0, 0, W2, H);
     gc.globalCompositeOperation = "source-over";
   }
   return g;
 }
 let blurCanvas = null;
-function hblurred(img, W, H, size) {
+function hblurred(img, W2, H, size) {
   if (size <= 1.5) return img;
   if (!blurCanvas) blurCanvas = document.createElement("canvas");
-  const sw = Math.max(1, Math.round(W / size));
+  const sw = Math.max(1, Math.round(W2 / size));
   blurCanvas.width = sw;
   blurCanvas.height = H;
   const bc = blurCanvas.getContext("2d");
@@ -1507,12 +1517,12 @@ function hblurred(img, W, H, size) {
   bc.drawImage(img, 0, 0, sw, H);
   return blurCanvas;
 }
-function mixTransition(cx, id, a, b, p, W, H) {
+function mixTransition(cx, id, a, b, p, W2, H) {
   p = Math.max(0, Math.min(1, p));
   cx.save();
   const full = (img, alpha = 1) => {
     cx.globalAlpha = alpha;
-    cx.drawImage(img, 0, 0, W, H);
+    cx.drawImage(img, 0, 0, W2, H);
     cx.globalAlpha = 1;
   };
   const clipRect = (x, y, w, h2, img) => {
@@ -1520,7 +1530,7 @@ function mixTransition(cx, id, a, b, p, W, H) {
     cx.beginPath();
     cx.rect(x, y, w, h2);
     cx.clip();
-    cx.drawImage(img, 0, 0, W, H);
+    cx.drawImage(img, 0, 0, W2, H);
     cx.restore();
   };
   switch (id) {
@@ -1529,76 +1539,76 @@ function mixTransition(cx, id, a, b, p, W, H) {
       const pr = 1 - p, ph2 = 0.2;
       const wA = smooth(1 - ph2, 1, pr) * pr, wB = (1 - smooth(ph2, 1, pr)) * (1 - pr);
       cx.fillStyle = id === "fadeblack" ? "#000" : "#fff";
-      cx.fillRect(0, 0, W, H);
+      cx.fillRect(0, 0, W2, H);
       if (wA > 0 && wB < 1) full(a, Math.min(1, wA / (1 - wB)));
       if (wB > 0) full(b, wB);
       break;
     }
     case "wipeleft":
       full(a);
-      clipRect(W * (1 - p), 0, W * p, H, b);
+      clipRect(W2 * (1 - p), 0, W2 * p, H, b);
       break;
     case "wiperight":
       full(a);
-      clipRect(0, 0, W * p, H, b);
+      clipRect(0, 0, W2 * p, H, b);
       break;
     case "wipeup":
       full(a);
-      clipRect(0, H * (1 - p), W, H * p, b);
+      clipRect(0, H * (1 - p), W2, H * p, b);
       break;
     case "slideleft":
-      cx.drawImage(a, -W * p, 0, W, H);
-      cx.drawImage(b, W * (1 - p), 0, W, H);
+      cx.drawImage(a, -W2 * p, 0, W2, H);
+      cx.drawImage(b, W2 * (1 - p), 0, W2, H);
       break;
     case "slideright":
-      cx.drawImage(a, W * p, 0, W, H);
-      cx.drawImage(b, -W * (1 - p), 0, W, H);
+      cx.drawImage(a, W2 * p, 0, W2, H);
+      cx.drawImage(b, -W2 * (1 - p), 0, W2, H);
       break;
     case "circleopen":
     case "circleclose": {
-      const pr = 1 - p, c = (pr - 0.5) * 3, z = Math.hypot(W / 2, H / 2), open = id === "circleopen";
+      const pr = 1 - p, c = (pr - 0.5) * 3, z = Math.hypot(W2 / 2, H / 2), open = id === "circleopen";
       full(a);
-      const t = tmp(W, H);
+      const t = tmp(W2, H);
       const tc2 = t.getContext("2d");
       if (tc2) {
         tc2.globalCompositeOperation = "source-over";
-        tc2.clearRect(0, 0, W, H);
-        tc2.drawImage(b, 0, 0, W, H);
-        const g = tc2.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, z);
+        tc2.clearRect(0, 0, W2, H);
+        tc2.drawImage(b, 0, 0, W2, H);
+        const g = tc2.createRadialGradient(W2 / 2, H / 2, 0, W2 / 2, H / 2, z);
         for (let i = 0; i <= 20; i++) {
           const r = i / 20, wB = open ? 1 - smooth(0, 1, r + c) : smooth(0, 1, r - c);
           g.addColorStop(r, "rgba(0,0,0," + wB.toFixed(3) + ")");
         }
         tc2.globalCompositeOperation = "destination-in";
         tc2.fillStyle = g;
-        tc2.fillRect(0, 0, W, H);
+        tc2.fillRect(0, 0, W2, H);
         tc2.globalCompositeOperation = "source-over";
-        cx.drawImage(t, 0, 0, W, H);
+        cx.drawImage(t, 0, 0, W2, H);
       }
       break;
     }
     case "zoomin": {
       const pr = 1 - p, zf = Math.max(4e-3, smooth(0.5, 1, pr));
-      const sw = W * zf, sh = H * zf;
-      cx.drawImage(a, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, W, H);
+      const sw = W2 * zf, sh = H * zf;
+      cx.drawImage(a, (W2 - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, W2, H);
       full(b, 1 - smooth(0, 0.5, pr));
       break;
     }
     case "pixelize": {
-      const d = Math.ceil(Math.min(p, 1 - p) * 50) / 50, sq = 2 * d * Math.min(W, H) / 20;
-      const t = tmp(W, H), tc2 = t.getContext("2d");
+      const d = Math.ceil(Math.min(p, 1 - p) * 50) / 50, sq = 2 * d * Math.min(W2, H) / 20;
+      const t = tmp(W2, H), tc2 = t.getContext("2d");
       if (!tc2) break;
       tc2.globalCompositeOperation = "source-over";
       tc2.globalAlpha = 1;
-      tc2.drawImage(a, 0, 0, W, H);
+      tc2.drawImage(a, 0, 0, W2, H);
       tc2.globalAlpha = p;
-      tc2.drawImage(b, 0, 0, W, H);
+      tc2.drawImage(b, 0, 0, W2, H);
       tc2.globalAlpha = 1;
       if (sq < 1.5) {
-        cx.drawImage(t, 0, 0, W, H);
+        cx.drawImage(t, 0, 0, W2, H);
         break;
       }
-      const sw = Math.max(1, Math.round(W / sq)), sh = Math.max(1, Math.round(H / sq));
+      const sw = Math.max(1, Math.round(W2 / sq)), sh = Math.max(1, Math.round(H / sq));
       if (!pixCanvas) pixCanvas = document.createElement("canvas");
       pixCanvas.width = sw;
       pixCanvas.height = sh;
@@ -1606,7 +1616,7 @@ function mixTransition(cx, id, a, b, p, W, H) {
       if (pc) {
         pc.drawImage(t, 0, 0, sw, sh);
         cx.imageSmoothingEnabled = false;
-        cx.drawImage(pixCanvas, 0, 0, sw, sh, 0, 0, W, H);
+        cx.drawImage(pixCanvas, 0, 0, sw, sh, 0, 0, W2, H);
         cx.imageSmoothingEnabled = true;
       }
       break;
@@ -1614,101 +1624,101 @@ function mixTransition(cx, id, a, b, p, W, H) {
     /* ---------- 追加の 30 種類（FFmpeg の xfade と同じ式。pr は FFmpeg の進み＝1−p） ---------- */
     case "wipedown":
       full(a);
-      clipRect(0, 0, W, H * p, b);
+      clipRect(0, 0, W2, H * p, b);
       break;
     case "wipetl":
     case "wipetr":
     case "wipebl":
     case "wipebr": {
-      const q = 1 - p, x0 = id === "wipetr" || id === "wipebr" ? W * p : 0, y0 = id === "wipebl" || id === "wipebr" ? H * p : 0;
+      const q = 1 - p, x0 = id === "wipetr" || id === "wipebr" ? W2 * p : 0, y0 = id === "wipebl" || id === "wipebr" ? H * p : 0;
       full(b);
-      clipRect(x0, y0, W * q, H * q, a);
+      clipRect(x0, y0, W2 * q, H * q, a);
       break;
     }
     case "slideup":
-      cx.drawImage(a, 0, -H * p, W, H);
-      cx.drawImage(b, 0, H * (1 - p), W, H);
+      cx.drawImage(a, 0, -H * p, W2, H);
+      cx.drawImage(b, 0, H * (1 - p), W2, H);
       break;
     case "slidedown":
-      cx.drawImage(a, 0, H * p, W, H);
-      cx.drawImage(b, 0, -H * (1 - p), W, H);
+      cx.drawImage(a, 0, H * p, W2, H);
+      cx.drawImage(b, 0, -H * (1 - p), W2, H);
       break;
     case "coverleft":
       full(a);
-      cx.drawImage(b, W * (1 - p), 0, W, H);
+      cx.drawImage(b, W2 * (1 - p), 0, W2, H);
       break;
     case "coverright":
       full(a);
-      cx.drawImage(b, -W * (1 - p), 0, W, H);
+      cx.drawImage(b, -W2 * (1 - p), 0, W2, H);
       break;
     case "coverup":
       full(a);
-      cx.drawImage(b, 0, H * (1 - p), W, H);
+      cx.drawImage(b, 0, H * (1 - p), W2, H);
       break;
     case "coverdown":
       full(a);
-      cx.drawImage(b, 0, -H * (1 - p), W, H);
+      cx.drawImage(b, 0, -H * (1 - p), W2, H);
       break;
     case "revealleft":
       full(b);
-      cx.drawImage(a, -W * p, 0, W, H);
+      cx.drawImage(a, -W2 * p, 0, W2, H);
       break;
     case "revealright":
       full(b);
-      cx.drawImage(a, W * p, 0, W, H);
+      cx.drawImage(a, W2 * p, 0, W2, H);
       break;
     case "smoothleft":
-      maskMix(cx, a, b, W, H, 256, 1, (u) => smooth(0, 1, u + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 256, 1, (u) => smooth(0, 1, u + 2 * p - 1));
       break;
     case "smoothright":
-      maskMix(cx, a, b, W, H, 256, 1, (u) => smooth(0, 1, 1 - u + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 256, 1, (u) => smooth(0, 1, 1 - u + 2 * p - 1));
       break;
     case "vertopen":
-      maskMix(cx, a, b, W, H, 256, 1, (u) => smooth(0, 1, 2 * p - Math.abs(2 * u - 1)));
+      maskMix(cx, a, b, W2, H, 256, 1, (u) => smooth(0, 1, 2 * p - Math.abs(2 * u - 1)));
       break;
     case "vertclose":
-      maskMix(cx, a, b, W, H, 256, 1, (u) => smooth(0, 1, Math.abs(2 * u - 1) + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 256, 1, (u) => smooth(0, 1, Math.abs(2 * u - 1) + 2 * p - 1));
       break;
     case "horzopen":
-      maskMix(cx, a, b, W, H, 1, 256, (_u, v) => smooth(0, 1, 2 * p - Math.abs(2 * v - 1)));
+      maskMix(cx, a, b, W2, H, 1, 256, (_u, v) => smooth(0, 1, 2 * p - Math.abs(2 * v - 1)));
       break;
     case "horzclose":
-      maskMix(cx, a, b, W, H, 1, 256, (_u, v) => smooth(0, 1, Math.abs(2 * v - 1) + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 1, 256, (_u, v) => smooth(0, 1, Math.abs(2 * v - 1) + 2 * p - 1));
       break;
     case "diagtl":
-      maskMix(cx, a, b, W, H, 160, 90, (u, v) => smooth(0, 1, u * v + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 160, 90, (u, v) => smooth(0, 1, u * v + 2 * p - 1));
       break;
     case "diagbr":
-      maskMix(cx, a, b, W, H, 160, 90, (u, v) => smooth(0, 1, (1 - u) * (1 - v) + 2 * p - 1));
+      maskMix(cx, a, b, W2, H, 160, 90, (u, v) => smooth(0, 1, (1 - u) * (1 - v) + 2 * p - 1));
       break;
     case "radial": {
       const pr = 1 - p;
-      maskMix(cx, a, b, W, H, 192, 108, (u, v) => smooth(0, 1, Math.atan2((u - 0.5) * W, (v - 0.5) * H) - (pr - 0.5) * Math.PI * 2.5));
+      maskMix(cx, a, b, W2, H, 192, 108, (u, v) => smooth(0, 1, Math.atan2((u - 0.5) * W2, (v - 0.5) * H) - (pr - 0.5) * Math.PI * 2.5));
       break;
     }
     case "rectcrop":
     case "circlecrop": {
       const e = Math.abs(0.5 - p);
       cx.fillStyle = "#000";
-      cx.fillRect(0, 0, W, H);
+      cx.fillRect(0, 0, W2, H);
       cx.save();
       cx.beginPath();
-      if (id === "rectcrop") cx.rect(W / 2 - e * W, H / 2 - e * H, 2 * e * W, 2 * e * H);
-      else cx.arc(W / 2, H / 2, Math.max(0.01, Math.pow(2 * e, 3) * Math.hypot(W / 2, H / 2)), 0, Math.PI * 2);
+      if (id === "rectcrop") cx.rect(W2 / 2 - e * W2, H / 2 - e * H, 2 * e * W2, 2 * e * H);
+      else cx.arc(W2 / 2, H / 2, Math.max(0.01, Math.pow(2 * e, 3) * Math.hypot(W2 / 2, H / 2)), 0, Math.PI * 2);
       cx.clip();
-      cx.drawImage(p > 0.5 ? b : a, 0, 0, W, H);
+      cx.drawImage(p > 0.5 ? b : a, 0, 0, W2, H);
       cx.restore();
       break;
     }
     case "dissolve": {
-      const mw = Math.min(W, 960), mh = Math.round(H * mw / W);
-      maskMix(cx, a, b, W, H, mw, mh, (_u, _v, x, y) => frand(x, y) < p ? 1 : 0, false);
+      const mw = Math.min(W2, 960), mh = Math.round(H * mw / W2);
+      maskMix(cx, a, b, W2, H, mw, mh, (_u, _v, x, y) => frand(x, y) < p ? 1 : 0, false);
       break;
     }
     case "hblur": {
-      const pr = 1 - p, k = pr <= 0.5 ? pr * 2 : (1 - pr) * 2, size = 1 + W / 2 * k;
-      full(hblurred(a, W, H, size));
-      full(hblurred(b, W, H, size), p);
+      const pr = 1 - p, k = pr <= 0.5 ? pr * 2 : (1 - pr) * 2, size = 1 + W2 / 2 * k;
+      full(hblurred(a, W2, H, size));
+      full(hblurred(b, W2, H, size), p);
       break;
     }
     case "fadegrays": {
@@ -1716,13 +1726,13 @@ function mixTransition(cx, id, a, b, p, W, H) {
       const wA = s1 * pr, wGA = (1 - s1) * pr, wGB = s2 * (1 - pr), wB = (1 - s2) * (1 - pr);
       const L = [
         [a, wA],
-        [gray(a, W, H, 0), wGA],
-        [gray(b, W, H, 1), wGB],
+        [gray(a, W2, H, 0), wGA],
+        [gray(b, W2, H, 1), wGB],
         [b, wB]
       ];
       let acc = 0;
       cx.fillStyle = "#000";
-      cx.fillRect(0, 0, W, H);
+      cx.fillRect(0, 0, W2, H);
       for (const [img, w] of L) {
         if (w <= 0) continue;
         acc += w;
@@ -1732,11 +1742,11 @@ function mixTransition(cx, id, a, b, p, W, H) {
     }
     case "squeezeh":
       full(b);
-      cx.drawImage(a, 0, H * p / 2, W, H * (1 - p));
+      cx.drawImage(a, 0, H * p / 2, W2, H * (1 - p));
       break;
     case "hlslice": {
       const pr = 1 - p;
-      maskMix(cx, a, b, W, H, Math.min(W, 960), 1, (u) => {
+      maskMix(cx, a, b, W2, H, Math.min(W2, 960), 1, (u) => {
         const sm = smooth(-0.5, 0, u - pr * 1.5), fr = 10 * u - Math.floor(10 * u);
         return sm <= fr ? 0 : 1;
       }, false);
@@ -1744,7 +1754,7 @@ function mixTransition(cx, id, a, b, p, W, H) {
     }
     case "hlwind": {
       const pr = 1 - p, mh = Math.min(H, 540);
-      maskMix(cx, a, b, W, H, 256, mh, (u, _v, _x, y) => smooth(0, -0.2, (1 - u) * 0.8 + 0.2 * frand(0, Math.round(y * H / mh)) - (1 - pr) * 1.2), true);
+      maskMix(cx, a, b, W2, H, 256, mh, (u, _v, _x, y) => smooth(0, -0.2, (1 - u) * 0.8 + 0.2 * frand(0, Math.round(y * H / mh)) - (1 - pr) * 1.2), true);
       break;
     }
     default:
@@ -1755,34 +1765,34 @@ function mixTransition(cx, id, a, b, p, W, H) {
 }
 const thumbs = {};
 const THUMB_P = { fadeblack: 0.6, fadewhite: 0.6, circleopen: 0.45, circleclose: 0.55, zoomin: 0.3, pixelize: 0.4, fadegrays: 0.5, rectcrop: 0.75, circlecrop: 0.75, dissolve: 0.5, hblur: 0.35, radial: 0.5, diagtl: 0.5, diagbr: 0.5, hlwind: 0.5, hlslice: 0.5 };
-function card(label, bg, fg, W, H) {
+function card(label, bg, fg, W2, H) {
   const c = document.createElement("canvas");
-  c.width = W;
+  c.width = W2;
   c.height = H;
   const x = c.getContext("2d");
   if (x) {
-    const g = x.createLinearGradient(0, 0, W, H);
+    const g = x.createLinearGradient(0, 0, W2, H);
     g.addColorStop(0, bg);
     g.addColorStop(1, fg);
     x.fillStyle = g;
-    x.fillRect(0, 0, W, H);
+    x.fillRect(0, 0, W2, H);
     x.fillStyle = "rgba(255,255,255,.92)";
     x.font = "700 " + Math.round(H * 0.5) + "px sans-serif";
     x.textAlign = "center";
     x.textBaseline = "middle";
-    x.fillText(label, W / 2, H / 2 + 2);
+    x.fillText(label, W2 / 2, H / 2 + 2);
   }
   return c;
 }
 function transitionThumb(id) {
   if (thumbs[id]) return thumbs[id];
-  const W = 256, H = 144;
+  const W2 = 256, H = 144;
   const c = document.createElement("canvas");
-  c.width = W;
+  c.width = W2;
   c.height = H;
   const cx = c.getContext("2d");
   if (!cx) return "";
-  mixTransition(cx, id, card("A", "#4a4a4a", "#2e2e2e", W, H), card("B", "#a3a3a3", "#7a7a7a", W, H), THUMB_P[id] || 0.4, W, H);
+  mixTransition(cx, id, card("A", "#4a4a4a", "#2e2e2e", W2, H), card("B", "#a3a3a3", "#7a7a7a", W2, H), THUMB_P[id] || 0.4, W2, H);
   return thumbs[id] = c.toDataURL("image/png");
 }
 var IDB;
@@ -1866,7 +1876,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$v() {
+function init$w() {
   IDB = {
     db: null,
     open: function() {
@@ -2217,7 +2227,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$u() {
+function init$v() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2542,7 +2552,7 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$t() {
+function init$u() {
   IMP = { total: 0, done: 0, cur: "" };
 }
 var PREF;
@@ -2615,7 +2625,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$s() {
+function init$t() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -2661,7 +2671,7 @@ function fit() {
   }
 }
 var ZOOM;
-function init$r() {
+function init$s() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -2802,7 +2812,7 @@ function startPreview(id) {
     })();
   })();
 }
-function init$q() {
+function init$r() {
   PV = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -2959,7 +2969,7 @@ function installUpdate() {
     render("error", String(e));
   });
 }
-function init$p() {
+function init$q() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -3868,13 +3878,13 @@ function srcDims(c) {
   var m = M(c.m), r = m && String(m.res || "").split(/[×x]/);
   return r && +r[0] && +r[1] ? [+r[0], +r[1]] : [1920, 1080];
 }
-function toCanvas(c, t, u, v, W, H) {
-  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(0, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
-  return [W / 2 + valueAt(c, "x", t) / 100 * W + (u - 0.5) * dw, H / 2 + valueAt(c, "y", t) / 100 * H + (v - 0.5) * dh, dw, dh];
+function toCanvas(c, t, u, v, W2, H) {
+  var d = srcDims(c), s0 = Math.min(W2 / d[0], H / d[1]), sc = Math.max(0, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
+  return [W2 / 2 + valueAt(c, "x", t) / 100 * W2 + (u - 0.5) * dw, H / 2 + valueAt(c, "y", t) / 100 * H + (v - 0.5) * dh, dw, dh];
 }
-function fromCanvas(c, t, x, y, W, H) {
-  var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(1e-3, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
-  return [(x - (W / 2 + valueAt(c, "x", t) / 100 * W)) / dw + 0.5, (y - (H / 2 + valueAt(c, "y", t) / 100 * H)) / dh + 0.5];
+function fromCanvas(c, t, x, y, W2, H) {
+  var d = srcDims(c), s0 = Math.min(W2 / d[0], H / d[1]), sc = Math.max(1e-3, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
+  return [(x - (W2 / 2 + valueAt(c, "x", t) / 100 * W2)) / dw + 0.5, (y - (H / 2 + valueAt(c, "y", t) / 100 * H)) / dh + 0.5];
 }
 function trackAt(c, s) {
   var L = c.track && c.track.pts;
@@ -3983,10 +3993,10 @@ function simplify(L, tol) {
   });
 }
 function pathPct(c) {
-  var wh = seqWH(), W = wh[0], H = wh[1];
+  var wh = seqWH(), W2 = wh[0], H = wh[1];
   return (c.track && c.track.pts || []).map(function(q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H);
-    return { t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100 };
+    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W2, H);
+    return { t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100 };
   }).filter(function(q) {
     return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
   });
@@ -4017,8 +4027,8 @@ function followTrack(c, tid) {
 function hideTrack(c, kind) {
   var L = pathPct(c);
   if (L.length < 2) return toast("先に追跡してください");
-  var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
-  var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
+  var wh = seqWH(), W2 = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
+  var sz = toCanvas(c, t0, 0.5, 0.5, W2, H);
   mark();
   var tr = addTrack("v"), a = {
     id: uid("c"),
@@ -4029,7 +4039,7 @@ function hideTrack(c, kind) {
     out: Math.max(0.1, t1 - t0),
     label: kind === "blur" ? "ぼかし（追跡）" : "モザイク（追跡）",
     ccSat: 0,
-    maskW: Math.min(100, +(b[0] * sz[2] / W * 100 * 1.15).toFixed(2)),
+    maskW: Math.min(100, +(b[0] * sz[2] / W2 * 100 * 1.15).toFixed(2)),
     maskH: Math.min(100, +(b[1] * sz[3] / H * 100 * 1.15).toFixed(2))
   };
   if (kind === "blur") a.fxBlur = 14;
@@ -4052,10 +4062,10 @@ function drawOverlay() {
     ov.width = pg.width;
     ov.height = pg.height;
   }
-  var x = ov.getContext("2d"), W = ov.width, H = ov.height, c = C(ov.dataset.trov);
-  x.clearRect(0, 0, W, H);
+  var x = ov.getContext("2d"), W2 = ov.width, H = ov.height, c = C(ov.dataset.trov);
+  x.clearRect(0, 0, W2, H);
   if (!c) return;
-  x.lineWidth = Math.max(1.5, W / 640);
+  x.lineWidth = Math.max(1.5, W2 / 640);
   x.strokeStyle = "#ffb454";
   x.fillStyle = "#ffb454";
   var t = S.t.edit;
@@ -4063,7 +4073,7 @@ function drawOverlay() {
     if (i % 2) return;
     var T0 = c.start + (q[0] - c.in);
     if (Math.abs(T0 - t) > 2) return;
-    var p = toCanvas(c, t, q[1], q[2], W, H);
+    var p = toCanvas(c, t, q[1], q[2], W2, H);
     x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
   });
   var bx = null;
@@ -4073,7 +4083,7 @@ function drawOverlay() {
     if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0], h: c.track.box[1] };
   }
   if (bx) {
-    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W, H);
+    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W2, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W2, H);
     x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
   }
   if (S.trDrag) {
@@ -4105,7 +4115,7 @@ function onDown$1(e) {
       drawOverlay();
       return;
     }
-    var W = ov.width, H = ov.height, a = fromCanvas(c, S.t.edit, d[0], d[1], W, H), b = fromCanvas(c, S.t.edit, d[2], d[3], W, H);
+    var W2 = ov.width, H = ov.height, a = fromCanvas(c, S.t.edit, d[0], d[1], W2, H), b = fromCanvas(c, S.t.edit, d[2], d[3], W2, H);
     S.trBox = { cid: c.id, u: (a[0] + b[0]) / 2, v: (a[1] + b[1]) / 2, w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) };
     S.trSel = false;
     draw();
@@ -4113,7 +4123,7 @@ function onDown$1(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$o() {
+function init$p() {
   if (HOST && HOST.track) HOST.track.onJob(onJob$1);
   document.addEventListener("pointerdown", onDown$1);
   AFTER.push(drawOverlay);
@@ -4140,7 +4150,7 @@ function animAt(c, t) {
 function eo(u) {
   return 1 - Math.pow(1 - u, 3);
 }
-function blockAnim(cx, a, r, W, H) {
+function blockAnim(cx, a, r, W2, H) {
   if (!a || CHAR_KINDS[a.k]) return;
   var u = Math.max(0, Math.min(1, a.u)), cxm = r[0] + r[2] / 2, cym = r[1] + r[3] / 2;
   if (a.k === "fade") cx.globalAlpha *= u;
@@ -4148,10 +4158,10 @@ function blockAnim(cx, a, r, W, H) {
     cx.translate(0, (1 - eo(u)) * H * 0.06);
     cx.globalAlpha *= u;
   } else if (a.k === "left") {
-    cx.translate(-(1 - eo(u)) * W * 0.08, 0);
+    cx.translate(-(1 - eo(u)) * W2 * 0.08, 0);
     cx.globalAlpha *= u;
   } else if (a.k === "right") {
-    cx.translate((1 - eo(u)) * W * 0.08, 0);
+    cx.translate((1 - eo(u)) * W2 * 0.08, 0);
     cx.globalAlpha *= u;
   } else if (a.k === "zoom" || a.k === "pop") {
     var s = a.k === "zoom" ? 0.6 + 0.4 * eo(u) : u < 0.7 ? eo(u / 0.7) * 1.12 : 1.12 - 0.12 * ((u - 0.7) / 0.3);
@@ -4370,28 +4380,28 @@ function fpsNum(v) {
   var f = parseFloat(v) || 30;
   return Math.abs(f - 29.97) < 0.01 ? 3e4 / 1001 : Math.abs(f - 59.94) < 0.01 ? 6e4 / 1001 : Math.abs(f - 23.976) < 0.01 ? 24e3 / 1001 : f;
 }
-function titleImages(from, to, W, H, fps) {
+function titleImages(from, to, W2, H, fps) {
   var out = [];
   setNoPh(true);
   try {
     P.clips.forEach(function(c) {
       if (c.type !== "title" || c.st !== "shape" && !String(c.label || "").trim() || cEnd(c) <= from || c.start >= to) return;
       var ti = titleInfo(c), cv = document.createElement("canvas"), scroll = c.st === "credit";
-      cv.width = W;
+      cv.width = W2;
       if (scroll) {
         var sz = { "小": 0.042, "中": 0.055, "大": 0.075 }[c.sz || "中"] || 0.055, lh = (c.fsz ? Math.max(4, Math.round(H * c.fsz / 1080)) : Math.round(H * sz)) * ((c.lh || 135) / 100), bh = lh * String(c.label || "").split("\n").length;
         cv.height = Math.max(2, Math.ceil(bh));
-        drawTitle(cv.getContext("2d"), W, H, ti, ti.t + ti.d * H / (H + bh));
+        drawTitle(cv.getContext("2d"), W2, H, ti, ti.t + ti.d * H / (H + bh));
       } else {
         cv.height = H;
         var cc = hasKf(c) ? Object.assign({}, c, { x: 0, y: 0, scale: 100, rot: 0, op: 100, kf: null }) : c, an = hasTitleAnim(c), d = an ? animDur(c) : [0, 0, 0];
-        drawTitleClip(cv.getContext("2d"), W, H, cc, c.start + d[0]);
+        drawTitleClip(cv.getContext("2d"), W2, H, cc, c.start + d[0]);
         if (an) {
           var f = fpsNum(fps), fs0 = Math.round(c.start * f), fe = Math.round(cEnd(c) * f), ni = Math.round(d[0] * f), no = Math.round(d[1] * f), frame = function(tt) {
             var v = document.createElement("canvas");
-            v.width = W;
+            v.width = W2;
             v.height = H;
-            drawTitleClip(v.getContext("2d"), W, H, cc, tt);
+            drawTitleClip(v.getContext("2d"), W2, H, cc, tt);
             return v.toDataURL("image/png");
           };
           var ai = [], ao = [];
@@ -4409,8 +4419,8 @@ function titleImages(from, to, W, H, fps) {
   return out;
 }
 function deskStart(j) {
-  var set = j.set, wh = set.res.split("×"), W = +wh[0] || 1920, H = +wh[1] || 1080, to = set.to != null ? set.to : progDur();
-  var req = { id: j.id, out: j.out, project: forDisk(), titles: [], width: W, height: H, fps: String(set.fps), from: set.from || 0, to, audioOnly: !!set.audio, videoBitrate: Math.round(set.v || 8e6), audioBitrate: Math.round(set.a || 192e3), audioRate: ps().ar };
+  var set = j.set, wh = set.res.split("×"), W2 = +wh[0] || 1920, H = +wh[1] || 1080, to = set.to != null ? set.to : progDur();
+  var req = { id: j.id, out: j.out, project: forDisk(), titles: [], width: W2, height: H, fps: String(set.fps), from: set.from || 0, to, audioOnly: !!set.audio, videoBitrate: Math.round(set.v || 8e6), audioBitrate: Math.round(set.a || 192e3), audioRate: ps().ar };
   j.st = "run";
   j.p = 0;
   j.t0 = Date.now();
@@ -4424,12 +4434,12 @@ function deskStart(j) {
   }).map(function(c) {
     return loadFont(c.font, c.weight);
   }).concat([set.audio ? null : cubesReady(inRange)])).then(function() {
-    req.titles = set.audio ? [] : titleImages(set.from || 0, to, W, H, set.fps);
+    req.titles = set.audio ? [] : titleImages(set.from || 0, to, W2, H, set.fps);
     req.luts = set.audio ? [] : exportLuts(inRange);
     req.decos = set.audio ? [] : inRange.filter(function(c) {
       return c.type === "media" && needsOrder(c);
     }).map(function(c) {
-      var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), o = decoImages(c, d[0] * s0, d[1] * s0, H / 1080, !!colorOf(c));
+      var d = srcDims(c), s0 = Math.min(W2 / d[0], H / d[1]), o = decoImages(c, d[0] * s0, d[1] * s0, H / 1080, !!colorOf(c));
       o.clip = c.id;
       return o;
     });
@@ -4501,7 +4511,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$n() {
+function init$o() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -4563,7 +4573,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$m() {
+function init$n() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -4677,7 +4687,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$l() {
+function init$m() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
@@ -5312,7 +5322,7 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$k() {
+function init$l() {
   document.addEventListener("pointerdown", onBarDown, true);
   document.addEventListener("pointerdown", onDown);
   document.addEventListener("wheel", onWheel, { passive: false });
@@ -5672,7 +5682,7 @@ function delTake(id) {
   if (S.takeSel === id) S.takeSel = null;
   changed();
 }
-function init$j() {
+function init$k() {
   if (HOST && HOST.rec) HOST.rec.onLevel(level);
 }
 function fxCut(d) {
@@ -5717,7 +5727,7 @@ function jump(dir) {
     heads(true);
   }
 }
-function init$i() {
+function init$j() {
   ACT = {
     go,
     bin: function(v) {
@@ -7408,7 +7418,7 @@ function wrapCut(name) {
   g.__wrapped = true;
   ACT[name] = g;
 }
-function init$h() {
+function init$i() {
   wrapCut("cutIns");
   wrapCut("cutOvr");
   S.imp = null;
@@ -7479,10 +7489,10 @@ function roundPoly(cx, pts, r) {
   }
   cx.closePath();
 }
-function drawShape(cx, W, H, c) {
+function drawShape(cx, W2, H, c) {
   var k = H / 1080, w = Math.max(1, sv(c, "spW") * k), hh = Math.max(1, sv(c, "spH") * k), kind = sv(c, "spK"), sw = Math.max(0, sv(c, "spSW") * k);
   cx.save();
-  cx.translate(W / 2, H / 2);
+  cx.translate(W2 / 2, H / 2);
   cx.beginPath();
   if (kind === "circle") cx.ellipse(0, 0, w / 2, hh / 2, 0, 0, Math.PI * 2);
   else roundPoly(cx, points(kind, w, hh, c), Math.max(0, sv(c, "spR") * k));
@@ -7502,9 +7512,9 @@ function drawShape(cx, W, H, c) {
   }
   cx.restore();
 }
-function shapeRect(W, H, c) {
+function shapeRect(W2, H, c) {
   var k = H / 1080, w = sv(c, "spW") * k, hh = sv(c, "spH") * k;
-  return [W / 2 - w / 2, H / 2 - hh / 2, w, hh];
+  return [W2 / 2 - w / 2, H / 2 - hh / 2, w, hh];
 }
 var THUMB = {};
 function thumb(k) {
@@ -7563,13 +7573,13 @@ function gainHtml(c, w, hh, pps, lk) {
   return s + '<span class="gln" data-gain data-cid="' + c.id + '" style="left:' + xi.toFixed(1) + "px;width:" + Math.max(4, xo - xi).toFixed(1) + "px;top:" + (gy - 4) + 'px"></span><span class="fhd" data-fade="in" data-cid="' + c.id + '" style="left:' + Math.max(0, Math.min(w - 10, xi - 5)).toFixed(1) + 'px"></span><span class="fhd" data-fade="out" data-cid="' + c.id + '" style="left:' + Math.max(0, Math.min(w - 10, xo - 5)).toFixed(1) + 'px"></span>';
 }
 function tlInner() {
-  var pps = S.pps || 10, dur = progDur(), b = document.querySelector("[data-body]"), bw = b ? b.clientWidth : 900, W = Math.ceil(Math.max(dur * pps + 400, bw + 200)), y = 0, hd = "", ln = "", cl = "";
+  var pps = S.pps || 10, dur = progDur(), b = document.querySelector("[data-body]"), bw = b ? b.clientWidth : 900, W2 = Math.ceil(Math.max(dur * pps + 400, bw + 200)), y = 0, hd = "", ln = "", cl = "";
   ROWS = [];
   P.tracks.forEach(function(tr) {
     ROWS.push({ id: tr.id, kind: tr.kind, y, h: tr.h });
     var off = tr.kind === "v" ? tr.hide : !audible(tr);
     hd += '<div class="trsz" data-trsz="' + tr.id + '" style="top:' + (y + tr.h - 3) + 'px" title="ドラッグで高さを変える"></div><div class="hrow' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-trh="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + 'px"><b>' + tr.id + '</b><span class="mu nm">' + h(tr.name || "") + "</span>" + (tr.kind === "v" ? tbtn("thide", tr.id, tr.hide, tr.hide ? "表示する" : "隠す", EYE, "eye") : tbtn("tmute", tr.id, tr.mute, "ミュート", "M", "m") + tbtn("tsolo", tr.id, tr.solo, "ソロ", "S", "s")) + tbtn("tlock", tr.id, tr.lock, tr.lock ? "ロックを解除" : "ロック", LOCK, "l") + "</div>";
-    ln += '<div class="lane' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-lane="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + "px;width:" + W + 'px"></div>';
+    ln += '<div class="lane' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-lane="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + "px;width:" + W2 + 'px"></div>';
     y += tr.h + 4;
   });
   var H = y;
@@ -7589,9 +7599,9 @@ function tlInner() {
     cl += '<div class="trx' + (on ? " on" : "") + (lk ? " lkd" : "") + '" data-trx="' + q.b.id + '" style="left:' + (q.w0 * pps).toFixed(1) + "px;width:" + Math.max(6, q.d * pps).toFixed(1) + "px;top:" + (r.y + 1) + "px;height:" + (r.h - 2) + 'px" title="' + h(d.name) + "　" + q.d.toFixed(2) + ' 秒">' + (lk ? "" : '<span class="tre l" data-tre="l"></span><span class="tre r" data-tre="r"></span>') + "</div>";
   });
   var step = tickStep(pps), lab = "";
-  for (var t = 0; t * pps < W; t += step) lab += '<div class="rl" style="left:' + (t * pps).toFixed(1) + 'px">' + tc(t) + "</div>";
+  for (var t = 0; t * pps < W2; t += step) lab += '<div class="rl" style="left:' + (t * pps).toFixed(1) + 'px">' + tc(t) + "</div>";
   var rng2 = P.pin != null || P.pout != null ? '<div class="rng" style="left:' + (P.pin || 0) * pps + "px;width:" + ((P.pout != null ? P.pout : dur) - (P.pin || 0)) * pps + 'px" title="書き出し範囲"></div>' : "", ph0 = S.t.edit * pps;
-  return '<div class="corner" data-time="edit">' + tc(S.t.edit) + '</div><div class="rul" data-rul><div class="rin" style="width:' + W + "px;background-image:repeating-linear-gradient(90deg,var(--bd2) 0 1px,transparent 1px " + (step * pps / 5).toFixed(2) + 'px)">' + lab + '<div class="rd" style="width:' + dur * pps + 'px;right:auto"></div>' + rng2 + '<div class="phk" data-head="edit" style="left:' + ph0 + 'px;top:16px"></div></div></div><div class="heads" data-heads><div class="hin" style="height:' + H + 'px">' + hd + '</div></div><div class="body" data-body><div class="tlc" style="width:' + W + "px;height:" + Math.max(H, 10) + 'px">' + ln + cl + '<div class="phl" data-head="edit" style="left:' + ph0 + 'px"></div><div class="snapl" data-snapl hidden></div><div class="marq" data-marq hidden></div><div class="ghost" data-ghost hidden></div></div></div>';
+  return '<div class="corner" data-time="edit">' + tc(S.t.edit) + '</div><div class="rul" data-rul><div class="rin" style="width:' + W2 + "px;background-image:repeating-linear-gradient(90deg,var(--bd2) 0 1px,transparent 1px " + (step * pps / 5).toFixed(2) + 'px)">' + lab + '<div class="rd" style="width:' + dur * pps + 'px;right:auto"></div>' + rng2 + '<div class="phk" data-head="edit" style="left:' + ph0 + 'px;top:16px"></div></div></div><div class="heads" data-heads><div class="hin" style="height:' + H + 'px">' + hd + '</div></div><div class="body" data-body><div class="tlc" style="width:' + W2 + "px;height:" + Math.max(H, 10) + 'px">' + ln + cl + '<div class="phl" data-head="edit" style="left:' + ph0 + 'px"></div><div class="snapl" data-snapl hidden></div><div class="marq" data-marq hidden></div><div class="ghost" data-ghost hidden></div></div></div>';
 }
 function syncTLScroll() {
   var b = document.querySelector("[data-body]");
@@ -7872,7 +7882,7 @@ function xRange() {
   }
   return [0, d];
 }
-function init$g() {
+function init$h() {
   loadAview();
   var rsz = 0;
   addEventListener("resize", function() {
@@ -8278,7 +8288,7 @@ function zoomTo(p, at) {
   S.tlx = Math.max(0, at * p - px);
   drawTL();
 }
-function init$f() {
+function init$g() {
   EPS = 1e-6;
 }
 var KB;
@@ -8350,6 +8360,9 @@ function runKey(a, e) {
     if (["edit", "export", "cut", "fx"].indexOf(pg) >= 0) {
       e.preventDefault();
       ACT.play();
+    } else if (pg === "media" && S.media) {
+      e.preventDefault();
+      ACT.mPlay(S.media);
     }
     return;
   }
@@ -8403,7 +8416,7 @@ function runKey(a, e) {
   }
   if (ACT[a]) ACT[a]();
 }
-function init$e() {
+function init$f() {
   KB = [
     ["play", "再生", "再生／停止", ["Space"]],
     ["fb", "再生", "1 フレーム戻る", ["ArrowLeft"]],
@@ -8689,7 +8702,7 @@ function onNativeMenu(id) {
   }
   menuAct(id);
 }
-function init$d() {
+function init$e() {
   MENUS = [
     { n: "ファイル", i: "file" },
     { n: "編集", i: [["元に戻す", "undo", "Ctrl+Z"], ["やり直し", "redo", "Ctrl+Y"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["貼り付け", "paste", "Ctrl+V"], ["複製", "dup", "Ctrl+D"], "-", ["再生ヘッドで分割", "split", "S"], ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", ["すべて選択", "selAll", "Ctrl+A"], ["リンク／リンク解除", "lnk", "Ctrl+L"], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]] },
@@ -9086,7 +9099,7 @@ function fileItems() {
 function setJOBS(v) {
   JOBS = v;
 }
-function init$c() {
+function init$d() {
   HOST = window.MatsukoHost && window.MatsukoHost.desktop ? window.MatsukoHost : null;
   JOBS = {};
   RECENT = [];
@@ -9350,20 +9363,20 @@ function sync(t, play) {
     if (!c || Math.min(Math.abs(c.start - t), Math.abs(cEnd(c) - t)) > 30) dropEl(id);
   });
 }
-function drawFrame(cx, W, H, t, skip) {
+function drawFrame(cx, W2, H, t, skip) {
   cx.fillStyle = "#000";
-  cx.fillRect(0, 0, W, H);
+  cx.fillRect(0, 0, W2, H);
   vTracks().slice().reverse().forEach(function(tr) {
     if (tr.hide) return;
     var q = pairAt(t, tr.id);
-    if (q) drawPair(cx, W, H, q, t);
+    if (q) drawPair(cx, W2, H, q, t);
     P.clips.forEach(function(c) {
       if (c.tr !== tr.id || t < c.start - 1e-9 || t >= cEnd(c)) return;
       if (q && (c === q.a || c === q.b)) return;
       if (skip && skip[c.id]) return;
-      if (c.type === "title") mbDraw(drawTitleClip, cx, W, H, c, t);
-      else if (c.type === "adj") adjust(cx, W, H, c, t);
-      else mbDraw(drawClip, cx, W, H, c, t);
+      if (c.type === "title") mbDraw(drawTitleClip, cx, W2, H, c, t);
+      else if (c.type === "adj") adjust(cx, W2, H, c, t);
+      else mbDraw(drawClip, cx, W2, H, c, t);
     });
   });
 }
@@ -9378,28 +9391,28 @@ function mbCount(c) {
   return +c.mb > 0 && moving(c) ? Math.max(1, Math.min(MB_SUB, Math.round(MB_SUB * Math.min(360, +c.mb) / 360))) : 1;
 }
 var MBL = {};
-function mbCanvas(k, W, H) {
+function mbCanvas(k, W2, H) {
   var v = MBL[k] || (MBL[k] = document.createElement("canvas"));
-  if (v.width !== W || v.height !== H) {
-    v.width = W;
+  if (v.width !== W2 || v.height !== H) {
+    v.width = W2;
     v.height = H;
   }
   var x = v.getContext("2d");
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.globalAlpha = 1;
   x.globalCompositeOperation = "source-over";
-  x.clearRect(0, 0, W, H);
+  x.clearRect(0, 0, W2, H);
   return v;
 }
-function mbDraw(fn, cx, W, H, c, t) {
+function mbDraw(fn, cx, W2, H, c, t) {
   var n = mbCount(c);
-  if (n < 2) return fn(cx, W, H, c, t);
-  var fr = frameSec(), acc = mbCanvas("acc", W, H), ax = acc.getContext("2d"), one = mbCanvas("one", W, H), ox = one.getContext("2d"), tf = cx.getTransform();
+  if (n < 2) return fn(cx, W2, H, c, t);
+  var fr = frameSec(), acc = mbCanvas("acc", W2, H), ax = acc.getContext("2d"), one = mbCanvas("one", W2, H), ox = one.getContext("2d"), tf = cx.getTransform();
   for (var j = 0; j < n; j++) {
     ox.setTransform(1, 0, 0, 1, 0, 0);
-    ox.clearRect(0, 0, W, H);
+    ox.clearRect(0, 0, W2, H);
     ox.setTransform(tf);
-    fn(ox, W, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
+    fn(ox, W2, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
     ax.globalCompositeOperation = "lighter";
     ax.globalAlpha = 1 / n;
     ax.drawImage(one, 0, 0);
@@ -9410,27 +9423,27 @@ function mbDraw(fn, cx, W, H, c, t) {
   cx.restore();
 }
 var LAYER = {};
-function layer(k, W, H) {
+function layer(k, W2, H) {
   var c = LAYER[k];
   if (!c) {
     c = LAYER[k] = document.createElement("canvas");
   }
-  if (c.width !== W || c.height !== H) {
-    c.width = W;
+  if (c.width !== W2 || c.height !== H) {
+    c.width = W2;
     c.height = H;
   }
   var x = c.getContext("2d");
   x.fillStyle = "#000";
-  x.fillRect(0, 0, W, H);
+  x.fillRect(0, 0, W2, H);
   return c;
 }
-function drawPair(cx, W, H, q, t) {
-  var la = layer("a", W, H), lb = layer("b", W, H);
-  drawClip(la.getContext("2d"), W, H, q.a, t);
-  drawClip(lb.getContext("2d"), W, H, q.b, t);
-  mixTransition(cx, q.k, la, lb, (t - q.w0) / q.d, W, H);
+function drawPair(cx, W2, H, q, t) {
+  var la = layer("a", W2, H), lb = layer("b", W2, H);
+  drawClip(la.getContext("2d"), W2, H, q.a, t);
+  drawClip(lb.getContext("2d"), W2, H, q.b, t);
+  mixTransition(cx, q.k, la, lb, (t - q.w0) / q.d, W2, H);
 }
-function adjust(cx, W, H, c, t) {
+function adjust(cx, W2, H, c, t) {
   if (c && E.noFx === c.id) return;
   var p = colorOf(c || { type: "adj" }), fx = fxOf(c);
   if (!p && !fx) return;
@@ -9438,7 +9451,7 @@ function adjust(cx, W, H, c, t) {
   var mw = c && c.maskW != null ? c.maskW : 100, mh = c && c.maskH != null ? c.maskH : 100;
   try {
     if (mw < 100 || mh < 100) {
-      var bw = Math.max(2, Math.min(W, Math.round(W * mw / 100 / 2) * 2)), bh = Math.max(2, Math.min(H, Math.round(H * mh / 100 / 2) * 2)), x0 = Math.max(0, Math.min(W - bw, W / 2 + valueAt(c, "x", t) * W / 100 - bw / 2)), y0 = Math.max(0, Math.min(H - bh, H / 2 + valueAt(c, "y", t) * H / 100 - bh / 2));
+      var bw = Math.max(2, Math.min(W2, Math.round(W2 * mw / 100 / 2) * 2)), bh = Math.max(2, Math.min(H, Math.round(H * mh / 100 / 2) * 2)), x0 = Math.max(0, Math.min(W2 - bw, W2 / 2 + valueAt(c, "x", t) * W2 / 100 - bw / 2)), y0 = Math.max(0, Math.min(H - bh, H / 2 + valueAt(c, "y", t) * H / 100 - bh / 2));
       var tmp2 = adjust.m || (adjust.m = document.createElement("canvas"));
       if (tmp2.width !== bw || tmp2.height !== bh) {
         tmp2.width = bw;
@@ -9454,18 +9467,18 @@ function adjust(cx, W, H, c, t) {
       cx.restore();
       return;
     }
-    var cz = process(cx.canvas, W, H, W, H, p, fx, H);
+    var cz = process(cx.canvas, W2, H, W2, H, p, fx, H);
     if (!cz) return;
     cx.save();
     cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.globalAlpha = 1;
     cx.globalCompositeOperation = "copy";
-    cx.drawImage(cz, 0, 0, W, H);
+    cx.drawImage(cz, 0, 0, W2, H);
     cx.restore();
   } catch (e) {
   }
 }
-function drawClip(cx, W, H, c, t) {
+function drawClip(cx, W2, H, c, t) {
   if (t == null) t = S.t.edit;
   var m = M(c.m), src = null, w = 0, hh = 0;
   if (!m || m.k !== "映像" && m.k !== "画像") return;
@@ -9499,7 +9512,7 @@ function drawClip(cx, W, H, c, t) {
   var sc = Math.max(0, valueAt(c, "scale", t)) / 100;
   cx.save();
   cx.globalAlpha = Math.max(0, Math.min(1, valueAt(c, "op", t) / 100));
-  cx.translate(W / 2 + valueAt(c, "x", t) / 100 * W, H / 2 + valueAt(c, "y", t) / 100 * H);
+  cx.translate(W2 / 2 + valueAt(c, "x", t) / 100 * W2, H / 2 + valueAt(c, "y", t) / 100 * H);
   cx.rotate(valueAt(c, "rot", t) * Math.PI / 180);
   if (!w && m.k === "映像" && m.url && !m.loading) {
     var fb = E.last[c.id];
@@ -9517,7 +9530,7 @@ function drawClip(cx, W, H, c, t) {
   } else if (w && m.k === "映像" && !E.playing) keepFrame(c.id, src, w, hh);
   if (!E.playing && m.k === "映像" && m.url) E.idle.frames++;
   if (w) {
-    var s0 = Math.min(W / w, H / hh), fw = w * s0, fh = hh * s0, dw = fw * sc, dh = fh * sc, off = E.noFx === c.id, cp = off ? null : colorOf(c);
+    var s0 = Math.min(W2 / w, H / hh), fw = w * s0, fh = hh * s0, dw = fw * sc, dh = fh * sc, off = E.noFx === c.id, cp = off ? null : colorOf(c);
     off ? null : fxOf(c);
     if (!off) {
       var ord = activeOrder(c, !!cp);
@@ -9538,11 +9551,11 @@ function drawClip(cx, W, H, c, t) {
     if (dw > 0 && dh > 0) cx.drawImage(src, -dw / 2, -dh / 2, dw, dh);
   } else {
     if (m.url && !E.playing) E.idle.ph++;
-    var col = m.col || ["#333", "#222"], g = cx.createLinearGradient(-W / 2, -H / 2, W / 2, H / 2);
+    var col = m.col || ["#333", "#222"], g = cx.createLinearGradient(-W2 / 2, -H / 2, W2 / 2, H / 2);
     g.addColorStop(0, col[0]);
     g.addColorStop(1, col[1]);
     cx.fillStyle = g;
-    cx.fillRect(-W / 2 * sc, -H / 2 * sc, W * sc, H * sc);
+    cx.fillRect(-W2 / 2 * sc, -H / 2 * sc, W2 * sc, H * sc);
     cx.fillStyle = "rgba(255,255,255,.78)";
     cx.font = "500 " + Math.round(H * 0.05 * sc) + 'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';
     cx.textAlign = "center";
@@ -9585,28 +9598,28 @@ var TST;
 function titleInfo(c) {
   return { clip: c, label: c.label, st: c.st, sz: c.sz, fsz: c.fsz, look: c.look, font: c.font, weight: c.weight, lh: c.lh, ls: c.ls, align: c.align, t: c.start - c.in, d: Math.max(0.1, c.out) };
 }
-function drawTitleClip(cx, W, H, c, t) {
+function drawTitleClip(cx, W2, H, c, t) {
   var T0 = t == null ? S.t.edit : t, sc = Math.max(0, valueAt(c, "scale", T0)) / 100, op = Math.max(0, Math.min(1, valueAt(c, "op", T0) / 100));
   cx.save();
   cx.globalAlpha *= op;
-  cx.translate(W / 2 + valueAt(c, "x", T0) / 100 * W, H / 2 + valueAt(c, "y", T0) / 100 * H);
+  cx.translate(W2 / 2 + valueAt(c, "x", T0) / 100 * W2, H / 2 + valueAt(c, "y", T0) / 100 * H);
   cx.rotate(valueAt(c, "rot", T0) * Math.PI / 180);
   if (sc <= 0) {
     cx.restore();
     return;
   }
   cx.scale(sc, sc);
-  cx.translate(-W / 2, -H / 2);
+  cx.translate(-W2 / 2, -H / 2);
   var ti = titleInfo(c);
   ti.anim = animAt(c, T0);
   var on = E.noFx !== c.id, ord = on ? activeOrder(c, !!colorOf(c)) : [];
   if (!ord.length) {
-    drawTitle(cx, W, H, ti, t);
+    drawTitle(cx, W2, H, ti, t);
     cx.restore();
     return;
   }
-  var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(24e6 / Math.max(1, W * H)), f = Math.max(1, Math.min(zs, lim, 8));
-  var TW = Math.round(W * f), TH = Math.round(H * f);
+  var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(24e6 / Math.max(1, W2 * H)), f = Math.max(1, Math.min(zs, lim, 8));
+  var TW = Math.round(W2 * f), TH = Math.round(H * f);
   var tb = drawTitleClip.tb || (drawTitleClip.tb = document.createElement("canvas"));
   if (tb.width !== TW || tb.height !== TH) {
     tb.width = TW;
@@ -9615,12 +9628,12 @@ function drawTitleClip(cx, W, H, c, t) {
   var tx = tb.getContext("2d");
   tx.setTransform(1, 0, 0, 1, 0, 0);
   tx.clearRect(0, 0, TW, TH);
-  tx.scale(TW / W, TH / H);
-  drawTitle(tx, W, H, ti, t);
+  tx.scale(TW / W2, TH / H);
+  drawTitle(tx, W2, H, ti, t);
   tx.setTransform(1, 0, 0, 1, 0, 0);
   var src = runUnits(tb, TW, TH, c, ord, colorOf(c), TH, true);
   cx.imageSmoothingQuality = "high";
-  cx.drawImage(src, 0, 0, W, H);
+  cx.drawImage(src, 0, 0, W2, H);
   cx.restore();
 }
 var NOPH = false;
@@ -9628,15 +9641,15 @@ function setNoPh(v) {
   NOPH = v;
 }
 var TITLE_PH = "テキストを入力";
-function drawTitle(cx, W, H, ti, t) {
+function drawTitle(cx, W2, H, ti, t) {
   if (ti.st === "shape") {
     var an0 = ti.anim;
     cx.save();
     if (an0) {
       if (CHAR_KINDS[an0.k]) cx.globalAlpha *= Math.max(0, Math.min(1, an0.u));
-      else blockAnim(cx, an0, shapeRect(W, H, ti.clip), W, H);
+      else blockAnim(cx, an0, shapeRect(W2, H, ti.clip), W2, H);
     }
-    drawShape(cx, W, H, ti.clip);
+    drawShape(cx, W2, H, ti.clip);
     cx.restore();
     return;
   }
@@ -9647,7 +9660,7 @@ function drawTitle(cx, W, H, ti, t) {
     var o = {};
     for (var k in ti) o[k] = ti[k];
     o.label = TITLE_PH;
-    drawTitle(cx, W, H, o, t);
+    drawTitle(cx, W2, H, o, t);
     cx.restore();
     return;
   }
@@ -9658,7 +9671,7 @@ function drawTitle(cx, W, H, ti, t) {
   cx.lineJoin = "round";
   if ("letterSpacing" in cx) cx.letterSpacing = (ti.ls || 0) * H / 1080 + "px";
   var al = ti.align || "", ax = function(def) {
-    return al === "center" ? W / 2 : al === "right" ? W * 0.94 : al === "left" ? W * 0.06 : def;
+    return al === "center" ? W2 / 2 : al === "right" ? W2 * 0.94 : al === "left" ? W2 * 0.06 : def;
   };
   var lk = ti.look;
   var tw = Math.max.apply(null, lines.map(function(l) {
@@ -9711,8 +9724,8 @@ function drawTitle(cx, W, H, ti, t) {
   }
   cx.save();
   if (ti.st === "q") {
-    var rq = [W * 0.06, H * 0.07, tw + pad * 2, bh + pad * 0.8];
-    blockAnim(cx, an, rq, W, H);
+    var rq = [W2 * 0.06, H * 0.07, tw + pad * 2, bh + pad * 0.8];
+    blockAnim(cx, an, rq, W2, H);
     cx.textAlign = "left";
     cx.save();
     cx.globalAlpha *= boxAlpha(an);
@@ -9721,11 +9734,11 @@ function drawTitle(cx, W, H, ti, t) {
     cx.restore();
     cx.fillStyle = "#1a1400";
     lines.forEach(function(l, i) {
-      plain(l, W * 0.06 + pad, H * 0.07 + pad * 0.4 + lh * (i + 0.5));
+      plain(l, W2 * 0.06 + pad, H * 0.07 + pad * 0.4 + lh * (i + 0.5));
     });
   } else if (ti.st === "sub") {
-    var y0 = H * 0.92 - bh, rs = [(W - tw) / 2 - pad, y0 - pad * 0.4, tw + pad * 2, bh + pad * 0.8];
-    blockAnim(cx, an, rs, W, H);
+    var y0 = H * 0.92 - bh, rs = [(W2 - tw) / 2 - pad, y0 - pad * 0.4, tw + pad * 2, bh + pad * 0.8];
+    blockAnim(cx, an, rs, W2, H);
     cx.textAlign = "center";
     cx.save();
     cx.globalAlpha *= boxAlpha(an);
@@ -9734,27 +9747,27 @@ function drawTitle(cx, W, H, ti, t) {
     cx.restore();
     cx.fillStyle = "#fff";
     lines.forEach(function(l, i) {
-      plain(l, W / 2, y0 + lh * (i + 0.5));
+      plain(l, W2 / 2, y0 + lh * (i + 0.5));
     });
   } else if (ti.st === "credit") {
     cx.textAlign = al || "center";
     var pr = Math.max(0, Math.min(1, (t - ti.t) / ti.d)), y = H - (H + bh) * pr;
     lines.forEach(function(l, i) {
-      outl(l, ax(W / 2), y + lh * (i + 0.5));
+      outl(l, ax(W2 / 2), y + lh * (i + 0.5));
     });
   } else if (ti.st === "center") {
     var alc = al || "center", yc = H / 2 - bh / 2;
-    blockAnim(cx, an, blk(ax(W / 2), alc, yc), W, H);
+    blockAnim(cx, an, blk(ax(W2 / 2), alc, yc), W2, H);
     cx.textAlign = alc;
     lines.forEach(function(l, i) {
-      outl(l, ax(W / 2), yc + lh * (i + 0.5));
+      outl(l, ax(W2 / 2), yc + lh * (i + 0.5));
     });
   } else {
     var aln = al || "left", yb = H * 0.9 - bh;
-    blockAnim(cx, an, blk(ax(W * 0.06), aln, yb), W, H);
+    blockAnim(cx, an, blk(ax(W2 * 0.06), aln, yb), W2, H);
     cx.textAlign = aln;
     lines.forEach(function(l, i) {
-      outl(l, ax(W * 0.06), yb + lh * (i + 0.5));
+      outl(l, ax(W2 * 0.06), yb + lh * (i + 0.5));
     });
   }
   cx.restore();
@@ -9974,7 +9987,7 @@ function progStop() {
   redrawProg();
   syncPlayBtn();
 }
-function init$b() {
+function init$c() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
@@ -10192,7 +10205,7 @@ function transport(key, btns, end) {
 function playBtn(on) {
   return '<button class="ib play' + (on ? " on" : "") + '" aria-label="' + (on ? "一時停止" : "再生") + '" title="再生／一時停止（スペース）"' + A("play") + ">" + ic(on ? "pause" : "play") + "</button>";
 }
-function init$a() {
+function init$b() {
   I = {
     chevL: '<path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/>',
     chevR: '<path d="M8.6 7.4 10 6l6 6-6 6-1.4-1.4 4.6-4.6z"/>',
@@ -10402,7 +10415,7 @@ function go(p) {
   persist();
   draw();
 }
-function init$9() {
+function init$a() {
   lastPage = null;
 }
 var PW, PW_DEF;
@@ -10423,7 +10436,7 @@ function save() {
   } catch (e) {
   }
 }
-function init$8() {
+function init$9() {
   PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
   PW = {};
   try {
@@ -10481,7 +10494,7 @@ function chipFor(l) {
   var c = C(l.clipId), st = stateOf(l);
   return '<span class="slc ' + st + '"><button class="lnk"' + A("scrClip", c.id) + ' title="編集ページで見る">' + h(c.tr) + "　" + h(excerpt(clipName(c), 16)) + "　" + tc(c.start) + '</button><button class="x" aria-label="紐づけを解除" title="紐づけを解除"' + A("scrUnlink", l.id) + ">×</button></span>";
 }
-function init$7() {
+function init$8() {
   R.script = function() {
     if (!P.script) return '<div class="pc" style="align-items:center;justify-content:center;background:var(--bg1);text-align:center;gap:14px"><div style="font-size:16px;font-weight:500">台本がまだありません</div><div>' + btn("台本の連携ファイルを読み込む…", "scrPick", "", "pri") + "</div></div>";
     var s = P.script, nn = nums(), ct = counts(), f = S.scrFilter || "all", st = scriptSettings(), sel2 = S.sel.filter(function(id) {
@@ -10557,7 +10570,7 @@ function roughStrip() {
     return '<div class="li" role="button" tabindex="0" data-rc="' + c.id + '"' + A("rsel", c.id) + ' title="' + h(x.n) + "　" + tc(c.start) + 'から" style="width:' + (cLen(c) / sum * 100).toFixed(2) + "%;min-width:24px;height:78px;position:relative;background:" + (on ? "#bfe9f8" : "#8fd3ee") + ";border:1px solid rgba(0,0,0,.35);border-radius:3px;" + (on ? "box-shadow:0 0 0 2px var(--wt);" : "") + 'overflow:hidden"><div style="height:20px;padding:0 6px;line-height:20px;color:#06222f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="margin-right:6px;font-weight:500">' + (i + 1) + "</b>" + h(x.n) + "　" + mmss(cLen(c)) + '</div><div style="position:absolute;left:0;right:0;top:20px;bottom:0;' + filmStyle(x) + '"></div></div>';
   }).join("") + "</div>";
 }
-function init$6() {
+function init$7() {
   R.cut = function() {
     var left, vids = P.media.filter(function(m2) {
       return m2.k === "映像" || m2.k === "画像";
@@ -10691,7 +10704,7 @@ function mixer() {
     return '<div class="row" style="gap:8px;height:34px;padding:0 10px;border-radius:4px;background:var(--bg2)"><b style="font-weight:500;width:34px">' + h(t.id) + '</b><span class="grow mu" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + h(t.name || "") + '</span><span class="ms"><button aria-pressed="' + !!t.mute + '" aria-label="' + h(t.id) + ' ミュート"' + A("tmute", t.id) + '>M</button><button aria-pressed="' + !!t.solo + '" aria-label="' + h(t.id) + ' ソロ"' + A("tsolo", t.id) + ">S</button></span></div>";
   }).join("") + "</div>";
 }
-function init$5() {
+function init$6() {
   R.audio = function() {
     loadDevices();
     var row = recRow(), L = rowTakes(row ? row.id : null), sel2 = L.filter(function(m) {
@@ -10783,7 +10796,7 @@ function nextStart(c) {
     return x !== c && x.tr === c.tr && x.start >= cEnd(c) - EPS ? Math.min(a, x.start) : a;
   }, 1e9);
 }
-function init$4() {
+function init$5() {
   DRAG = null;
   document.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -11343,7 +11356,7 @@ function pdEnd(e, ok) {
   S.dropCut = null;
   S.dragMedia = null;
 }
-function init$3() {
+function init$4() {
   document.addEventListener("wheel", function(e) {
     var b = e.target.closest && e.target.closest("[data-body],[data-rul]");
     if (!b || !(e.ctrlKey || e.metaKey)) return;
@@ -11883,7 +11896,7 @@ document.addEventListener("change", function(e) {
     return;
   }
 });
-function init$2() {
+function init$3() {
   window.__matsuko = { E, P: function() {
     return P;
   }, setP, changed, setProg };
@@ -12159,7 +12172,7 @@ function openPicker(btn2) {
   addEventListener("keydown", p.key, true);
   paint();
 }
-function init$1() {
+function init$2() {
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
@@ -12168,6 +12181,96 @@ function init$1() {
     openPicker(b);
     if (POP) POP.btn = b;
   });
+}
+var W = null;
+function canPreview(m) {
+  return !!m && !!m.url && !m.loading && (m.k === "映像" || m.k === "音声" || m.k === "テイク");
+}
+function closePlayer() {
+  if (!W) return;
+  var el = W.querySelector("video,audio");
+  if (el) {
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
+  }
+  W.remove();
+  W = null;
+}
+function togglePlayer() {
+  var el = W && W.querySelector("video,audio");
+  if (!el) return;
+  if (el.paused) el.play().catch(function() {
+  });
+  else el.pause();
+}
+function openPlayer(id) {
+  var m = M(id);
+  if (!m) return;
+  if (!canPreview(m)) return toast(m.url || m.loading ? "この素材は再生できません" : "ファイルを読み込んでいない素材は再生できません");
+  stopAll();
+  var pos = W ? { l: W.style.left, t: W.style.top, w: W.style.width, h: W.style.height } : null;
+  closePlayer();
+  var vid = m.k === "映像";
+  W = document.createElement("div");
+  W.className = "mpw";
+  W.dataset.mid = id;
+  W.setAttribute("role", "dialog");
+  W.setAttribute("aria-label", m.n + "の再生");
+  W.innerHTML = '<div class="mpwh"><span class="mpwt" title="' + h(m.n) + '">' + h(m.n) + '</span><button class="ib mpwx" aria-label="閉じる" title="閉じる（Esc）"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></button></div><div class="mpwb' + (vid ? "" : " aud") + '">' + (vid ? "<video controls autoplay playsinline></video>" : '<div class="mpwn">♪ ' + h(m.n) + "</div><audio controls autoplay></audio>") + "</div>";
+  document.body.appendChild(W);
+  var el = W.querySelector("video,audio");
+  el.src = m.url;
+  el.play().catch(function() {
+  });
+  if (pos && pos.l) {
+    W.style.left = pos.l;
+    W.style.top = pos.t;
+    if (vid && pos.w) {
+      W.style.width = pos.w;
+      W.style.height = pos.h;
+    }
+  } else {
+    var w = vid ? Math.min(720, innerWidth * 0.6) : 420;
+    W.style.width = w + "px";
+    if (vid) W.style.height = w * 9 / 16 + 34 + "px";
+    W.style.left = (innerWidth - w) / 2 + "px";
+    W.style.top = Math.max(40, innerHeight * 0.18) + "px";
+  }
+  if (!vid) W.style.height = "";
+  W.querySelector(".mpwx").addEventListener("click", closePlayer);
+  W.querySelector(".mpwh").addEventListener("pointerdown", function(e) {
+    if (e.target.closest("button")) return;
+    e.preventDefault();
+    var r = W.getBoundingClientRect(), x0 = e.clientX - r.left, y0 = e.clientY - r.top;
+    var mv = function(ev) {
+      W.style.left = Math.max(0, Math.min(innerWidth - 80, ev.clientX - x0)) + "px";
+      W.style.top = Math.max(0, Math.min(innerHeight - 34, ev.clientY - y0)) + "px";
+    };
+    var up = function() {
+      removeEventListener("pointermove", mv);
+      removeEventListener("pointerup", up);
+    };
+    addEventListener("pointermove", mv);
+    addEventListener("pointerup", up);
+  });
+}
+function init$1() {
+  addEventListener("keydown", function(e) {
+    if (!W) return;
+    var t = e.target, tag = t && t.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t && t.isContentEditable) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closePlayer();
+    } else if (e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (S.page === "media" && S.media && W.dataset.mid !== S.media && canPreview(M(S.media))) openPlayer(S.media);
+      else togglePlayer();
+    }
+  }, true);
 }
 var TXT = null;
 var UNDO = [["元に戻す", "undo"], ["やり直し", "redo"]];
@@ -12180,7 +12283,7 @@ function canUse(m) {
 function mediaItems(id) {
   var m = M(id);
   if (!m) return null;
-  var o = [["タイムラインに追加", "addtl@" + id, "", "", !canUse(m)]];
+  var o = (m.k === "映像" || m.k === "音声" || m.k === "テイク" ? [["再生", "mPlay@" + id, "Space", "", !canPreview(m)], "-"] : []).concat([["タイムラインに追加", "addtl@" + id, "", "", !canUse(m)]]);
   if (m.k === "映像" || m.k === "音声") o.push(["カットページのソースで開く", "cxSrc@" + id]);
   if (S.page !== "media") o.push(["メディアページで見る", "cxMedia@" + id]);
   if (HOST && m.missing) o.push(["リンクし直す…", "relink@" + id]);
@@ -12349,6 +12452,9 @@ function init() {
     }
   }, { capture: true, passive: true });
   Object.assign(ACT, {
+    mPlay: function(v) {
+      openPlayer(v);
+    },
     cxSrc: function(v) {
       go("cut");
       ACT.csrc(v);
@@ -12420,39 +12526,40 @@ function init() {
     }
   });
 }
-init$8();
+init$9();
+init$z();
 init$y();
 init$x();
-init$w();
-init$a();
-init$v();
-init$t();
-init$c();
 init$b();
+init$w();
 init$u();
-init$f();
-init$n();
-init$m();
-init$7();
-init$6();
-init$g();
-init$k();
-init$5();
-init$l();
-init$9();
 init$d();
-init$e();
-init$s();
-init$i();
-init$4();
-init$3();
-init$r();
-init$q();
-init$h();
-init$p();
-init$j();
+init$c();
+init$v();
+init$g();
 init$o();
-init$1();
-init();
+init$n();
+init$8();
+init$7();
+init$h();
+init$l();
+init$6();
+init$m();
+init$a();
+init$e();
+init$f();
+init$t();
+init$j();
+init$5();
+init$4();
+init$s();
+init$r();
+init$i();
+init$q();
+init$k();
+init$p();
 init$2();
+init();
+init$1();
+init$3();
 </script>

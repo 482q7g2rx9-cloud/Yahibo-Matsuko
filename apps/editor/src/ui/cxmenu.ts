@@ -16,6 +16,7 @@ import { fxClip } from './pages/fx';
 import { moveBefore, moveLast } from './deco';
 import { links, linksOfRow } from './scriptLink';
 import { RC } from './recorder';
+import { canPreview, openPlayer } from './mediaPlayer';
 
 var TXT = null;
 var UNDO = [['元に戻す', 'undo'], ['やり直し', 'redo']];
@@ -25,7 +26,7 @@ function canUse(m) { return !!m && ((m.url && !m.loading) || (m.sample && m.k !=
 /** 素材（メディアページの一覧・編集ページの素材） */
 function mediaItems(id) {
   var m = M(id); if (!m) return null;
-  var o = [['タイムラインに追加', 'addtl@' + id, '', '', !canUse(m)]];
+  var o = (m.k === '映像' || m.k === '音声' || m.k === 'テイク' ? [['再生', 'mPlay@' + id, 'Space', '', !canPreview(m)], '-'] : []).concat([['タイムラインに追加', 'addtl@' + id, '', '', !canUse(m)]]);
   if (m.k === '映像' || m.k === '音声') o.push(['カットページのソースで開く', 'cxSrc@' + id]);
   if (S.page !== 'media') o.push(['メディアページで見る', 'cxMedia@' + id]);
   if (HOST && m.missing) o.push(['リンクし直す…', 'relink@' + id]);
@@ -148,6 +149,7 @@ export function init() {
   addEventListener('blur', function () { closeMenu(); });
   addEventListener('wheel', function (e) { if (!(e.target.closest && e.target.closest('#cx,.dd'))) { var c = document.getElementById('cx'); if (!c.hidden) closeMenu(); } }, { capture: true, passive: true });
   Object.assign(ACT, {
+    mPlay: function (v) { openPlayer(v); },
     cxSrc: function (v) { go('cut'); ACT.csrc(v); },
     cxMedia: function (v) { S.media = v; go('media'); },
     cxAssign: function (v) { ACT.csrc(v); ACT.sceneAssign(); },

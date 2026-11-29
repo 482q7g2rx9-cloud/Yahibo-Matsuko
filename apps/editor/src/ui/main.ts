@@ -34,6 +34,7 @@ import { init as iRec } from './recorder';
 import { init as iTrack } from './tracking';
 import { init as iCpk } from './colorPicker';
 import { init as iCx } from './cxmenu';
+import { init as iMp } from './mediaPlayer';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -69,4 +70,5 @@ iRec();
 iTrack();
 iCpk();
 iCx();
+iMp();
 i26();
