@@ -197,10 +197,12 @@ export function topTitles(t){var L=vTracks(),out=[];
   for(var i=0;i<L.length;i++){var tr=L[i];if(tr.hide)continue;var cs=P.clips.filter(function(c){return c.tr===tr.id&&t>=c.start-1e-9&&t<cEnd(c);});if(!cs.length)continue;
     if(cs.every(function(c){return c.type==='title';}))out=cs.concat(out);else break;}
   return out;}
+/* プレビューの canvas の絵が実際に映っている範囲（object-fit: contain。枠が狭いと上下か左右に余白ができる）：[左, 上, 幅, 高さ]（レイアウトの px） */
+export function contentBox(c){var bw=c.offsetWidth,bh=c.offsetHeight,a=c.width/c.height,w=Math.min(bw,bh*a),h=w/a;return [c.offsetLeft+(bw-w)/2,c.offsetTop+(bh-h)/2,w,h];}
 function topCanvas(c){var o=c.nextElementSibling;if(!o||!o.hasAttribute('data-progtop')){o=document.createElement('canvas');o.setAttribute('data-progtop','');o.style.cssText='position:absolute;pointer-events:none';c.parentNode.insertBefore(o,c.nextSibling);}
-  o.style.left=c.offsetLeft+'px';o.style.top=c.offsetTop+'px';o.style.width=c.offsetWidth+'px';o.style.height=c.offsetHeight+'px';
+  var b=contentBox(c);o.style.left=b[0]+'px';o.style.top=b[1]+'px';o.style.width=b[2]+'px';o.style.height=b[3]+'px';
   /* 縦横の比はプレビューの canvas と同じにする（片方だけ大きくすると、図形やテロップがゆがむ） */
-  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,sc=Math.max(1,r.width*d/c.width),w=Math.round(c.width*sc),h=Math.round(c.height*sc);if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
+  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,sc=Math.max(1,r.width*b[2]/Math.max(1,c.offsetWidth)*d/c.width),w=Math.round(c.width*sc),h=Math.round(c.height*sc);if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
 export function clearTops(){[].forEach.call(document.querySelectorAll('canvas[data-progtop]'),function(o){o.getContext('2d').clearRect(0,0,o.width,o.height);});}
 export function redrawProg(){if(X&&X.run&&!X.desk){clearTops();return;}var t=S.t.edit,tt=topTitles(t),skip={};tt.forEach(function(c){skip[c.id]=1;});
   [].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){drawFrame(c.getContext('2d'),c.width,c.height,t,skip);

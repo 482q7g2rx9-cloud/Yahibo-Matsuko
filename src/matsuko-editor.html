@@ -3930,10 +3930,11 @@ function hideTrack(c, kind) {
 function drawOverlay() {
   var ov = document.querySelector("canvas[data-trov]"), pg = document.querySelector(".pc canvas[data-prog]");
   if (!ov || !pg) return;
-  ov.style.left = pg.offsetLeft + "px";
-  ov.style.top = pg.offsetTop + "px";
-  ov.style.width = pg.offsetWidth + "px";
-  ov.style.height = pg.offsetHeight + "px";
+  var bx0 = contentBox(pg);
+  ov.style.left = bx0[0] + "px";
+  ov.style.top = bx0[1] + "px";
+  ov.style.width = bx0[2] + "px";
+  ov.style.height = bx0[3] + "px";
   if (ov.width !== pg.width || ov.height !== pg.height) {
     ov.width = pg.width;
     ov.height = pg.height;
@@ -9488,6 +9489,10 @@ function topTitles(t) {
   }
   return out;
 }
+function contentBox(c) {
+  var bw = c.offsetWidth, bh = c.offsetHeight, a = c.width / c.height, w = Math.min(bw, bh * a), h2 = w / a;
+  return [c.offsetLeft + (bw - w) / 2, c.offsetTop + (bh - h2) / 2, w, h2];
+}
 function topCanvas(c) {
   var o = c.nextElementSibling;
   if (!o || !o.hasAttribute("data-progtop")) {
@@ -9496,11 +9501,12 @@ function topCanvas(c) {
     o.style.cssText = "position:absolute;pointer-events:none";
     c.parentNode.insertBefore(o, c.nextSibling);
   }
-  o.style.left = c.offsetLeft + "px";
-  o.style.top = c.offsetTop + "px";
-  o.style.width = c.offsetWidth + "px";
-  o.style.height = c.offsetHeight + "px";
-  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = Math.max(1, r.width * d / c.width), w = Math.round(c.width * sc), h2 = Math.round(c.height * sc);
+  var b = contentBox(c);
+  o.style.left = b[0] + "px";
+  o.style.top = b[1] + "px";
+  o.style.width = b[2] + "px";
+  o.style.height = b[3] + "px";
+  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = Math.max(1, r.width * b[2] / Math.max(1, c.offsetWidth) * d / c.width), w = Math.round(c.width * sc), h2 = Math.round(c.height * sc);
   if (o.width !== w || o.height !== h2) {
     o.width = w;
     o.height = h2;

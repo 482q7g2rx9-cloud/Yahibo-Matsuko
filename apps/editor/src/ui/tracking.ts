@@ -11,7 +11,7 @@ import { C, M, P, T, cEnd, uid } from './project';
 import { S } from './state';
 import { changed, mark } from './store';
 import { HOST } from './desktop';
-import { AFTER, E, redrawProg } from './engine';
+import { AFTER, E, contentBox, redrawProg } from './engine';
 import { toast } from './menus';
 import { draw } from './render';
 import { tc } from './util';
@@ -138,7 +138,7 @@ export function drawOverlay() {
   var ov = document.querySelector('canvas[data-trov]'), pg = document.querySelector('.pc canvas[data-prog]');
   if (!ov || !pg) return;
   /* 画面の大きさの設定（CSS の zoom）に左右されないよう、レイアウトの位置で重ねる */
-  ov.style.left = pg.offsetLeft + 'px'; ov.style.top = pg.offsetTop + 'px'; ov.style.width = pg.offsetWidth + 'px'; ov.style.height = pg.offsetHeight + 'px';
+  var bx0 = contentBox(pg); ov.style.left = bx0[0] + 'px'; ov.style.top = bx0[1] + 'px'; ov.style.width = bx0[2] + 'px'; ov.style.height = bx0[3] + 'px';
   if (ov.width !== pg.width || ov.height !== pg.height) { ov.width = pg.width; ov.height = pg.height; }
   var x = ov.getContext('2d'), W = ov.width, H = ov.height, c = C(ov.dataset.trov);
   x.clearRect(0, 0, W, H); if (!c) return;
