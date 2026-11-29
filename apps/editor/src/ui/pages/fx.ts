@@ -94,7 +94,7 @@ function libPanel(c) {
 /* 拡大・スクロール */
 export function fxView() { var v = S.fxv || (S.fxv = { z: 1, o: 0 }); v.z = Math.max(1, Math.min(200, v.z || 1)); v.o = Math.max(0, Math.min(1 - 1 / v.z, v.o || 0)); return v; }
 /** 拡大率を変える。at（0〜1、見えている範囲の中の位置）を動かさない */
-export function fxZoom(f, at) { var v = fxView(), w0 = 1 / v.z, p = v.o + w0 * (at == null ? 0.5 : at); v.z = Math.max(1, Math.min(200, v.z * f)); v.o = p - (1 / v.z) * (at == null ? 0.5 : at); fxView(); draw(); }
+export function fxZoom(f, at) { if (at == null) { var tl = document.querySelector('[data-fxtl]'); if (tl) { var q = (S.t.edit - +tl.dataset.s) / Math.max(0.01, +tl.dataset.e - +tl.dataset.s); if (q >= 0 && q <= 1) at = q; } } var v = fxView(), w0 = 1 / v.z, p = v.o + w0 * (at == null ? 0.5 : at); v.z = Math.max(1, Math.min(200, v.z * f)); v.o = p - (1 / v.z) * (at == null ? 0.5 : at); fxView(); draw(); }
 export function fxScroll(d) { var v = fxView(); v.o += d / v.z; fxView(); draw(); }
 /* 中：クリップの長さのタイムライン。行はプロパティごと、◇はキーフレーム */
 function kfTimeline(c) {
@@ -117,14 +117,15 @@ function kfTimeline(c) {
       ar += '<svg style="position:absolute;left:0;top:' + (y + (on ? 6 : 4)) + 'px;width:100%;height:' + (hgt - (on ? 12 : 8)) + 'px;pointer-events:none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="' + (on ? 'var(--ac)' : 'var(--tx2)') + '" stroke-opacity="' + (on ? 1 : 0.7) + '" stroke-width="' + (on ? 1.5 : 1.2) + '" vector-effect="non-scaling-stroke" points="' + pts.map(function (q) { return q[0].toFixed(2) + ',' + (100 - (q[1] - lo) / (hi - lo) * 100).toFixed(2); }).join(' ') + '"/></svg>';
     }
     L.forEach(function (k, j) {
-      var T0 = a + (k.t - c.in), at = Math.abs(T0 - S.t.edit) < 0.02;
+      var T0 = ca + (k.t - c.in), at = Math.abs(T0 - S.t.edit) < 0.02;
       ar += '<div class="kd" data-kfd="' + p + '|' + j + '" title="' + h(KF_LABEL[p]) + '　' + tc(T0) + '　' + (+k.v.toFixed(2)) + '" style="left:' + pct(T0) + '%;top:' + (y + hgt / 2 - 6) + 'px;cursor:ew-resize">' + diamond(at) + '</div>';
     });
     y += hgt + 4;
   });
   if (!props.length) ar += '<div class="mu" style="position:absolute;left:16px;top:48px">このクリップにはキーフレームを付けられません</div>';
   var ph0 = pct(S.t.edit);
-  ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="left:' + ph0 + '%"></div>';
+  var phs = 'left:' + ph0 + '%' + (ph0 < -0.01 || ph0 > 100.01 ? ';display:none' : '');
+  ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div>';
   /* 下のスクロールバー（つまみの幅が見えている割合） */
   var sb = vw.z > 1.0001 ? '<div class="fxsb" data-fxsb><i style="left:' + (vw.o * 100) + '%;width:' + (100 / vw.z) + '%"></i></div>' : '';
   return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + '</div>' + sb + '</div>';
