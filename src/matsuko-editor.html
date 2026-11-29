@@ -6380,6 +6380,11 @@ function init$k() {
       S.fxClosed[v] = !S.fxClosed[v];
       draw();
     },
+    tcat: function(v) {
+      S.tcatClosed = S.tcatClosed || {};
+      S.tcatClosed[v] = !S.tcatClosed[v];
+      draw();
+    },
     fxi: function(v) {
       S.fx = v;
       draw();
@@ -8018,7 +8023,13 @@ function init$i() {
       }).join("") + "</span></div>";
     } else if (S.etab === "trans") left = '<div class="scroll" style="padding:14px">' + transGallery() + "</div>";
     else if (S.etab === "shape") left = '<div class="scroll" style="padding:14px">' + shapeGallery() + "</div>";
-    else left = '<div class="scroll" style="padding:14px">' + styleGallery() + "</div>";
+    else {
+      var cat = function(id, name, body) {
+        var closed = !!(S.tcatClosed || {})[id];
+        return "<button" + A("tcat", id) + ' aria-expanded="' + !closed + '" style="width:100%;height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">' + (closed ? TRI.rr : TRI.d) + "<span>" + h(name) + "</span></button>" + (closed ? "" : '<div style="padding:14px">' + body + "</div>");
+      };
+      left = '<div class="scroll">' + cat("std", "標準テキストスタイル", styleGallery()) + cat("mine", "マイテンプレート", '<div class="mu" style="text-align:center;padding:12px 0">まだありません</div>') + "</div>";
+    }
     var tools = [["select", "選択", keyOf("tSel")], ["split", "分割", keyOf("tSplit")], ["trash", "削除", ""], ["hand", "ハンド", keyOf("tHand")], ["text", "文字", ""]], ins = inspector(), rngOn = P.pin != null || P.pout != null;
     return '<div class="pn l" style="width:' + pw("editL") + 'px">' + splitter("editL", "l") + ph("素材") + tabs([["assets", "アセット"], ["text", "テロップ"], ["shape", "図形"], ["trans", "トランジション"]], S.etab === "text" || S.etab === "trans" || S.etab === "shape" ? S.etab : "assets", "etab", "素材の種類") + left + '</div><div class="pc" style="background:var(--bg0)"><div style="height:calc(280px + var(--xh,0px)*.5);flex:none;display:flex;flex-direction:column;background:var(--bg1)">' + ph("プレビュー", '<span class="x">全長 ' + mmss(progDur()) + "</span>") + '<div class="mon" style="flex:1;min-height:0"><canvas data-prog ' + canvasAttrs() + ' style="height:calc(203px + var(--xh,0px)*.5);width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas></div><div class="tp" style="height:34px;border-bottom:0;padding:0 12px"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("inPt", "イン点を設定（I キー）", "pin") + ibtn("outPt", "アウト点を設定（O キー）", "pout") + '<span class="vsep"></span>' + ibtn("prevCut", "前の編集点へ（↑）", "prev") + ibtn("back", "1フレーム戻る（←）", "fb") + playBtn(E.playing) + ibtn("fwd", "1フレーム進む（→）", "ff") + ibtn("nextCut", "次の編集点へ（↓）", "next") + '<span class="vsep"></span>' + ibtn("split", "再生ヘッドで分割（S キー）", "split") + '</span><span class="end row" style="justify-content:flex-end;gap:6px"><button class="b s" style="height:24px;padding:0 8px;border:0;background:none;color:var(--mu)" title="プレビューの画質"' + A("psOpen") + ">" + pqLabel() + "</button>" + ibtn("full", "全画面", "todo") + '</span></div></div><div style="flex:1;min-height:0;display:flex"><div style="width:44px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;background:var(--bg1);border-right:1px solid var(--ln)">' + tools.map(function(t) {
       var on = S.tool === t[0];
