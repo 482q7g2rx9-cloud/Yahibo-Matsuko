@@ -10556,6 +10556,22 @@ function mbCount(c) {
   return +c.mb > 0 && moving(c) ? Math.max(1, Math.min(MB_SUB, Math.round(MB_SUB * Math.min(360, +c.mb) / 360))) : 1;
 }
 var MBL = {};
+function mbDrawSafe(fn, cx, W2, H, c, t, n) {
+  var fr = frameSec(), acc = mbCanvas("acc", W2, H), ax = acc.getContext("2d"), one = mbCanvas("one", W2, H), ox = one.getContext("2d"), tf = cx.getTransform();
+  for (var j = 0; j < n; j++) {
+    ox.setTransform(1, 0, 0, 1, 0, 0);
+    ox.clearRect(0, 0, W2, H);
+    ox.setTransform(tf);
+    fn(ox, W2, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
+    ax.globalCompositeOperation = "lighter";
+    ax.globalAlpha = 1 / n;
+    ax.drawImage(one, 0, 0);
+  }
+  cx.save();
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.drawImage(acc, 0, 0);
+  cx.restore();
+}
 function mbCanvas(k, W2, H) {
   var v = MBL[k] || (MBL[k] = document.createElement("canvas"));
   if (v.width !== W2 || v.height !== H) {
@@ -10572,15 +10588,15 @@ function mbCanvas(k, W2, H) {
 function mbDraw(fn, cx, W2, H, c, t) {
   var n = mbCount(c);
   if (n < 2) return fn(cx, W2, H, c, t);
-  var fr = frameSec(), acc = mbCanvas("acc", W2, H), ax = acc.getContext("2d"), one = mbCanvas("one", W2, H), ox = one.getContext("2d"), tf = cx.getTransform();
+  if (c.type === "title" && (c.tin || c.tout || c.st === "credit")) return mbDrawSafe(fn, cx, W2, H, c, t, n);
+  var fr = frameSec(), acc = mbCanvas("acc", W2, H), ax = acc.getContext("2d"), tf = cx.getTransform();
   for (var j = 0; j < n; j++) {
-    ox.setTransform(1, 0, 0, 1, 0, 0);
-    ox.clearRect(0, 0, W2, H);
-    ox.setTransform(tf);
-    fn(ox, W2, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
+    ax.save();
+    ax.setTransform(tf);
     ax.globalCompositeOperation = "lighter";
     ax.globalAlpha = 1 / n;
-    ax.drawImage(one, 0, 0);
+    fn(ax, W2, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
+    ax.restore();
   }
   cx.save();
   cx.setTransform(1, 0, 0, 1, 0, 0);
@@ -10704,8 +10720,18 @@ function drawClip(cx, W2, H, c, t) {
         if (cz) src = cz;
       } else if (ord.length) {
         var tf0 = cx.getTransform ? cx.getTransform() : null, zs0 = (tf0 ? Math.hypot(tf0.a, tf0.b) : 1) * sc, zf = Math.max(1, Math.min(zs0, Math.sqrt(8e6 / Math.max(1, fw * fh)), 8));
-        src = runUnits(src, fw * zf, fh * zf, c, ord, cp, H * zf);
-        var mp = UBUF.m || 0, sk = dw / Math.max(1, Math.round(fw * zf));
+        zf = Math.ceil(zf * 4) / 4;
+        var vid = m.k === "映像", sk0 = vid ? src.currentTime != null ? "v" + src.currentTime : "f" + (src._t != null ? src._t : src.width) : "i", useC = !(vid && E.playing);
+        var ck = useC ? "c|" + fxKey(c) + "|" + m.id + "|" + (m.url || "") + "|" + sk0 + "|" + Math.round(fw * zf) + "x" + Math.round(fh * zf) + "|" + (H * zf).toFixed(1) : null, hit = ck && ucGet(ck);
+        if (hit) {
+          src = hit;
+          UBUF_M = hit.m;
+        } else {
+          src = runUnits(src, fw * zf, fh * zf, c, ord, cp, H * zf);
+          UBUF_M = UBUF.m || 0;
+          if (ck) src = ucPut(ck, src, UBUF_M);
+        }
+        var mp = UBUF_M || 0, sk = dw / Math.max(1, Math.round(fw * zf));
         if (mp && dw > 0 && dh > 0) {
           cx.drawImage(src, -dw / 2 - mp * sk, -dh / 2 - mp * sk, dw + 2 * mp * sk, dh + 2 * mp * sk);
           cx.restore();
@@ -10778,13 +10804,21 @@ function drawTitleClip(cx, W2, H, c, t) {
   var ti = titleInfo(c);
   ti.anim = animAt(c, T0);
   var on = E.noFx !== c.id, ord = on ? activeOrder(c, !!colorOf(c)) : [];
-  if (!ord.length) {
+  if (!ord.length && (ti.anim || ti.st === "credit")) {
     drawTitle(cx, W2, H, ti, t);
     cx.restore();
     return;
   }
   var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(8e6 / Math.max(1, W2 * H)), f = Math.max(1, Math.min(zs, lim, 8));
+  f = Math.ceil(f * 4) / 4;
   var TW = Math.round(W2 * f), TH = Math.round(H * f);
+  var ckT = !ti.anim && ti.st !== "credit" ? "t|" + fxKey(c) + "|" + TW + "x" + TH + "|" + (NOPH ? 1 : 0) : null, hitT = ckT && ucGet(ckT);
+  if (hitT) {
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(hitT, 0, 0, W2, H);
+    cx.restore();
+    return;
+  }
   var tb = drawTitleClip.tb || (drawTitleClip.tb = document.createElement("canvas"));
   if (tb.width !== TW || tb.height !== TH) {
     tb.width = TW;
@@ -10796,7 +10830,8 @@ function drawTitleClip(cx, W2, H, c, t) {
   tx.scale(TW / W2, TH / H);
   drawTitle(tx, W2, H, ti, t);
   tx.setTransform(1, 0, 0, 1, 0, 0);
-  var src = runUnits(tb, TW, TH, c, ord, colorOf(c), TH, true);
+  var src = ord.length ? runUnits(tb, TW, TH, c, ord, colorOf(c), TH, true) : tb;
+  if (ckT) src = ucPut(ckT, src, 0);
   cx.imageSmoothingQuality = "high";
   cx.drawImage(src, 0, 0, W2, H);
   cx.restore();
@@ -10830,7 +10865,7 @@ function drawTitle(cx, W2, H, ti, t) {
     return;
   }
   var sz = { "小": 0.042, "中": 0.055, "大": 0.075 }[ti.sz || "中"] || 0.055, fs = ti.fsz ? Math.max(4, Math.round(H * ti.fsz / 1080)) : Math.round(H * sz), lines = String(ti.label || "").split("\n"), lh = fs * ((ti.lh || 135) / 100), pad = fs * 0.6;
-  loadFont(ti.font, ti.weight, redrawProg);
+  loadFont(ti.font, ti.weight, fontLoaded);
   cx.font = titleFont(ti.font, ti.weight, fs);
   cx.textBaseline = "middle";
   cx.lineJoin = "round";
@@ -10868,7 +10903,7 @@ function drawTitle(cx, W2, H, ti, t) {
     return st && st.size ? fs * st.size / 100 : fs;
   }
   function fontOf(st) {
-    if (st && st.font) loadFont(st.font, st.weight, redrawProg);
+    if (st && st.font) loadFont(st.font, st.weight, fontLoaded);
     return titleFont(st && st.font || ti.font, st && st.weight || ti.weight, Math.round(sfsOf(st)));
   }
   function lookOf(st) {
@@ -11028,6 +11063,47 @@ function drawTitle(cx, W2, H, ti, t) {
     });
   }
   cx.restore();
+}
+var UC = /* @__PURE__ */ new Map(), UCPX = 0, UBUF_M = 0, UCVER = 0;
+var MOTION_KEYS = { x: 1, y: 1, scale: 1, rot: 1, op: 1, kf: 1, start: 1, in: 1, out: 1, tr: 1, link: 1, mb: 1 };
+function fxKey(c) {
+  return UCVER + "|" + JSON.stringify(c, function(k, v) {
+    return MOTION_KEYS[k] && this === c ? void 0 : v;
+  });
+}
+function ucGet(k) {
+  var e = UC.get(k);
+  if (e) {
+    UC.delete(k);
+    UC.set(k, e);
+  }
+  return e || null;
+}
+function ucPut(k, src, m) {
+  var cv = document.createElement("canvas");
+  cv.width = src.width;
+  cv.height = src.height;
+  cv.getContext("2d").drawImage(src, 0, 0);
+  cv.m = m;
+  var old = UC.get(k);
+  if (old) UCPX -= old.width * old.height;
+  UC.set(k, cv);
+  UCPX += cv.width * cv.height;
+  while (UCPX > 48e6 && UC.size > 1) {
+    var k0 = UC.keys().next().value, v0 = UC.get(k0);
+    UCPX -= v0.width * v0.height;
+    UC.delete(k0);
+  }
+  return cv;
+}
+function clearFxCache() {
+  UC.clear();
+  UCPX = 0;
+  UCVER++;
+}
+function fontLoaded() {
+  clearFxCache();
+  redrawProg();
 }
 var UBUF = null;
 function runUnits(src, fw, fh, c, ord, cp, H, title) {
@@ -11248,6 +11324,7 @@ function init$c() {
   E = { noFx: null, prevTr: null, ctx: null, master: null, mon: null, els: {}, imgs: {}, last: {}, thumbs: {}, idle: { frames: 0, ph: 0, fb: 0 }, playing: false, raf: 0, base: 0, t0: 0, stats: { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] } };
   PLAYERR = {};
   setCubeLoaded(function() {
+    clearFxCache();
     redrawProg();
   });
   TST = { center: "テロップ", name: "店名テロップ", q: "質問テロップ", sub: "字幕", credit: "クレジット" };

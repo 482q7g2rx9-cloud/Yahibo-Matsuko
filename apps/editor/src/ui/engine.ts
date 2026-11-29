@@ -89,12 +89,17 @@ export var MB_SUB=8;
 export function moving(c){var kf=c.kf||{};return ['x','y','scale','rot'].some(function(p){return kf[p]&&kf[p].length>1;});}
 export function mbCount(c){return +c.mb>0&&moving(c)?Math.max(1,Math.min(MB_SUB,Math.round(MB_SUB*Math.min(360,+c.mb)/360))):1;}
 var MBL={};
+function mbDrawSafe(fn,cx,W,H,c,t,n){var fr=frameSec(),acc=mbCanvas('acc',W,H),ax=acc.getContext('2d'),one=mbCanvas('one',W,H),ox=one.getContext('2d'),tf=cx.getTransform();
+  for(var j=0;j<n;j++){ox.setTransform(1,0,0,1,0,0);ox.clearRect(0,0,W,H);ox.setTransform(tf);fn(ox,W,H,c,t+(j-(n-1)/2)*fr/MB_SUB);ax.globalCompositeOperation='lighter';ax.globalAlpha=1/n;ax.drawImage(one,0,0);}
+  cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(acc,0,0);cx.restore();}
 function mbCanvas(k,W,H){var v=MBL[k]||(MBL[k]=document.createElement('canvas'));if(v.width!==W||v.height!==H){v.width=W;v.height=H;}var x=v.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.globalCompositeOperation='source-over';x.clearRect(0,0,W,H);return v;}
 export function mbDraw(fn,cx,W,H,c,t){var n=mbCount(c);if(n<2)return fn(cx,W,H,c,t);
-  var fr=frameSec(),acc=mbCanvas('acc',W,H),ax=acc.getContext('2d'),one=mbCanvas('one',W,H),ox=one.getContext('2d'),tf=cx.getTransform();
-  for(var j=0;j<n;j++){ox.setTransform(1,0,0,1,0,0);ox.clearRect(0,0,W,H);ox.setTransform(tf);fn(ox,W,H,c,t+(j-(n-1)/2)*fr/MB_SUB);
-    /* 透明なところも含めて平均する（lighter は色と不透明度をそのまま足す） */
-    ax.globalCompositeOperation='lighter';ax.globalAlpha=1/n;ax.drawImage(one,0,0);}
+  /* 登場・退場のアニメーションやクレジットのテロップは、文字・ふちを重ねて描くので、1 枚ずつ別の絵にしてから足す */
+  if(c.type==='title'&&(c.tin||c.tout||c.st==='credit'))return mbDrawSafe(fn,cx,W,H,c,t,n);
+  var fr=frameSec(),acc=mbCanvas('acc',W,H),ax=acc.getContext('2d'),tf=cx.getTransform();
+  /* 1 枚ずつ、不透明度 1/n で足していく（lighter は色と不透明度をそのまま足すので、透明なところも含めて平均になる）。
+     間に別の絵を挟まないので、画面の大きさの絵を描き写す回数が半分になる */
+  for(var j=0;j<n;j++){ax.save();ax.setTransform(tf);ax.globalCompositeOperation='lighter';ax.globalAlpha=1/n;fn(ax,W,H,c,t+(j-(n-1)/2)*fr/MB_SUB);ax.restore();}
   cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(acc,0,0);cx.restore();}
 /* トランジションの 1 フレーム：前と後ろのクリップを、それぞれ黒の上に描いてから切り替える（書き出しの xfade と同じ） */
 var LAYER={};
@@ -130,9 +135,15 @@ export function drawClip(cx,W,H,c,t){if(t==null)t=S.t.edit;var m=M(c.m),src=null
       if(ord.length===1&&ord[0]==='color'){var cz=process(src,w,hh,Math.min(fw,w),Math.min(fh,hh),cp,null,H);if(cz)src=cz;}
       else if(ord.length){/* 拡大しているときは、その分だけ細かい絵でエフェクトを掛ける（100% の絵を引き伸ばすと、マスクなどの縁がガタガタになる） */
         var tf0=cx.getTransform?cx.getTransform():null,zs0=(tf0?Math.hypot(tf0.a,tf0.b):1)*sc,zf=Math.max(1,Math.min(zs0,Math.sqrt(8e6/Math.max(1,fw*fh)),8));
-        src=runUnits(src,fw*zf,fh*zf,c,ord,cp,H*zf);
+        /* 拡大の段は 1/4 ずつにそろえる（拡大率のキーフレームで毎フレーム作り直さないように） */
+        zf=Math.ceil(zf*4)/4;
+        /* 同じエフェクト・同じ絵（画像、または同じ時刻の映像のフレーム）なら、前に作った結果を使う。
+           位置・拡大率・回転・不透明度（キーフレーム）はエフェクトのあとに掛けるので、動かしても作り直さない */
+        var vid=m.k==='映像',sk0=vid?(src.currentTime!=null?'v'+src.currentTime:'f'+(src._t!=null?src._t:src.width)):'i',useC=!(vid&&E.playing);
+        var ck=useC?'c|'+fxKey(c)+'|'+m.id+'|'+(m.url||'')+'|'+sk0+'|'+Math.round(fw*zf)+'x'+Math.round(fh*zf)+'|'+(H*zf).toFixed(1):null,hit=ck&&ucGet(ck);
+        if(hit){src=hit;UBUF_M=hit.m;}else{src=runUnits(src,fw*zf,fh*zf,c,ord,cp,H*zf);UBUF_M=UBUF.m||0;if(ck)src=ucPut(ck,src,UBUF_M);}
         /* シャドーがあると、絵のまわりに余白（m）が付く。真ん中は変わらない */
-        var mp=UBUF.m||0,sk=dw/Math.max(1,Math.round(fw*zf));if(mp&&dw>0&&dh>0){cx.drawImage(src,-dw/2-mp*sk,-dh/2-mp*sk,dw+2*mp*sk,dh+2*mp*sk);cx.restore();return;}}}
+        var mp=UBUF_M||0,sk=dw/Math.max(1,Math.round(fw*zf));if(mp&&dw>0&&dh>0){cx.drawImage(src,-dw/2-mp*sk,-dh/2-mp*sk,dw+2*mp*sk,dh+2*mp*sk);cx.restore();return;}}}
     if(dw>0&&dh>0)cx.drawImage(src,-dw/2,-dh/2,dw,dh);}
   else{if(m.url&&!E.playing)E.idle.ph++;var col=m.col||['#333','#222'],g=cx.createLinearGradient(-W/2,-H/2,W/2,H/2);g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);cx.fillStyle=g;cx.fillRect(-W/2*sc,-H/2*sc,W*sc,H*sc);
     cx.fillStyle='rgba(255,255,255,.78)';cx.font='500 '+Math.round(H*.05*sc)+'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(m.n+(m.url?'（読み込み中）':'（見本）'),0,0);}
@@ -152,14 +163,19 @@ export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(
   /* エフェクト（縁取り・シャドー・グラデーション・色補正など）があれば、文字を画面の大きさの絵に描いてから、エフェクトの順に掛ける。
      書き出しのテロップの画像も、この描き方で作る */
   var on=E.noFx!==c.id,ord=on?activeOrder(c,!!colorOf(c)):[];
-  if(!ord.length){drawTitle(cx,W,H,ti,t);cx.restore();return;}
+  /* エフェクトがなく、登場・退場の途中やクレジットのときは、そのまま描く。そうでなければ、絵にして覚えておく（下） */
+  if(!ord.length&&(ti.anim||ti.st==='credit')){drawTitle(cx,W,H,ti,t);cx.restore();return;}
   /* 拡大しているときは、その分だけ細かい絵に描いてからエフェクトを掛ける（100% の絵を引き伸ばすと、ふちがガタガタになる）。
      エフェクトの大きさは 1080p の px なので、細かくした分だけ大きく掛かり、縮めて置くと見た目は 100% のときと同じになる */
   var tf=cx.getTransform?cx.getTransform():null,zs=tf?Math.hypot(tf.a,tf.b):sc,lim=Math.sqrt(8e6/Math.max(1,W*H)),f=Math.max(1,Math.min(zs,lim,8));
-  var TW=Math.round(W*f),TH=Math.round(H*f);
+  f=Math.ceil(f*4)/4;var TW=Math.round(W*f),TH=Math.round(H*f);
+  /* 同じテロップ・同じエフェクト・同じ大きさなら、前に作った結果を使う（動き・拡大率・回転のキーフレームでは作り直さない）。
+     登場・退場のアニメーションの途中や、流れるクレジットは毎回作る */
+  var ckT=!ti.anim&&ti.st!=='credit'?'t|'+fxKey(c)+'|'+TW+'x'+TH+'|'+(NOPH?1:0):null,hitT=ckT&&ucGet(ckT);
+  if(hitT){cx.imageSmoothingQuality='high';cx.drawImage(hitT,0,0,W,H);cx.restore();return;}
   var tb=drawTitleClip.tb||(drawTitleClip.tb=document.createElement('canvas'));if(tb.width!==TW||tb.height!==TH){tb.width=TW;tb.height=TH;}
   var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,TW,TH);tx.scale(TW/W,TH/H);drawTitle(tx,W,H,ti,t);tx.setTransform(1,0,0,1,0,0);
-  var src=runUnits(tb,TW,TH,c,ord,colorOf(c),TH,true);cx.imageSmoothingQuality='high';cx.drawImage(src,0,0,W,H);cx.restore();}
+  var src=ord.length?runUnits(tb,TW,TH,c,ord,colorOf(c),TH,true):tb;if(ckT)src=ucPut(ckT,src,0);cx.imageSmoothingQuality='high';cx.drawImage(src,0,0,W,H);cx.restore();}
 /* 文字の大きさ：fsz（1080p の画面での px）。なければ前の「小・中・大」 */
 /* 文字が空のテロップは、画面だけ「テキストを入力」と出す（書き出しには出さない） */
 export var NOPH=false;
@@ -170,7 +186,7 @@ export function drawTitle(cx,W,H,ti,t){
   if(ti.st==='shape'){var an0=ti.anim;cx.save();if(an0){if(CHAR_KINDS[an0.k])cx.globalAlpha*=Math.max(0,Math.min(1,an0.u));else blockAnim(cx,an0,shapeRect(W,H,ti.clip),W,H);}drawShape(cx,W,H,ti.clip);cx.restore();return;}
   if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;o.ph=1;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
   /* フォント・太さ・文字の間隔（titleStyles.ts）。まだ読み込んでいないフォントは、読み込めたら描き直す */
-  loadFont(ti.font,ti.weight,redrawProg);cx.font=titleFont(ti.font,ti.weight,fs);cx.textBaseline='middle';cx.lineJoin='round';
+  loadFont(ti.font,ti.weight,fontLoaded);cx.font=titleFont(ti.font,ti.weight,fs);cx.textBaseline='middle';cx.lineJoin='round';
   if('letterSpacing' in cx)cx.letterSpacing=((ti.ls||0)*H/1080)+'px';
   var al=ti.align||'',ax=function(def){return al==='center'?W/2:al==='right'?W*.94:al==='left'?W*.06:def;};
   var lk=ti.look; /* テロップのスタイル（titleStyles.ts）。あれば文字をそのスタイルで描く */
@@ -180,7 +196,7 @@ export function drawTitle(cx,W,H,ti,t){
     for(var j=0;j<l.length;j++){var st=null;for(var r=0;r<R.length;r++)if(o+j>=R[r].s&&o+j<R[r].e){st=R[r].st;break;}if(j&&st!==cur){a.push({t:txt,st:cur});txt='';}cur=st;txt+=l[j];}
     if(txt)a.push({t:txt,st:cur});return a.length?a:[{t:'',st:null}];}
   function sfsOf(st){return st&&st.size?fs*st.size/100:fs;}
-  function fontOf(st){if(st&&st.font)loadFont(st.font,st.weight,redrawProg);return titleFont(st&&st.font||ti.font,st&&st.weight||ti.weight,Math.round(sfsOf(st)));}
+  function fontOf(st){if(st&&st.font)loadFont(st.font,st.weight,fontLoaded);return titleFont(st&&st.font||ti.font,st&&st.weight||ti.weight,Math.round(sfsOf(st)));}
   function lookOf(st){var L=st&&st.look?st.look:lk;if(st&&st.fill)L=Object.assign({},L||{},{fill:st.fill,fill2:undefined,stops:undefined});return L;}
   function segW(sg){cx.save();cx.font=fontOf(sg.st);var w=cx.measureText(sg.t).width;cx.restore();return w;}
   function lineW(i){return R?segsOf(i).reduce(function(a,sg){return a+segW(sg);},0):cx.measureText(lines[i]).width;}
@@ -213,6 +229,20 @@ export function drawTitle(cx,W,H,ti,t){
   else if(ti.st==='center'){var alc=al||'center',yc=H/2-bh/2;blockAnim(cx,an,blk(ax(W/2),alc,yc),W,H);cx.textAlign=alc;lines.forEach(function(l,i){drawLine(i,ax(W/2),yc+lh*(i+.5),'outl');});}
   else{var aln=al||'left',yb=H*.9-bh;blockAnim(cx,an,blk(ax(W*.06),aln,yb),W,H);cx.textAlign=aln;lines.forEach(function(l,i){drawLine(i,ax(W*.06),yb+lh*(i+.5),'outl');});}
   cx.restore();}
+/* ---------- エフェクトの結果を覚えておく ----------
+   鍵は、クリップの値のうち動き（位置・拡大率・回転・不透明度・キーフレーム）と置き場所以外。合わせて 4800 万画素まで、古いものから捨てる */
+var UC=new Map(),UCPX=0,UBUF_M=0,UCVER=0;
+var MOTION_KEYS={x:1,y:1,scale:1,rot:1,op:1,kf:1,start:1,in:1,out:1,tr:1,link:1,mb:1};
+function fxKey(c){return UCVER+'|'+JSON.stringify(c,function(k,v){return MOTION_KEYS[k]&&this===c?undefined:v;});}
+function ucGet(k){var e=UC.get(k);if(e){UC.delete(k);UC.set(k,e);}return e||null;}
+function ucPut(k,src,m){var cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;cv.getContext('2d').drawImage(src,0,0);cv.m=m;
+  var old=UC.get(k);if(old)UCPX-=old.width*old.height;UC.set(k,cv);UCPX+=cv.width*cv.height;
+  while(UCPX>48e6&&UC.size>1){var k0=UC.keys().next().value,v0=UC.get(k0);UCPX-=v0.width*v0.height;UC.delete(k0);}
+  return cv;}
+/** 覚えておいた結果を捨てる（LUT のファイルを読み込んだときなど、クリップの値の外で見た目が変わるとき） */
+export function clearFxCache(){UC.clear();UCPX=0;UCVER++;}
+/* フォントが読み込めたら、テロップの覚えておいた結果を捨てて描き直す */
+function fontLoaded(){clearFxCache();redrawProg();}
 /* エフェクトを順に掛ける（2D の canvas に結果を持ち、WebGL の処理は 1 つずつ） */
 var UBUF=null;
 function runUnits(src,fw,fh,c,ord,cp,H,title){var w0=Math.max(1,Math.round(fw)),h0=Math.max(1,Math.round(fh)),k=H/1080;
@@ -275,6 +305,6 @@ export function progStop(){E.playing=false;cancelAnimationFrame(E.raf);sync(S.t.
 export function init(){
 E={noFx:null,prevTr:null,ctx:null,master:null,mon:null,els:{},imgs:{},last:{},thumbs:{},idle:{frames:0,ph:0,fb:0},playing:false,raf:0,base:0,t0:0,stats:{frames:0,vframes:0,blank:0,stale:0,late:0,maxGap:0,slow:0,last:0,at:[]}};
 PLAYERR={};
-setCubeLoaded(function(){redrawProg();});
+setCubeLoaded(function(){clearFxCache();redrawProg();});
 TST={center:'テロップ',name:'店名テロップ',q:'質問テロップ',sub:'字幕',credit:'クレジット'};
 }
