@@ -14,6 +14,7 @@ import { locked, selIds } from './editOps';
 import { setProp, propVal } from './pages/edit';
 import { changed, mark, saveP } from './store';
 import { draw } from './render';
+import { titleFont } from './titleStyles';
 
 var SW = 640, SC = null;
 function scratch(w, h) { SC = SC || document.createElement('canvas'); if (SC.width !== w || SC.height !== h) { SC.width = w; SC.height = h; } var x = SC.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); return x; }
@@ -119,16 +120,28 @@ function closeEditor(keep) {
   if (!keep) { e.c.label = e.old; }
   e.ta.remove(); changed();
 }
+/* 画面の文字をそのまま直す：見えない入力欄（文字は透明、カーソルと選択の色だけ見える）を、
+   プレビューの文字と同じフォント・大きさ・行の高さ・揃えで重ね、打った文字はプレビューの描き直しで見せる */
 function openEditor(c, cv, e) {
   closeEditor(true);
-  var f = fracOf(cv, e), b = boundsOf(c, cv.width / cv.height) || [0.3, 0.45, 0.4, 0.1];
+  var f = fracOf(cv, e), ar = cv.width / cv.height;
+  var kf = c.kf ? Object.assign({}, c.kf) : null; if (kf) delete kf.rot;
+  var b = boundsOf(Object.assign({}, c, { rot: 0, kf: kf }), ar) || [0.4, 0.45, 0.2, 0.1];
   mark();
-  var ta = document.createElement('textarea'); ta.className = 'cvted'; ta.value = c.label || ''; ta.setAttribute('aria-label', 'テロップの文字');
-  var fs = Math.max(12, Math.min(48, (c.fsz || 59) / 1080 * f.bh));
-  ta.style.cssText = 'left:' + (f.left + b[0] * f.bw - 6) + 'px;top:' + (f.top + b[1] * f.bh - 6) + 'px;min-width:' + Math.max(120, b[2] * f.bw + 12) + 'px;min-height:' + (b[3] * f.bh + 12) + 'px;font-size:' + fs + 'px';
+  var sc = Math.max(0.01, propVal(c, 'scale') / 100), rot = propVal(c, 'rot');
+  var fsz = c.fsz || { '小': .042, '中': .055, '大': .075 }[c.sz || '中'] * 1080 || 59, k = f.bh / 1080 * sc;
+  var fs = fsz * k, lh = fs * ((c.lh || 135) / 100), lines = String(c.label || '').split('\n').length;
+  var al = c.align || (c.st === 'credit' || c.st === 'sub' || c.st === 'center' ? 'center' : 'left');
+  /* 揃えの基準：左揃えは文字の左端、右揃えは右端、中央は真ん中。縦は文字のまとまりの真ん中 */
+  var bx = f.left + b[0] * f.bw, bw = b[2] * f.bw, cyy = f.top + (b[1] + b[3] / 2) * f.bh, W = Math.max(bw + 4 * fs, f.bw * 1.2);
+  var left = al === 'left' ? bx : al === 'right' ? bx + bw - W : bx + bw / 2 - W / 2, top = cyy - lh * lines / 2;
+  var px = f.left + (0.5 + propVal(c, 'x') / 100) * f.bw, py = f.top + (0.5 + propVal(c, 'y') / 100) * f.bh;
+  var ta = document.createElement('textarea'); ta.className = 'cvted'; ta.value = c.label || ''; ta.setAttribute('aria-label', 'テロップの文字'); ta.spellcheck = false; ta.wrap = 'off';
+  ta.style.cssText = 'left:' + left + 'px;top:' + top + 'px;width:' + W + 'px;height:' + (lh * lines) + 'px;font:' + titleFont(c.font, c.weight, fs) + ';line-height:' + lh + 'px;text-align:' + al +
+    ';letter-spacing:' + ((c.ls || 0) * k) + 'px;transform-origin:' + (px - left) + 'px ' + (py - top) + 'px;transform:rotate(' + rot + 'deg);caret-color:' + (c.look && typeof c.look.fill === 'string' && c.look.fill.toLowerCase() !== '#ffffff' ? c.look.fill : '#4aa3ff');
   document.body.appendChild(ta);
   ED = { c: c, ta: ta, old: c.label || '' };
-  ta.addEventListener('input', function () { c.label = ta.value; saveP(); redrawProg(); });
+  ta.addEventListener('input', function () { c.label = ta.value; ta.style.height = lh * ta.value.split('\n').length + 'px'; saveP(); redrawProg(); });
   ta.addEventListener('keydown', function (ev) {
     ev.stopPropagation();
     if (ev.key === 'Escape') { ev.preventDefault(); closeEditor(false); }
@@ -136,6 +149,7 @@ function openEditor(c, cv, e) {
   });
   ED.out = function (ev) { if (ev.target !== ta) closeEditor(true); };
   addEventListener('pointerdown', ED.out, true);
+  redrawProg();
   ta.focus(); ta.select();
 }
 
