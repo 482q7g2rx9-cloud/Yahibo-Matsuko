@@ -29,11 +29,19 @@ function layers(t) {
   vTracks().forEach(function (tr) { if (tr.hide) return; P.clips.forEach(function (c) { if (c.tr === tr.id && t >= c.start - 1e-9 && t < cEnd(c) && (c.type === 'media' || c.type === 'title')) out.push(c); }); });
   return out;
 }
-/** クリップだけを小さな絵に描く（W×H の画面の比で） */
-function alone(c, ar, t) {
+/** クリップだけを小さな絵に描いて、不透明度（1 画素 1 バイト）を返す。
+    同じ状態（クリップの値・時刻・画面の比）なら覚えておいた結果を使う（ポインターを動かすたび・描き直すたびに描かない） */
+var AC = new Map();
+function alphaOf(c, ar, t) {
+  var key = ar.toFixed(4) + '|' + t.toFixed(3) + '|' + JSON.stringify(c);
+  var hit = AC.get(key); if (hit) return hit;
   var w = SW, h = Math.max(1, Math.round(SW / ar)), x = scratch(w, h);
   if (c.type === 'title') drawTitleClip(x, w, h, c, t); else drawClip(x, w, h, c, t);
-  return { x: x, w: w, h: h };
+  var d = x.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
+  for (var i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  var r = { w: w, h: h, a: a, b: null };
+  AC.set(key, r); if (AC.size > 24) AC.delete(AC.keys().next().value);
+  return r;
 }
 /** 押した所（0〜1 の割合）にいちばん上に見えているクリップ。
     テロップ・図形は選択の枠の中ならどこでも当たる（文字のすき間も）。映像・画像は透明でない所 */
@@ -41,10 +49,9 @@ function hitAt(fx, fy, ar, cw, ch) {
   var t = S.t.edit, L = layers(t);
   for (var i = 0; i < L.length; i++) {
     if (L[i].type === 'title') { var g = geomOf(L[i], ar, cw || 640, ch || 360); if (g && inPoly(fx, fy, [0, 2, 4, 6].map(function (k) { return g.pts[k]; }), ar)) return L[i]; continue; }
-    var r = alone(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
+    var r = alphaOf(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
     if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
-    var a = r.x.getImageData(px, py, 1, 1).data[3];
-    if (a > 12) return L[i];
+    if (r.a[py * r.w + px] > 12) return L[i];
   }
   return null;
 }
@@ -57,12 +64,13 @@ function inPoly(fx, fy, P, ar) {
   }
   return inside;
 }
-/** クリップの見えている範囲（0〜1 の割合：[左, 上, 幅, 高さ]）。見えなければ null */
+/** クリップの見えている範囲（0〜1 の割合：[左, 上, 幅, 高さ]）。見えなければ null（覚えておく） */
 function boundsOf(c, ar) {
-  var r = alone(c, ar, S.t.edit), d = r.x.getImageData(0, 0, r.w, r.h).data, x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
-  for (var j = 0; j < r.h; j++) for (var i = 0; i < r.w; i++) if (d[(j * r.w + i) * 4 + 3] > 12) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
-  if (x1 < 0) return null;
-  return [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+  var r = alphaOf(c, ar, S.t.edit); if (r.b !== null) return r.b || null;
+  var x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+  for (var j = 0; j < r.h; j++) { var row = j * r.w; for (var i = 0; i < r.w; i++) if (r.a[row + i] > 12) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
+  r.b = x1 < 0 ? 0 : [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+  return r.b || null;
 }
 function selClip() { var c = C(S.sel[0]); return editable(c) && S.t.edit >= c.start - 1e-9 && S.t.edit < cEnd(c) ? c : null; }
 /** 押した位置を、絵の映っている範囲の中の割合に */

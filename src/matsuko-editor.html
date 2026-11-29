@@ -2512,10 +2512,10 @@ function probe(m, f) {
 }
 function peaksOf(m, f) {
   if (f.size > 4e8) return;
-  var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AC) return;
+  var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC2) return;
   f.arrayBuffer().then(function(buf) {
-    var ac = new AC(1, 22050, 22050);
+    var ac = new AC2(1, 22050, 22050);
     return ac.decodeAudioData(buf);
   }).then(function(ab) {
     var nc = Math.min(2, ab.numberOfChannels), chs = [];
@@ -5600,7 +5600,7 @@ function loadDevices() {
 function webStart(devId) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("このブラウザでは録音できません"));
   return navigator.mediaDevices.getUserMedia({ audio: { deviceId: devId ? { exact: devId } : void 0, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function(st) {
-    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(), src = ac.createMediaStreamSource(st), sp = ac.createScriptProcessor(4096, 2, 2), sink = ac.createGain();
+    var AC2 = window.AudioContext || window.webkitAudioContext, ac = new AC2(), src = ac.createMediaStreamSource(st), sp = ac.createScriptProcessor(4096, 2, 2), sink = ac.createGain();
     var w = { st, ac, sp, bufs: [[], []], n: 0, rate: ac.sampleRate, t0: performance.now() };
     sink.gain.value = 0;
     sp.onaudioprocess = function(e) {
@@ -8318,10 +8318,10 @@ function linked(c) {
 function locked(c) {
   return locked$1(P, c);
 }
-function selIds(id, alone2) {
+function selIds(id, alone) {
   var c = C(id);
   if (!c) return [];
-  return [id].concat(alone2 ? [] : linked(c).map(function(x) {
+  return [id].concat(alone ? [] : linked(c).map(function(x) {
     return x.id;
   }));
 }
@@ -9398,8 +9398,8 @@ var E;
 function audioInit() {
   if (E.ctx) return;
   try {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    E.ctx = new AC();
+    var AC2 = window.AudioContext || window.webkitAudioContext;
+    E.ctx = new AC2();
     E.master = E.ctx.createGain();
     E.mon = E.ctx.createGain();
     E.master.connect(E.mon);
@@ -9794,7 +9794,7 @@ function drawClip(cx, W2, H, c, t) {
         var cz = process(src, w, hh, Math.min(fw, w), Math.min(fh, hh), cp, null, H);
         if (cz) src = cz;
       } else if (ord.length) {
-        var tf0 = cx.getTransform ? cx.getTransform() : null, zs0 = (tf0 ? Math.hypot(tf0.a, tf0.b) : 1) * sc, zf = Math.max(1, Math.min(zs0, Math.sqrt(24e6 / Math.max(1, fw * fh)), 8));
+        var tf0 = cx.getTransform ? cx.getTransform() : null, zs0 = (tf0 ? Math.hypot(tf0.a, tf0.b) : 1) * sc, zf = Math.max(1, Math.min(zs0, Math.sqrt(8e6 / Math.max(1, fw * fh)), 8));
         src = runUnits(src, fw * zf, fh * zf, c, ord, cp, H * zf);
         var mp = UBUF.m || 0, sk = dw / Math.max(1, Math.round(fw * zf));
         if (mp && dw > 0 && dh > 0) {
@@ -9874,7 +9874,7 @@ function drawTitleClip(cx, W2, H, c, t) {
     cx.restore();
     return;
   }
-  var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(24e6 / Math.max(1, W2 * H)), f = Math.max(1, Math.min(zs, lim, 8));
+  var tf = cx.getTransform ? cx.getTransform() : null, zs = tf ? Math.hypot(tf.a, tf.b) : sc, lim = Math.sqrt(8e6 / Math.max(1, W2 * H)), f = Math.max(1, Math.min(zs, lim, 8));
   var TW = Math.round(W2 * f), TH = Math.round(H * f);
   var tb = drawTitleClip.tb || (drawTitleClip.tb = document.createElement("canvas"));
   if (tb.width !== TW || tb.height !== TH) {
@@ -13018,11 +13018,20 @@ function layers(t) {
   });
   return out;
 }
-function alone(c, ar, t) {
+var AC = /* @__PURE__ */ new Map();
+function alphaOf(c, ar, t) {
+  var key = ar.toFixed(4) + "|" + t.toFixed(3) + "|" + JSON.stringify(c);
+  var hit = AC.get(key);
+  if (hit) return hit;
   var w = SW, h2 = Math.max(1, Math.round(SW / ar)), x = scratch(w, h2);
   if (c.type === "title") drawTitleClip(x, w, h2, c, t);
   else drawClip(x, w, h2, c, t);
-  return { x, w, h: h2 };
+  var d = x.getImageData(0, 0, w, h2).data, a = new Uint8Array(w * h2);
+  for (var i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  var r = { w, h: h2, a, b: null };
+  AC.set(key, r);
+  if (AC.size > 24) AC.delete(AC.keys().next().value);
+  return r;
 }
 function hitAt(fx, fy, ar, cw, ch) {
   var t = S.t.edit, L = layers(t);
@@ -13034,10 +13043,9 @@ function hitAt(fx, fy, ar, cw, ch) {
       }), ar)) return L[i];
       continue;
     }
-    var r = alone(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
+    var r = alphaOf(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
     if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
-    var a = r.x.getImageData(px, py, 1, 1).data[3];
-    if (a > 12) return L[i];
+    if (r.a[py * r.w + px] > 12) return L[i];
   }
   return null;
 }
@@ -13050,15 +13058,20 @@ function inPoly(fx, fy, P2, ar) {
   return inside;
 }
 function boundsOf(c, ar) {
-  var r = alone(c, ar, S.t.edit), d = r.x.getImageData(0, 0, r.w, r.h).data, x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
-  for (var j = 0; j < r.h; j++) for (var i = 0; i < r.w; i++) if (d[(j * r.w + i) * 4 + 3] > 12) {
-    if (i < x0) x0 = i;
-    if (i > x1) x1 = i;
-    if (j < y0) y0 = j;
-    if (j > y1) y1 = j;
+  var r = alphaOf(c, ar, S.t.edit);
+  if (r.b !== null) return r.b || null;
+  var x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
+  for (var j = 0; j < r.h; j++) {
+    var row = j * r.w;
+    for (var i = 0; i < r.w; i++) if (r.a[row + i] > 12) {
+      if (i < x0) x0 = i;
+      if (i > x1) x1 = i;
+      if (j < y0) y0 = j;
+      if (j > y1) y1 = j;
+    }
   }
-  if (x1 < 0) return null;
-  return [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+  r.b = x1 < 0 ? 0 : [x0 / r.w, y0 / r.h, (x1 - x0 + 1) / r.w, (y1 - y0 + 1) / r.h];
+  return r.b || null;
 }
 function selClip() {
   var c = C(S.sel[0]);
