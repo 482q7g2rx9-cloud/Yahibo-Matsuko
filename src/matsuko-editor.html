@@ -11331,6 +11331,17 @@ function init$1() {
         saveP();
         redrawProg();
       }
+    } else if (k === "fxColor") {
+      var hc = hostById(e.target.dataset.cid);
+      if (hc) {
+        if (!e.target._marked) {
+          mark();
+          e.target._marked = 1;
+        }
+        hc[e.target.dataset.k] = e.target.value;
+        redrawProg();
+        saveP();
+      }
     }
   });
   document.addEventListener("focusin", function(e) {
@@ -11388,7 +11399,8 @@ function init$1() {
     } else if (k === "fxColor" || k === "fxSel" || k === "fxChk") {
       var cc = hostById(e.target.dataset.cid);
       if (cc) {
-        mark();
+        if (!e.target._marked) mark();
+        e.target._marked = 0;
         var key = e.target.dataset.k;
         cc[key] = k === "fxChk" ? e.target.checked ? 1 : 0 : e.target.value;
         if (key === "mkS" && !cc.mkS) delete cc.mkS;

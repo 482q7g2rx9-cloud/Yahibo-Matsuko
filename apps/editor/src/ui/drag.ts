@@ -127,7 +127,9 @@ document.addEventListener('input',function(e){var k=e.target.dataset&&e.target.d
   else if(k==='zoom'){var v=+e.target.value;zoomTo(2*Math.pow(200,v/100));}
   else if(k==='cp'){setProp(e.target.dataset.cid,e.target.dataset.k,parseFloat(e.target.value));}
   else if(k==='fxq'){S.fxq=e.target.value;draw();var q=document.querySelector('[data-in="fxq"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
-  else if(k==='ttext'){var ti=selTitle();if(ti){ti.label=e.target.value;saveP();redrawProg();}}});
+  else if(k==='ttext'){var ti=selTitle();if(ti){ti.label=e.target.value;saveP();redrawProg();}}
+  /* 色を選んでいる途中も、プレビューに反映する（元に戻すの記録は最初の 1 回だけ。決めたときに画面全体を描き直す） */
+  else if(k==='fxColor'){var hc=hostById(e.target.dataset.cid);if(hc){if(!e.target._marked){mark();e.target._marked=1;}hc[e.target.dataset.k]=e.target.value;redrawProg();saveP();}}});
 document.addEventListener('focusin',function(e){var k=e.target.dataset&&e.target.dataset.in;if(k==='ttext'||k==='cp'&&Date.now()-(S.rgMark||0)>500)mark();});
 document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.dataset.in;if(!k)return;
   if(k==='mtype'){S.mtype=e.target.value;draw();}else if(k==='msort'){S.msort=e.target.value;draw();}else if(k==='countin')S.countin=e.target.checked;
@@ -138,7 +140,7 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='ebin'){S.ebin=e.target.value;saveAview();draw();}
   else if(k==='binname'){renameBin(e.target.dataset.bid,e.target.value);}
   else if(k==='tanimK'||k==='tanimD'){var ta=selTitle();if(ta){mark();var key=e.target.dataset.key,o=ta[key]||{};if(k==='tanimK'){o.k=e.target.value;if(!o.d)o.d=0.6;}else o.d=Math.max(0.1,Math.min(5,parseFloat(e.target.value)||0.6));if(o.k)ta[key]=o;else delete ta[key];changed();}}
-  else if(k==='fxColor'||k==='fxSel'||k==='fxChk'){var cc=hostById(e.target.dataset.cid);if(cc){mark();var key=e.target.dataset.k;cc[key]=k==='fxChk'?(e.target.checked?1:0):e.target.value;if(key==='mkS'&&!cc.mkS)delete cc.mkS;changed();}}
+  else if(k==='fxColor'||k==='fxSel'||k==='fxChk'){var cc=hostById(e.target.dataset.cid);if(cc){if(!e.target._marked)mark();e.target._marked=0;var key=e.target.dataset.k;cc[key]=k==='fxChk'?(e.target.checked?1:0):e.target.value;if(key==='mkS'&&!cc.mkS)delete cc.mkS;changed();}}
   else if(k==='trTarget'){S.trTarget=e.target.value;}
   else if(k==='kfProp'){S.kfProp=e.target.value;draw();}
   else if(k==='recDev'){RC.dev=e.target.value;}
