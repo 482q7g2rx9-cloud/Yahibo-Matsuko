@@ -32,16 +32,27 @@ function alone(c, ar, t) {
   if (c.type === 'title') drawTitleClip(x, w, h, c, t); else drawClip(x, w, h, c, t);
   return { x: x, w: w, h: h };
 }
-/** 押した所（0〜1 の割合）にいちばん上に見えているクリップ */
-function hitAt(fx, fy, ar) {
+/** 押した所（0〜1 の割合）にいちばん上に見えているクリップ。
+    テロップ・図形は選択の枠の中ならどこでも当たる（文字のすき間も）。映像・画像は透明でない所 */
+function hitAt(fx, fy, ar, cw, ch) {
   var t = S.t.edit, L = layers(t);
   for (var i = 0; i < L.length; i++) {
+    if (L[i].type === 'title') { var g = geomOf(L[i], ar, cw || 640, ch || 360); if (g && inPoly(fx, fy, [0, 2, 4, 6].map(function (k) { return g.pts[k]; }), ar)) return L[i]; continue; }
     var r = alone(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
     if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
     var a = r.x.getImageData(px, py, 1, 1).data[3];
     if (a > 12) return L[i];
   }
   return null;
+}
+/** 点が多角形（回した枠）の中か（横は ar 倍して比べる） */
+function inPoly(fx, fy, P, ar) {
+  var inside = false, x = fx * ar, y = fy;
+  for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
+    var xi = P[i][0] * ar, yi = P[i][1], xj = P[j][0] * ar, yj = P[j][1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 /** クリップの見えている範囲（0〜1 の割合：[左, 上, 幅, 高さ]）。見えなければ null */
 function boundsOf(c, ar) {
@@ -155,7 +166,8 @@ function onDown(e) {
   var hd = handleAt(f), sc0 = selClip();
   if (hd && sc0 && hd !== 'm') { e.preventDefault(); return dragHandle(sc0, hd, f, e); }
   if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
-  var c = hd === 'm' && sc0 ? sc0 : hitAt(f.fx, f.fy, cv.width / cv.height);
+  /* 上に重なっているものを先に選ぶ（選んでいるものの真ん中の丸が下にあっても） */
+  var c = hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) || (hd === 'm' ? sc0 : null);
   if (!c || !editable(c)) return;
   e.preventDefault();
   /* 同じテロップを続けて 2 回押したら、文字を直す（1 回目で画面を描き直すので dblclick は使わない） */
@@ -180,7 +192,7 @@ function onMove(e) {
   if (HOV) return; HOV = requestAnimationFrame(function () {
     HOV = 0; var f = fracOf(cv, e), hd = !S.trSel && handleAt(f);
     if (hd) { cv.style.cursor = hd === 'r' ? 'grab' : hd === 'm' ? 'move' : CURS[+hd.slice(1)]; return; }
-    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height) : null;
+    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) : null;
     cv.style.cursor = c && editable(c) && !S.trSel ? 'move' : '';
   });
 }

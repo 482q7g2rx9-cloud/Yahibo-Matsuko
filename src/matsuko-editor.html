@@ -12636,15 +12636,30 @@ function alone(c, ar, t) {
   else drawClip(x, w, h2, c, t);
   return { x, w, h: h2 };
 }
-function hitAt(fx, fy, ar) {
+function hitAt(fx, fy, ar, cw, ch) {
   var t = S.t.edit, L = layers(t);
   for (var i = 0; i < L.length; i++) {
+    if (L[i].type === "title") {
+      var g = geomOf(L[i], ar, cw || 640, ch || 360);
+      if (g && inPoly(fx, fy, [0, 2, 4, 6].map(function(k) {
+        return g.pts[k];
+      }), ar)) return L[i];
+      continue;
+    }
     var r = alone(L[i], ar, t), px = Math.floor(fx * r.w), py = Math.floor(fy * r.h);
     if (px < 0 || py < 0 || px >= r.w || py >= r.h) continue;
     var a = r.x.getImageData(px, py, 1, 1).data[3];
     if (a > 12) return L[i];
   }
   return null;
+}
+function inPoly(fx, fy, P2, ar) {
+  var inside = false, x = fx * ar, y = fy;
+  for (var i = 0, j = P2.length - 1; i < P2.length; j = i++) {
+    var xi = P2[i][0] * ar, yi = P2[i][1], xj = P2[j][0] * ar, yj = P2[j][1];
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 function boundsOf(c, ar) {
   var r = alone(c, ar, S.t.edit), d = r.x.getImageData(0, 0, r.w, r.h).data, x0 = r.w, y0 = r.h, x1 = -1, y1 = -1;
@@ -12841,7 +12856,7 @@ function onDown(e) {
     return dragHandle(sc0, hd, f, e);
   }
   if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
-  var c = hd === "m" && sc0 ? sc0 : hitAt(f.fx, f.fy, cv.width / cv.height);
+  var c = hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) || (hd === "m" ? sc0 : null);
   if (!c || !editable(c)) return;
   e.preventDefault();
   var now = Date.now(), dbl = LAST.id === c.id && now - LAST.t < 450;
@@ -12893,7 +12908,7 @@ function onMove(e) {
       cv.style.cursor = hd === "r" ? "grab" : hd === "m" ? "move" : CURS[+hd.slice(1)];
       return;
     }
-    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height) : null;
+    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height, f.bw, f.bh) : null;
     cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
   });
 }
