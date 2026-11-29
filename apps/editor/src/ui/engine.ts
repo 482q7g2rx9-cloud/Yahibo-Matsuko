@@ -13,7 +13,7 @@ import { PREF } from './prefs';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
-import { activeOrder, applyUnit, hasShadow, setShadow } from './deco';
+import { activeOrder, applyUnit, shadowPad } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
 
 /* ================================================================
@@ -113,8 +113,9 @@ export function drawClip(cx,W,H,c,t){if(t==null)t=S.t.edit;var m=M(c.m),src=null
        色補正だけなら、そのまま WebGL で */
     if(!off){var ord=activeOrder(c,!!cp);
       if(ord.length===1&&ord[0]==='color'){var cz=process(src,w,hh,Math.min(fw,w),Math.min(fh,hh),cp,null,H);if(cz)src=cz;}
-      else if(ord.length)src=runUnits(src,fw,fh,c,ord,cp,H);
-      if(hasShadow(c))setShadow(cx,c,H/1080);}
+      else if(ord.length){src=runUnits(src,fw,fh,c,ord,cp,H);
+        /* シャドーがあると、絵のまわりに余白（m）が付く。真ん中は変わらない */
+        var mp=UBUF.m||0,sk=dw/Math.max(1,Math.round(fw));if(mp&&dw>0&&dh>0){cx.drawImage(src,-dw/2-mp*sk,-dh/2-mp*sk,dw+2*mp*sk,dh+2*mp*sk);cx.restore();return;}}}
     if(dw>0&&dh>0)cx.drawImage(src,-dw/2,-dh/2,dw,dh);}
   else{if(m.url&&!E.playing)E.idle.ph++;var col=m.col||['#333','#222'],g=cx.createLinearGradient(-W/2,-H/2,W/2,H/2);g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);cx.fillStyle=g;cx.fillRect(-W/2*sc,-H/2*sc,W*sc,H*sc);
     cx.fillStyle='rgba(255,255,255,.78)';cx.font='500 '+Math.round(H*.05*sc)+'px "Noto Sans JP","Noto Sans JP Variable",sans-serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(m.n+(m.url?'（読み込み中）':'（見本）'),0,0);}
@@ -133,11 +134,11 @@ export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(
   var ti=titleInfo(c);ti.anim=animAt(c,T0);
   /* エフェクト（縁取り・シャドー・グラデーション・色補正など）があれば、文字を画面の大きさの絵に描いてから、エフェクトの順に掛ける。
      書き出しのテロップの画像も、この描き方で作る */
-  var on=E.noFx!==c.id,ord=on?activeOrder(c,!!colorOf(c)):[],shd=on&&hasShadow(c);
-  if(!ord.length&&!shd){drawTitle(cx,W,H,ti,t);cx.restore();return;}
+  var on=E.noFx!==c.id,ord=on?activeOrder(c,!!colorOf(c)):[];
+  if(!ord.length){drawTitle(cx,W,H,ti,t);cx.restore();return;}
   var tb=drawTitleClip.tb||(drawTitleClip.tb=document.createElement('canvas'));if(tb.width!==W||tb.height!==H){tb.width=W;tb.height=H;}
   var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,W,H);drawTitle(tx,W,H,ti,t);
-  var src=ord.length?runUnits(tb,W,H,c,ord,colorOf(c),H,true):tb;if(shd)setShadow(cx,c,H/1080);cx.drawImage(src,0,0,W,H);cx.restore();}
+  var src=runUnits(tb,W,H,c,ord,colorOf(c),H,true);cx.drawImage(src,0,0,W,H);cx.restore();}
 /* 文字の大きさ：fsz（1080p の画面での px）。なければ前の「小・中・大」 */
 /* 文字が空のテロップは、画面だけ薄く「テキストを入力」と出す（書き出しには出さない） */
 export var NOPH=false;
@@ -170,15 +171,17 @@ export function drawTitle(cx,W,H,ti,t){if(!String(ti.label||'').trim()){if(NOPH|
   cx.restore();}
 /* エフェクトを順に掛ける（2D の canvas に結果を持ち、WebGL の処理は 1 つずつ） */
 var UBUF=null;
-function runUnits(src,fw,fh,c,ord,cp,H,title){var w=Math.max(1,Math.round(fw)),h=Math.max(1,Math.round(fh)),k=H/1080;
-  UBUF=UBUF||document.createElement('canvas');if(UBUF.width!==w||UBUF.height!==h){UBUF.width=w;UBUF.height=h;}
-  var x=UBUF.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(src,0,0,w,h);
+function runUnits(src,fw,fh,c,ord,cp,H,title){var w0=Math.max(1,Math.round(fw)),h0=Math.max(1,Math.round(fh)),k=H/1080;
+  /* シャドーがあれば、影がはみ出す分の余白を付けて描く（テロップは画面いっぱいなので付けない） */
+  var m=!title&&ord.indexOf('stShadow')>=0?shadowPad(c,k):0,w=w0+2*m,h=h0+2*m,rect={x:m,y:m,w:w0,h:h0};
+  UBUF=UBUF||document.createElement('canvas');if(UBUF.width!==w||UBUF.height!==h){UBUF.width=w;UBUF.height=h;}UBUF.m=m;
+  var x=UBUF.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(src,m,m,w0,h0);
   var gl=function(p,fx){var z=process(UBUF,w,h,w,h,p,fx,H);if(z){x.clearRect(0,0,w,h);x.drawImage(z,0,0);}};
   ord.forEach(function(u){
     if(u==='color')gl(cp,null);
     else if(u==='fxblur')gl(null,{blur:+c.fxBlur||0,mosaic:+c.fxMosaic||0,vig:0});
     else if(u==='vig')gl(null,{blur:0,mosaic:0,vig:+c.fxVig||0});
-    else applyUnit(UBUF,c,u,k,title);});
+    else applyUnit(UBUF,c,u,k,title,rect);});
   return UBUF;}
 /* 止まっているときだけ描き直す（再生中は毎フレーム描くので、素材の読み込みのたびに描くと重くなる） */
 export function idleRedraw(){if(!E.playing)redrawProg();}

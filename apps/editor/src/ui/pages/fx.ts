@@ -64,7 +64,7 @@ export function canFx(c, id) {
   if (id.indexOf('mo:') === 0) return pic || c.type === 'title' && c.st !== 'credit';
   var tit = c.type === 'title' && c.st !== 'credit';
   /* テロップには、凸エッジ以外のスタイルと、色補正・ぼかし・周辺を暗くを付けられる（縁取りは文字のふち、グラデーションは文字の色） */
-  if (id.indexOf('st:') === 0) return pic || tit && id !== 'st:bevel';
+  if (id.indexOf('st:') === 0) return pic || tit;
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
   return pic || c.type === 'adj' || tit;
 }
@@ -186,8 +186,6 @@ function controls(c) {
   var tit = c.type === 'title' && c.st !== 'credit';
   if (pic || tit || c.type === 'adj') {
     /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */
-    /* シャドーは拡大・回転のあとに掛かるので、モーションのすぐ下に置く（順を変えるエフェクトの列は、その下から一番下まで） */
-    if ((pic || tit) && styleOn(c, 'stShadow')) out += unitSec(c, 'stShadow', false);
     if (c.type === 'adj') out += fsec('color', '色補正', null, colorForm(c), 1);
     else activeOrder(c, hasColor(c)).forEach(function (u) { out += unitSec(c, u, true); });
   }

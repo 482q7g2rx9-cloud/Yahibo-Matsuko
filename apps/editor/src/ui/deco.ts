@@ -35,7 +35,7 @@ function cached(key, make) { if (CACHE[key]) return CACHE[key]; var v = make(); 
 /* ---------- エフェクトの順番 ----------
    色補正（color）・ぼかし／モザイク（fxblur）・周辺を暗く（vig）・縁取り・グラデーション・凸エッジ・クリッピング・マスクは、
    c.fxOrder の順に掛ける（エフェクトコントロールでドラッグして変える）。モーションとシャドーは最後（拡大・回転のあと） */
-export var UNITS = ['color', 'fxblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask'];
+export var UNITS = ['color', 'fxblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow'];
 export var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 export function styleOn(c, key) {
   return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
@@ -117,13 +117,26 @@ export function maskCanvas(c, u, w, h, k, gray) {
 }
 
 /** プレビュー：重ねる絵・見える範囲を 1 つ掛ける（buf は w×h の 2D canvas） */
-export function applyUnit(buf, c, u, k, title) {
-  var w = buf.width, h = buf.height, x = buf.getContext('2d');
-  if (title && (u === 'stBorder' || u === 'stGrad')) return titleUnit(buf, x, c, u, k);
+export function applyUnit(buf, c, u, k, title, rect) {
+  var x = buf.getContext('2d'), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
+  if (u === 'stShadow') return shadowUnit(buf, x, c, k);
+  if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
   x.save();
-  if (OVER_UNITS[u]) { x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, w, h, k), 0, 0); }
-  else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, w, h, k, false), 0, 0); }
+  if (OVER_UNITS[u]) { x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x, r.y); }
+  else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y); }
   x.restore();
+}
+/** シャドーの余白（px）：影がはみ出す分だけ、絵のまわりを広げる（書き出しの pad と同じ計算） */
+export function shadowPad(c, k) {
+  var dx = Math.round(dv(c, 'shX') * k), dy = Math.round(dv(c, 'shY') * k), sig = Math.max(0, dv(c, 'shB') * k / 2);
+  return Math.floor((Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) + 3 * sig) + 2) / 2) * 2;
+}
+/* シャドー：今の絵の形の影を後ろに置く（canvas の影。ぼかしの shadowBlur は、書き出しの gblur の sigma の 2 倍） */
+function shadowUnit(buf, x, c, k) {
+  var w = buf.width, h = buf.height;
+  TMP = TMP || document.createElement('canvas'); if (TMP.width !== w || TMP.height !== h) { TMP.width = w; TMP.height = h; }
+  var t = TMP.getContext('2d'); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0);
+  x.save(); x.clearRect(0, 0, w, h); setShadow(x, c, k); x.shadowOffsetX = Math.round(dv(c, 'shX') * k); x.shadowOffsetY = Math.round(dv(c, 'shY') * k); x.drawImage(TMP, 0, 0); x.restore();
 }
 /* テロップ：縁取りは文字の形に沿ったふち（後ろに、まわりへずらした形を重ねる）、グラデーションは文字の部分だけ（文字の範囲に合わせる） */
 var TMP = null;
@@ -138,6 +151,17 @@ function titleUnit(buf, x, c, u, k) {
     var n = Math.max(16, Math.min(48, Math.round(r * 2)));
     for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; x.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr); }
     x.restore();
+    return;
+  }
+  if (u === 'stBevel') {
+    /* 凸エッジ：文字の左上の縁を明るく、右下の縁を暗く（文字の形をずらして、はみ出した部分を縁にする） */
+    var bw = dv(c, 'bvW') * k, bl = dv(c, 'bvL') / 100; if (bw < 0.5) return;
+    var rim = function (dx, dy, col, a) {
+      t.save(); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = col; t.fillRect(0, 0, w, h);
+      t.globalCompositeOperation = 'destination-out'; t.drawImage(buf, dx, dy); t.restore();
+      x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.drawImage(TMP, 0, 0); x.restore();
+    };
+    rim(bw, bw, '#ffffff', 0.75 * bl); rim(-bw, -bw, '#000000', 0.75 * bl);
     return;
   }
   /* グラデーション：文字のある範囲（4 分の 1 に縮めて調べる） */

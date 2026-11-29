@@ -792,8 +792,7 @@ fn clip_input(
             "{head},scale=w={w}:h={h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1{fx},scale=w='max(2,trunc(iw*{sc:.6}/2)*2)':h='max(2,trunc(ih*{sc:.6}/2)*2)'"
         )
     };
-    let sh = shadow_chain(c, st, &format!("h{n}"));
-    if rot != 0.0 || op < 1.0 || !sh.is_empty() {
+    if rot != 0.0 || op < 1.0 {
         f.push_str(",format=rgba");
         if rot != 0.0 {
             let r = format!("{:.6}", rot.to_radians());
@@ -802,7 +801,6 @@ fn clip_input(
         if op < 1.0 {
             f.push_str(&format!(",colorchannelmixer=aa={:.3}", op));
         }
-        f.push_str(&sh);
     }
     let dx = c.x.unwrap_or(0.0) / 100.0 * w as f64;
     let dy = c.y.unwrap_or(0.0) / 100.0 * h as f64;
@@ -828,6 +826,8 @@ fn units_chain(
     let mut f = String::new();
     let mut used = 0;
     let mut alpha = false;
+    // シャドーで広げた余白（px）。あとの重ねる絵・見える範囲は、その内側に合わせる
+    let mut pad: i64 = 0;
     for (j, u) in order.iter().enumerate() {
         let t = format!("u{n}x{j}");
         let pixel = |flt: &str, alpha: bool| -> String {
@@ -867,6 +867,11 @@ fn units_chain(
                     ));
                 }
             }
+            "stShadow" => {
+                let (sh, m) = shadow_chain(c, st, &t);
+                f.push_str(&sh);
+                pad += m;
+            }
             _ => {
                 let Some(p) = deco.and_then(|d| d.files.get(u)) else {
                     continue;
@@ -879,14 +884,28 @@ fn units_chain(
                 args.push(p.to_string_lossy().into_owned());
                 used += 1;
                 let i = n + used;
+                // PNG は 100% の大きさ。シャドーの余白があれば、内側の大きさに合わせてから余白を付ける
+                let (sz, padf) = if pad > 0 {
+                    (
+                        format!("=w=iw-{}:h=ih-{}", 2 * pad, 2 * pad),
+                        format!(
+                            ",pad=iw+{}:ih+{}:{pad}:{pad}:color=black@0",
+                            2 * pad,
+                            2 * pad
+                        ),
+                    )
+                } else {
+                    (String::new(), String::new())
+                };
                 if u == "stCrop" || u == "stMask" {
                     f.push_str(&format!(
-                        ",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];[{i}:v]format=gray[{t}m];[{t}m][{t}l]scale2ref[{t}q][{t}r];[{t}r][{t}q]blend=all_mode=multiply[{t}s];[{t}a][{t}s]alphamerge"
+                        ",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];[{i}:v]format=gray[{t}m];[{t}m][{t}l]scale2ref{sz}[{t}q0][{t}r];[{t}q0]pad=iw+{p2}:ih+{p2}:{pad}:{pad}:color=black[{t}q];[{t}r][{t}q]blend=all_mode=multiply[{t}s];[{t}a][{t}s]alphamerge",
+                        p2 = 2 * pad
                     ));
                     alpha = true;
                 } else {
                     f.push_str(&format!(
-                        ",format=rgba[{t}a];[{i}:v]format=rgba[{t}o];[{t}o][{t}a]scale2ref[{t}p][{t}b];[{t}b][{t}p]overlay=format=auto:eof_action=repeat"
+                        ",format=rgba[{t}a];[{i}:v]format=rgba[{t}o];[{t}o][{t}a]scale2ref{sz}[{t}p0][{t}b];[{t}p0]format=rgba{padf}[{t}p];[{t}b][{t}p]overlay=format=auto:eof_action=repeat"
                     ));
                 }
             }
@@ -895,11 +914,12 @@ fn units_chain(
     (f, used)
 }
 
-/// シャドー：今の絵（透明なところを除いた形）から影を作り、下に置く（先頭に `,`）。絵は上下左右に広がる（真ん中は変わらない）
-fn shadow_chain(c: &Clip, st: &Settings, tag: &str) -> String {
+/// シャドー：今の絵（透明なところを除いた形）から影を作り、下に置く（先頭に `,`）。絵は上下左右に m px 広がる（真ん中は変わらない）。
+/// 余白の計算は画面の shadowPad（deco.ts）と同じ
+fn shadow_chain(c: &Clip, st: &Settings, tag: &str) -> (String, i64) {
     let op = c.sh_op.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
     if op <= 0.0 {
-        return String::new();
+        return (String::new(), 0);
     }
     let k = st.height as f64 / 1080.0;
     let (dx, dy) = (
@@ -920,12 +940,13 @@ fn shadow_chain(c: &Clip, st: &Settings, tag: &str) -> String {
     } else {
         String::new()
     };
-    format!(
-        ",split[{tag}a][{tag}b];[{tag}b]lutrgb=r={r}:g={g}:b={b},colorchannelmixer=aa={op:.3},pad=iw+{m2}:ih+{m2}:{px}:{py}:color=black@0{blur}[{tag}c];[{tag}a]pad=iw+{m2}:ih+{m2}:{m}:{m}:color=black@0[{tag}d];[{tag}c][{tag}d]overlay=format=auto",
+    let f = format!(
+        ",format=rgba,split[{tag}a][{tag}b];[{tag}b]lutrgb=r={r}:g={g}:b={b},colorchannelmixer=aa={op:.3},pad=iw+{m2}:ih+{m2}:{px}:{py}:color=black@0{blur}[{tag}c];[{tag}a]pad=iw+{m2}:ih+{m2}:{m}:{m}:color=black@0[{tag}d];[{tag}c][{tag}d]overlay=format=auto",
         m2 = 2 * m,
         px = m as f64 + dx,
         py = m as f64 + dy,
-    )
+    );
+    (f, m)
 }
 
 /// 色補正とエフェクト（ぼかし・モザイク・周辺を暗く）のフィルター（先頭に `,`）。画面の大きさ 100% の絵に掛ける。
@@ -1029,7 +1050,6 @@ fn anim_chain(
         if op < 1.0 {
             f.push_str(&format!(",colorchannelmixer=aa={op:.3}"));
         }
-        f.push_str(&shadow_chain(c, st, &format!("{tag}h{i}")));
         parts.push(format!("{f}[{tag}l{i}]"));
         parts.push(format!(
             "[{tag}c{i}]{trim},setpts=PTS-STARTPTS[{tag}b{i}];[{tag}b{i}][{tag}l{i}]overlay=x=(main_w-overlay_w)/2+({}):y=(main_h-overlay_h)/2+({}):format=auto:shortest=1,setsar=1[{tag}o{i}]",

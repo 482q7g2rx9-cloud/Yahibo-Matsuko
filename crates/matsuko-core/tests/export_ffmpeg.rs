@@ -1209,7 +1209,7 @@ fn styles_overlay_mask_and_shadow() {
     st.decos.insert(
         "c".into(),
         Deco {
-            order: vec!["stGrad".into(), "stMask".into()],
+            order: vec!["stGrad".into(), "stMask".into(), "stShadow".into()],
             files: [
                 ("stGrad".to_string(), dir.join("over.png")),
                 ("stMask".to_string(), dir.join("mask.png")),
@@ -1267,11 +1267,11 @@ fn styles_overlay_mask_and_shadow() {
         "左半分は見えない（下の白）：{:?}",
         px(200, 120)
     );
-    // シャドー：1080p で 60px（360p で 20px）右下へ。見える右半分の影が、絵の下（y 272〜290）に出る
+    // シャドー：100% の大きさで 1080p の 60px（360p で 20px）右下へ。拡大率 50% なので画面では 10px。見える右半分の影が、絵の下（y 270〜280）に出る
     assert!(
-        near(px(400, 280), [0, 0, 0]),
+        near(px(400, 274), [0, 0, 0]),
         "絵の下に影：{:?}",
-        px(400, 280)
+        px(400, 274)
     );
     assert!(
         near(px(400, 60), [255, 255, 255]),
