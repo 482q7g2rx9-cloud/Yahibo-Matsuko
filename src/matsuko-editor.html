@@ -7303,17 +7303,20 @@ function drawShape(cx, W, H, c) {
     cx.fill();
   }
   if (sw > 0) {
-    cx.lineWidth = sw;
+    cx.save();
+    cx.clip();
+    cx.lineWidth = sw * 2;
     cx.lineJoin = sv(c, "spR") > 0 || kind === "circle" ? "round" : "miter";
     cx.miterLimit = 20;
     cx.strokeStyle = sv(c, "spStroke");
     cx.stroke();
+    cx.restore();
   }
   cx.restore();
 }
 function shapeRect(W, H, c) {
-  var k = H / 1080, w = sv(c, "spW") * k, hh = sv(c, "spH") * k, sw = sv(c, "spSW") * k;
-  return [W / 2 - w / 2 - sw / 2, H / 2 - hh / 2 - sw / 2, w + sw, hh + sw];
+  var k = H / 1080, w = sv(c, "spW") * k, hh = sv(c, "spH") * k;
+  return [W / 2 - w / 2, H / 2 - hh / 2, w, hh];
 }
 var THUMB = {};
 function thumb(k) {
@@ -7439,6 +7442,7 @@ function propVal(c, key) {
   }
   if (key === "xd") return c.xin && c.xin.d || 1;
   if (key === "fsz" && c.fsz == null) return TITLE_PX[c.sz || "中"] || 59;
+  if (key === "spSz") return Math.max(sv(c, "spW"), sv(c, "spH"));
   return c[key] == null ? PROPS[key].def : c[key];
 }
 function propPct(key, v) {
@@ -7466,6 +7470,26 @@ function setProp(cid, key, v) {
   if (key === "xd") {
     if (c.xin) c.xin.d = v;
     drawTL();
+    redrawProg();
+    saveP();
+    return;
+  }
+  if (key === "spSz") {
+    var w0 = sv(c, "spW"), h0 = sv(c, "spH"), r = v / Math.max(w0, h0);
+    c.spW = Math.max(4, Math.round(w0 * r));
+    c.spH = Math.max(4, Math.round(h0 * r));
+    ["spSz", "spW", "spH"].forEach(function(k2) {
+      var v2 = propVal(c, k2);
+      [].forEach.call(document.querySelectorAll('[data-k="' + k2 + '"][data-cid="' + cid + '"]'), function(x) {
+        if (x.tagName === "INPUT" && x.type === "range") {
+          x.value = v2;
+          x.style.setProperty("--p", propPct(k2, v2) + "%");
+        } else if (x.hasAttribute("data-hot")) {
+          x.firstChild.nodeValue = propTxt(k2, v2);
+          x.setAttribute("aria-valuenow", v2);
+        }
+      });
+    });
     redrawProg();
     saveP();
     return;
@@ -7569,7 +7593,7 @@ function shapeForm(c) {
   var k = sv(c, "spK"), chk = '<input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="spFillOn"' + (+sv(c, "spFillOn") ? " checked" : "") + ' aria-label="塗りつぶす" style="justify-self:start">';
   return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spK" aria-label="図形の形">' + SHAPES.map(function(x) {
     return '<option value="' + x[0] + '"' + (k === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("ストロークの太さ", c, "spSW") + colorRow("ストロークの色", c, "spStroke");
+  }).join("") + "</select></div>" + numRow("サイズ", c, "spSz") + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("ストローク", c, "spSW") + colorRow("ストロークの色", c, "spStroke");
 }
 function maskForm(c) {
   return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
@@ -7719,7 +7743,8 @@ function init$g() {
     spW: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
     spH: { min: 4, max: 2160, step: 2, unit: "px", def: 420, dec: 0 },
     spR: { min: 0, max: 500, step: 1, unit: "px", def: 0, dec: 0 },
-    spSW: { min: 0, max: 200, step: 0.5, unit: "px", def: 0, dec: 1 },
+    spSW: { min: 0, max: 540, step: 0.5, unit: "px", def: 0, dec: 1 },
+    spSz: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
     spN: { min: 3, max: 64, step: 1, unit: "", def: 5, dec: 0 },
     spIn: { min: 5, max: 95, step: 1, unit: "%", def: 45, dec: 0 }
   };
