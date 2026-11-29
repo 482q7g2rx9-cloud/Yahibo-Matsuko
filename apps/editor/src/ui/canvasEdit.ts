@@ -15,7 +15,7 @@ import { setProp, propVal } from './pages/edit';
 import { changed, mark, saveP } from './store';
 import { draw } from './render';
 
-var SW = 384, SH = 216, SC = null;
+var SW = 640, SC = null;
 function scratch(w, h) { SC = SC || document.createElement('canvas'); if (SC.width !== w || SC.height !== h) { SC.width = w; SC.height = h; } var x = SC.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); return x; }
 function onPage() { return S.page === 'edit' || S.page === 'fx'; }
 function editable(c) { return c && (c.type === 'media' || c.type === 'title' && c.st !== 'credit') && !locked(c); }
@@ -54,20 +54,52 @@ function selClip() { var c = C(S.sel[0]); return editable(c) && S.t.edit >= c.st
 /** 押した位置を、絵の映っている範囲の中の割合に */
 function fracOf(cv, e) { var b = contentBox(cv), r = cv.getBoundingClientRect(), k = r.width / Math.max(1, cv.offsetWidth), ox = (b[0] - cv.offsetLeft) * k, oy = (b[1] - cv.offsetTop) * k; return { fx: (e.clientX - r.left - ox) / (b[2] * k), fy: (e.clientY - r.top - oy) / (b[3] * k), bw: b[2] * k, bh: b[3] * k, left: r.left + ox, top: r.top + oy }; }
 
-/* 選んでいるクリップの枠（重ねた canvas に描く） */
+/* ---------- 選んでいるクリップの枠とつまみ ----------
+   枠は回転する前の形の範囲を、クリップの回転に合わせて回したもの。四隅と辺の真ん中のつまみで拡大・縮小、
+   上へ伸びた線の先のつまみで回転、真ん中の丸で移動。座標は絵の映っている範囲の割合（横は ar 倍して回す） */
+var GEO = null;
+function geomOf(c, ar, cw, ch) {
+  var t = S.t.edit, kf = c.kf ? Object.assign({}, c.kf) : null; if (kf) delete kf.rot;
+  var flat = Object.assign({}, c, { rot: 0, kf: kf });
+  var b = boundsOf(flat, ar); if (!b) return null;
+  var px = 0.5 + propVal(c, 'x') / 100, py = 0.5 + propVal(c, 'y') / 100, a = propVal(c, 'rot') * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+  var rot = function (fx, fy) { var ux = (fx - px) * ar, uy = fy - py; return [px + (ux * co - uy * si) / ar, py + ux * si + uy * co]; };
+  /* 枠は絵から 6px 離す（画面の大きさ cw×ch で） */
+  var gx = 6 / Math.max(1, cw), gy = 6 / Math.max(1, ch), x0 = b[0] - gx, y0 = b[1] - gy, x1 = b[0] + b[2] + gx, y1 = b[1] + b[3] + gy, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  var pts = [[x0, y0], [mx, y0], [x1, y0], [x1, my], [x1, y1], [mx, y1], [x0, y1], [x0, my]].map(function (q) { return rot(q[0], q[1]); });
+  /* 回転のつまみ：真ん中から上へ、枠の高さの 3 分の 1（少なくとも 48px。回転に合わせて回す） */
+  var rh = rot(mx, my - Math.max((y1 - y0) / 3, 48 / Math.max(1, ch)));
+  return { id: c.id, ar: ar, piv: [px, py], ctr: rot(mx, my), pts: pts, rh: rh, a: a };
+}
+function toPx(q, o) { return [q[0] * o.width, q[1] * o.height]; }
 function drawSel() {
+  GEO = null;
   if (!onPage() || E.playing || ED) return;
   var c = selClip(); if (!c) return;
   [].forEach.call(document.querySelectorAll('canvas[data-progtop]'), function (o) {
     var base = o.previousElementSibling; if (!base || !base.hasAttribute('data-prog')) return;
-    var b = boundsOf(c, base.width / base.height); if (!b) return;
-    var x = o.getContext('2d'), W = o.width, H = o.height, d = window.devicePixelRatio || 1;
-    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.lineWidth = Math.max(1, d); x.setLineDash([4 * d, 3 * d]);
-    x.strokeStyle = 'rgba(0,0,0,.6)'; x.strokeRect(Math.round(b[0] * W) + .5, Math.round(b[1] * H) + .5, Math.round(b[2] * W), Math.round(b[3] * H));
-    x.lineDashOffset = 3.5 * d; x.strokeStyle = '#4aa3ff'; x.strokeRect(Math.round(b[0] * W) + .5, Math.round(b[1] * H) + .5, Math.round(b[2] * W), Math.round(b[3] * H));
+    /* 画面の拡大（CSS の zoom）を含めた、実際の大きさ（px） */
+    var cb = contentBox(base), zk = base.getBoundingClientRect().width / Math.max(1, base.offsetWidth), g = geomOf(c, base.width / base.height, cb[2] * zk, cb[3] * zk); if (!g) return; GEO = g;
+    var x = o.getContext('2d'), d = window.devicePixelRatio || 1, P = g.pts.map(function (q) { return toPx(q, o); }), C0 = toPx(g.ctr, o), R = toPx(g.rh, o);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0);
+    var line = function (fn) { x.beginPath(); fn(); x.lineWidth = 3 * d; x.strokeStyle = 'rgba(0,0,0,.35)'; x.stroke(); x.lineWidth = 1.25 * d; x.strokeStyle = '#fff'; x.stroke(); };
+    line(function () { [0, 2, 4, 6].forEach(function (i, k) { if (k) x.lineTo(P[i][0], P[i][1]); else x.moveTo(P[i][0], P[i][1]); }); x.closePath(); });
+    line(function () { x.moveTo(C0[0], C0[1]); x.lineTo(R[0], R[1]); });
+    var dot = function (q, r) { x.beginPath(); x.arc(q[0], q[1], r * d, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 1.5 * d; x.strokeStyle = '#2f6f73'; x.stroke(); };
+    P.forEach(function (q) { dot(q, 5); }); dot(R, 5); dot(C0, 7);
     x.restore();
   });
 }
+/** 押した所にあるつまみ：'s0'〜's7'（拡大・縮小）、'r'（回転）、'm'（真ん中の丸：移動）。なければ null */
+function handleAt(f) {
+  var g = GEO; if (!g) return null;
+  var near = function (q, r) { return Math.hypot((f.fx - q[0]) * f.bw, (f.fy - q[1]) * f.bh) <= r; };
+  if (near(g.rh, 9)) return 'r';
+  for (var i = 0; i < 8; i++) if (near(g.pts[i], 9)) return 's' + i;
+  if (near(g.ctr, 10)) return 'm';
+  return null;
+}
+var CURS = ['nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize', 'ew-resize'];
 
 /* ---------- テロップの文字をプレビューの上で直す ---------- */
 var ED = null;
@@ -98,11 +130,32 @@ function openEditor(c, cv, e) {
 
 /* ---------- 押す・ドラッグ ---------- */
 var LAST = { id: null, t: 0 };
+function dragHandle(c, hd, f, e) {
+  var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, 'scale'), r0 = propVal(c, 'rot');
+  var d0 = Math.max(1, Math.hypot(e.clientX - piv[0], e.clientY - piv[1])), a0 = Math.atan2(e.clientY - piv[1], e.clientX - piv[0]), moved = false;
+  var mv = function (ev) {
+    if (!moved) { moved = true; mark(); document.body.style.cursor = hd === 'r' ? 'grabbing' : CURS[+hd.slice(1)]; }
+    if (hd === 'r') {
+      var da = (Math.atan2(ev.clientY - piv[1], ev.clientX - piv[0]) - a0) * 180 / Math.PI, r = r0 + da;
+      r = ((r + 180) % 360 + 360) % 360 - 180; if (ev.shiftKey) r = Math.round(r / 15) * 15;
+      setProp(c.id, 'rot', +r.toFixed(1));
+    } else {
+      var k = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0, sc = s0 * k; if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
+      setProp(c.id, 'scale', +Math.max(1, sc).toFixed(1));
+    }
+  };
+  var up = function () { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); document.body.style.cursor = ''; if (moved) changed(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
 function onDown(e) {
   if (!onPage() || e.button !== 0 || S.trSel || ED) return;
   var cv = e.target.closest && e.target.closest('canvas[data-prog]'); if (!cv) return;
-  var f = fracOf(cv, e); if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
-  var c = hitAt(f.fx, f.fy, cv.width / cv.height);
+  var f = fracOf(cv, e);
+  /* つまみ：拡大・縮小と回転 */
+  var hd = handleAt(f), sc0 = selClip();
+  if (hd && sc0 && hd !== 'm') { e.preventDefault(); return dragHandle(sc0, hd, f, e); }
+  if (f.fx < 0 || f.fy < 0 || f.fx > 1 || f.fy > 1) return;
+  var c = hd === 'm' && sc0 ? sc0 : hitAt(f.fx, f.fy, cv.width / cv.height);
   if (!c || !editable(c)) return;
   e.preventDefault();
   /* 同じテロップを続けて 2 回押したら、文字を直す（1 回目で画面を描き直すので dblclick は使わない） */
@@ -125,7 +178,9 @@ function onMove(e) {
   if (!onPage() || e.buttons || ED) return;
   var cv = e.target.closest && e.target.closest('canvas[data-prog]'); if (!cv) return;
   if (HOV) return; HOV = requestAnimationFrame(function () {
-    HOV = 0; var f = fracOf(cv, e), c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height) : null;
+    HOV = 0; var f = fracOf(cv, e), hd = !S.trSel && handleAt(f);
+    if (hd) { cv.style.cursor = hd === 'r' ? 'grab' : hd === 'm' ? 'move' : CURS[+hd.slice(1)]; return; }
+    var c = f.fx >= 0 && f.fy >= 0 && f.fx <= 1 && f.fy <= 1 ? hitAt(f.fx, f.fy, cv.width / cv.height) : null;
     cv.style.cursor = c && editable(c) && !S.trSel ? 'move' : '';
   });
 }
