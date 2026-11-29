@@ -1006,6 +1006,22 @@ fn effects(c: &Clip, st: &Settings) -> String {
 /// （FFmpeg のフィルターは途中で絵の大きさが変わると正しく動かないので、大きさの変わる部分を分けて作る）
 /// base は 100% の大きさの絵（出力の名前なし）、s0 は最初のフレームの素材の秒。canvas の入力の番号は n。
 /// 返すのは、出力の名前のないフィルターの文と、足した入力の数
+/// モーションブラーで 1 フレームを分ける数
+const MB_SUB: u32 = 8;
+/// モーションブラーで平均する副フレームの数（1 ならぶらさない）。キーフレームで位置・拡大率・回転が動くときだけ
+fn mb_count(c: &Clip) -> u32 {
+    let a = c.mb.unwrap_or(0.0).clamp(0.0, 360.0);
+    let moving = c.kf.as_ref().is_some_and(|k| {
+        ["x", "y", "scale", "rot"]
+            .iter()
+            .any(|p| k.get(*p).is_some_and(|l| l.len() > 1))
+    });
+    if a <= 0.0 || !moving {
+        return 1;
+    }
+    ((MB_SUB as f64 * a / 360.0).round() as u32).clamp(1, MB_SUB)
+}
+
 fn anim_chain(
     c: &Clip,
     base: &str,
@@ -1015,8 +1031,16 @@ fn anim_chain(
     st: &Settings,
     args: &mut Vec<String>,
 ) -> (String, usize) {
-    let fps = st.fps;
     let (w, h) = (st.width as f64, st.height as f64);
+    // モーションブラー：1 フレームを MB_SUB に分けた時刻で作り、シャッター角の分（nb 枚）を平均して、1 フレームに 1 枚を残す。
+    // フレーム i は、副フレーム i*MB_SUB .. i*MB_SUB+nb-1（時刻はフレームの時刻を中心に並ぶ）。画面（engine.ts の mbDraw）と同じ
+    let nb = mb_count(c);
+    let sub: u32 = if nb > 1 { MB_SUB } else { 1 };
+    let fps = Fps {
+        num: st.fps.num * sub,
+        den: st.fps.den,
+    };
+    let off = (nb as f64 - 1.0) / 2.0;
     let frames = ((len * fps.value()).ceil() as u64).max(1);
     // 透明な画面（フレームごとに置く台）
     args.extend(["-f", "lavfi", "-i"].map(s));
@@ -1027,6 +1051,12 @@ fn anim_chain(
         fps.arg(),
         f3(len)
     ));
+    let base = if sub > 1 {
+        format!("{base},fps={}", fps.arg())
+    } else {
+        base.to_string()
+    };
+    let base = base.as_str();
     // 値が同じフレームをまとめる（位置は 0.05px、拡大率は 0.0001、回転は 0.01°、不透明度は 0.1% まで同じなら同じ）
     let key = |m: [f64; 5]| {
         [
@@ -1039,7 +1069,7 @@ fn anim_chain(
     };
     let mut groups: Vec<(u64, u64, [f64; 5])> = vec![];
     for i in 0..frames {
-        let m = c.motion_at(s0 + i as f64 / fps.value());
+        let m = c.motion_at(s0 + (i as f64 - off) / fps.value());
         match groups.last_mut() {
             Some(g) if key(g.2) == key(m) => g.1 = i + 1,
             _ => groups.push((i, i + 1, m)),
@@ -1081,8 +1111,18 @@ fn anim_chain(
         ));
     }
     // つなげたあとの時刻は、フレームの番号から付け直す（1 フレームだけの部分は長さが分からないため）
+    let blur = if nb > 1 {
+        // 透明なところも含めて正しく平均するため、色に不透明度を掛けてから混ぜる
+        format!(
+            ",premultiply=inplace=1,tmix=frames={nb},unpremultiply=inplace=1,select='eq(mod(n,{sub}),{})',setpts=N/({})/TB",
+            nb - 1,
+            st.fps.arg()
+        )
+    } else {
+        String::new()
+    };
     parts.push(format!(
-        "{}concat=n={g}:v=1:a=0,setpts=N/({})/TB,format=rgba",
+        "{}concat=n={g}:v=1:a=0,setpts=N/({})/TB,format=rgba{blur}",
         (0..g).map(|i| format!("[{tag}o{i}]")).collect::<String>(),
         fps.arg()
     ));

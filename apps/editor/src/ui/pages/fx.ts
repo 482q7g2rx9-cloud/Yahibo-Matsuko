@@ -40,7 +40,7 @@ export function fxLib() {
       ['st:grad', 'グラデーション', 'linear-gradient(90deg,#ff8a00,#6a00ff)'], ['st:bevel', '凸エッジ', 'linear-gradient(135deg,#eee 0 20%,#999 20% 80%,#444 80%)']]],
     ['テロップの登場', TITLE_IN.slice(1).map(function (x) { return ['ti:' + x[0], x[1], 'linear-gradient(90deg,transparent 0 20%,var(--ac) 20% 80%,transparent 80%),var(--bg4)']; })],
     ['テロップの退場', TITLE_OUT.slice(1).map(function (x) { return ['to:' + x[0], x[1], 'linear-gradient(90deg,var(--ac) 0 60%,transparent 60%),var(--bg4)']; })],
-    ['動き（キーフレーム）', MOTION_PRESETS.map(function (p) { return ['mo:' + p.id, p.name, 'linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)']; })],
+    ['動き（キーフレーム）', [['mb', 'モーションブラー', 'linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)']].concat(MOTION_PRESETS.map(function (p) { return ['mo:' + p.id, p.name, 'linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)']; }))],
   ];
 }
 
@@ -61,7 +61,7 @@ function clipName(c) { if (!c) return ''; if (c.type === 'title') return c.label
 export function canFx(c, id) {
   if (!c) return false;
   var m = c.m && M(c.m), pic = c.type === 'media' && m && (m.k === '映像' || m.k === '画像');
-  if (id.indexOf('mo:') === 0) return pic || c.type === 'title' && c.st !== 'credit';
+  if (id.indexOf('mo:') === 0 || id === 'mb') return pic || c.type === 'title' && c.st !== 'credit';
   var tit = c.type === 'title' && c.st !== 'credit';
   /* テロップには、凸エッジ以外のスタイルと、色補正・ぼかし・周辺を暗くを付けられる（縁取りは文字のふち、グラデーションは文字の色） */
   if (id.indexOf('st:') === 0) return pic || tit;
@@ -185,6 +185,8 @@ function controls(c) {
   if (c.type === 'title' && c.st !== 'credit') out += fsec('tanim', 'アニメーション', null, titleAnimForm(c), 1);
   if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
+  /* モーションブラー：キーフレームで動いているあいだ、動きの方向にぶらす */
+  if (+c.mb > 0 && c.type !== 'adj') out += fsec('mblur', 'モーションブラー', null, numRow('シャッター角', c, 'mb'), 1).replace('</button>', '</button><button class="ib fxx" aria-label="モーションブラーを外す" title="外す"' + A('fxOff', c.id + '|mb') + '>' + ic('close', 12) + '</button>');
   var tit = c.type === 'title' && c.st !== 'credit';
   if (pic || tit || c.type === 'adj') {
     /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */

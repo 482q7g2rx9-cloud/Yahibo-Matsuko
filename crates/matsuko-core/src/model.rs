@@ -239,6 +239,9 @@ pub struct Clip {
     pub sh_b: Option<f64>,
     #[serde(rename = "shC", skip_serializing_if = "Option::is_none")]
     pub sh_c: Option<String>,
+    /// モーションブラー：シャッター角（0〜360°）。キーフレームで動いているところだけ効く
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mb: Option<f64>,
 }
 
 impl Clip {

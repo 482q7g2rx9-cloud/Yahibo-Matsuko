@@ -10,6 +10,7 @@ import { syncPlayBtn } from './source';
 import { X } from './exporter';
 import { toast } from './menus';
 import { PREF } from './prefs';
+import { frameSec } from './projectSettings';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
@@ -80,8 +81,21 @@ export function sync(t,play){var want={},near=[];
 export function drawFrame(cx,W,H,t,skip){cx.fillStyle='#000';cx.fillRect(0,0,W,H);
   vTracks().slice().reverse().forEach(function(tr){if(tr.hide)return;var q=pairAt(t,tr.id);if(q)drawPair(cx,W,H,q,t);
     P.clips.forEach(function(c){if(c.tr!==tr.id||t<c.start-1e-9||t>=cEnd(c))return;if(q&&(c===q.a||c===q.b))return;if(skip&&skip[c.id])return;
-    if(c.type==='title')drawTitleClip(cx,W,H,c,t);
-    else if(c.type==='adj')adjust(cx,W,H,c,t);else drawClip(cx,W,H,c,t);});});}
+    if(c.type==='title')mbDraw(drawTitleClip,cx,W,H,c,t);
+    else if(c.type==='adj')adjust(cx,W,H,c,t);else mbDraw(drawClip,cx,W,H,c,t);});});}
+/* モーションブラー（c.mb：シャッター角 0〜360°）：動いているクリップは、1 フレームの 1/8 ごとの位置で描いたものを平均する。
+   書き出し（matsuko-core の anim_chain）と同じ時刻：フレームの時刻を中心に、シャッター角の分だけ */
+export var MB_SUB=8;
+export function moving(c){var kf=c.kf||{};return ['x','y','scale','rot'].some(function(p){return kf[p]&&kf[p].length>1;});}
+export function mbCount(c){return +c.mb>0&&moving(c)?Math.max(1,Math.min(MB_SUB,Math.round(MB_SUB*Math.min(360,+c.mb)/360))):1;}
+var MBL={};
+function mbCanvas(k,W,H){var v=MBL[k]||(MBL[k]=document.createElement('canvas'));if(v.width!==W||v.height!==H){v.width=W;v.height=H;}var x=v.getContext('2d');x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.globalCompositeOperation='source-over';x.clearRect(0,0,W,H);return v;}
+export function mbDraw(fn,cx,W,H,c,t){var n=mbCount(c);if(n<2)return fn(cx,W,H,c,t);
+  var fr=frameSec(),acc=mbCanvas('acc',W,H),ax=acc.getContext('2d'),one=mbCanvas('one',W,H),ox=one.getContext('2d'),tf=cx.getTransform();
+  for(var j=0;j<n;j++){ox.setTransform(1,0,0,1,0,0);ox.clearRect(0,0,W,H);ox.setTransform(tf);fn(ox,W,H,c,t+(j-(n-1)/2)*fr/MB_SUB);
+    /* 透明なところも含めて平均する（lighter は色と不透明度をそのまま足す） */
+    ax.globalCompositeOperation='lighter';ax.globalAlpha=1/n;ax.drawImage(one,0,0);}
+  cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(acc,0,0);cx.restore();}
 /* トランジションの 1 フレーム：前と後ろのクリップを、それぞれ黒の上に描いてから切り替える（書き出しの xfade と同じ） */
 var LAYER={};
 function layer(k,W,H){var c=LAYER[k];if(!c){c=LAYER[k]=document.createElement('canvas');}if(c.width!==W||c.height!==H){c.width=W;c.height=H;}var x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);return c;}
@@ -212,7 +226,7 @@ function topCanvas(c){var o=c.nextElementSibling;if(!o||!o.hasAttribute('data-pr
 export function clearTops(){[].forEach.call(document.querySelectorAll('canvas[data-progtop]'),function(o){o.getContext('2d').clearRect(0,0,o.width,o.height);});}
 export function redrawProg(){if(X&&X.run&&!X.desk){clearTops();return;}var t=S.t.edit,tt=topTitles(t),skip={};tt.forEach(function(c){skip[c.id]=1;});
   [].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){drawFrame(c.getContext('2d'),c.width,c.height,t,skip);
-    var o=topCanvas(c),x=o.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,o.width,o.height);tt.forEach(function(tc0){drawTitleClip(x,o.width,o.height,tc0,t);});});
+    var o=topCanvas(c),x=o.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,o.width,o.height);tt.forEach(function(tc0){mbDraw(drawTitleClip,x,o.width,o.height,tc0,t);});});
   AFTER.forEach(function(f){try{f();}catch(e){}});}
 export function clampProg(){var d=progDur();S.t.edit=Math.max(0,Math.min(d,S.t.edit));if(P.pout!=null&&P.pout>d)P.pout=d;if(P.pin!=null&&P.pin>=(P.pout!=null?P.pout:d))P.pin=null;}
 export function setProg(t){S.t.edit=Math.max(0,Math.min(progDur(),t));heads();if(!E.playing){sync(S.t.edit,false);redrawProg();}}

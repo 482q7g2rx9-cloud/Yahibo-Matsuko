@@ -4662,9 +4662,9 @@ function fxLib() {
     ["テロップの退場", TITLE_OUT.slice(1).map(function(x) {
       return ["to:" + x[0], x[1], "linear-gradient(90deg,var(--ac) 0 60%,transparent 60%),var(--bg4)"];
     })],
-    ["動き（キーフレーム）", MOTION_PRESETS.map(function(p) {
+    ["動き（キーフレーム）", [["mb", "モーションブラー", "linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)"]].concat(MOTION_PRESETS.map(function(p) {
       return ["mo:" + p.id, p.name, "linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)"];
-    })]
+    }))]
   ];
 }
 function fxClip() {
@@ -4690,7 +4690,7 @@ function clipName$1(c) {
 function canFx(c, id) {
   if (!c) return false;
   var m = c.m && M(c.m), pic = c.type === "media" && m && (m.k === "映像" || m.k === "画像");
-  if (id.indexOf("mo:") === 0) return pic || c.type === "title" && c.st !== "credit";
+  if (id.indexOf("mo:") === 0 || id === "mb") return pic || c.type === "title" && c.st !== "credit";
   var tit = c.type === "title" && c.st !== "credit";
   if (id.indexOf("st:") === 0) return pic || tit;
   if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return tit;
@@ -4837,6 +4837,7 @@ function controls(c) {
   if (c.type !== "adj" && canKf(c)) out += fsec("fxmotion", "モーション", null, ["x", "y", "scale", "rot", "op"].map(function(p) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
+  if (+c.mb > 0 && c.type !== "adj") out += fsec("mblur", "モーションブラー", null, numRow("シャッター角", c, "mb"), 1).replace("</button>", '</button><button class="ib fxx" aria-label="モーションブラーを外す" title="外す"' + A("fxOff", c.id + "|mb") + ">" + ic("close", 12) + "</button>");
   var tit = c.type === "title" && c.st !== "credit";
   if (pic || tit || c.type === "adj") {
     if (c.type === "adj") out += fsec("color", "色補正", null, colorForm(c), 1);
@@ -5108,6 +5109,13 @@ function lutOff(cid) {
 function fxApply(c, id) {
   if (!c) return toast("クリップを選んでください");
   if (!canFx(c, id)) return toast("このクリップには適用できません");
+  if (id === "mb") {
+    mark();
+    c.mb = +c.mb > 0 ? c.mb : 180;
+    S.open.mblur = 1;
+    changed();
+    return;
+  }
   var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" ? "vig" : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
   var INIT = { blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
   if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
@@ -7751,6 +7759,7 @@ function init$g() {
     spR: { min: 0, max: 500, step: 1, unit: "px", def: 0, dec: 0 },
     spSW: { min: 0, max: 540, step: 0.5, unit: "px", def: 0, dec: 1 },
     spSz: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
+    mb: { min: 0, max: 360, step: 1, unit: "°", def: 180, dec: 0 },
     spN: { min: 3, max: 64, step: 1, unit: "", def: 5, dec: 0 },
     spIn: { min: 5, max: 95, step: 1, unit: "%", def: 45, dec: 0 }
   };
@@ -9169,11 +9178,53 @@ function drawFrame(cx, W, H, t, skip) {
       if (c.tr !== tr.id || t < c.start - 1e-9 || t >= cEnd(c)) return;
       if (q && (c === q.a || c === q.b)) return;
       if (skip && skip[c.id]) return;
-      if (c.type === "title") drawTitleClip(cx, W, H, c, t);
+      if (c.type === "title") mbDraw(drawTitleClip, cx, W, H, c, t);
       else if (c.type === "adj") adjust(cx, W, H, c, t);
-      else drawClip(cx, W, H, c, t);
+      else mbDraw(drawClip, cx, W, H, c, t);
     });
   });
+}
+var MB_SUB = 8;
+function moving(c) {
+  var kf = c.kf || {};
+  return ["x", "y", "scale", "rot"].some(function(p) {
+    return kf[p] && kf[p].length > 1;
+  });
+}
+function mbCount(c) {
+  return +c.mb > 0 && moving(c) ? Math.max(1, Math.min(MB_SUB, Math.round(MB_SUB * Math.min(360, +c.mb) / 360))) : 1;
+}
+var MBL = {};
+function mbCanvas(k, W, H) {
+  var v = MBL[k] || (MBL[k] = document.createElement("canvas"));
+  if (v.width !== W || v.height !== H) {
+    v.width = W;
+    v.height = H;
+  }
+  var x = v.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = "source-over";
+  x.clearRect(0, 0, W, H);
+  return v;
+}
+function mbDraw(fn, cx, W, H, c, t) {
+  var n = mbCount(c);
+  if (n < 2) return fn(cx, W, H, c, t);
+  var fr = frameSec(), acc = mbCanvas("acc", W, H), ax = acc.getContext("2d"), one = mbCanvas("one", W, H), ox = one.getContext("2d"), tf = cx.getTransform();
+  for (var j = 0; j < n; j++) {
+    ox.setTransform(1, 0, 0, 1, 0, 0);
+    ox.clearRect(0, 0, W, H);
+    ox.setTransform(tf);
+    fn(ox, W, H, c, t + (j - (n - 1) / 2) * fr / MB_SUB);
+    ax.globalCompositeOperation = "lighter";
+    ax.globalAlpha = 1 / n;
+    ax.drawImage(one, 0, 0);
+  }
+  cx.save();
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.drawImage(acc, 0, 0);
+  cx.restore();
 }
 var LAYER = {};
 function layer(k, W, H) {
@@ -9623,7 +9674,7 @@ function redrawProg() {
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.clearRect(0, 0, o.width, o.height);
     tt.forEach(function(tc0) {
-      drawTitleClip(x, o.width, o.height, tc0, t);
+      mbDraw(drawTitleClip, x, o.width, o.height, tc0, t);
     });
   });
   AFTER.forEach(function(f) {

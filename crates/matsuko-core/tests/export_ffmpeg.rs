@@ -1405,3 +1405,131 @@ fn border_goes_outside() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// モーションブラー：横に動くクリップの縁が、動きの方向にぶれる（ぶらさないと、縁のすぐ外は下の白のまま）
+#[test]
+fn motion_blur_smears_moving_edges() {
+    use matsuko_core::keyframes::Kf;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-mb", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = |f: &str| dir.join(f).to_string_lossy().into_owned();
+    for (f, src) in [
+        ("white.png", "color=c=white:s=640x360"),
+        ("red.png", "color=c=red:s=640x360"),
+    ] {
+        ff(
+            &ffmpeg,
+            &["-f", "lavfi", "-i", src, "-frames:v", "1", &p(f)],
+        );
+    }
+    let m = |id: &str, f: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(p(f)),
+        ..Default::default()
+    };
+    let tr = |id: &str| Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        h: 40.0,
+        ..Default::default()
+    };
+    let run = |mb: Option<f64>, name: &str| -> PathBuf {
+        let kf = [(
+            "x".to_string(),
+            vec![
+                Kf {
+                    t: 0.0,
+                    v: -40.0,
+                    e: None,
+                },
+                Kf {
+                    t: 1.0,
+                    v: 40.0,
+                    e: None,
+                },
+            ],
+        )]
+        .into_iter()
+        .collect();
+        let project = Project {
+            v: 2,
+            media: vec![m("w", "white.png"), m("r", "red.png")],
+            tracks: vec![tr("V2"), tr("V1")],
+            clips: vec![
+                Clip {
+                    id: "bg".into(),
+                    tr: "V1".into(),
+                    kind: ClipType::Media,
+                    m: Some("w".into()),
+                    start: 0.0,
+                    src_in: 0.0,
+                    src_out: 1.0,
+                    ..Default::default()
+                },
+                Clip {
+                    id: "c".into(),
+                    tr: "V2".into(),
+                    kind: ClipType::Media,
+                    m: Some("r".into()),
+                    start: 0.0,
+                    src_in: 0.0,
+                    src_out: 1.0,
+                    scale: Some(50.0),
+                    kf: Some(kf),
+                    mb,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &settings(0.0, 1.0),
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        out
+    };
+    // フレーム 15（0.5 秒）：クリップの真ん中は画面の真ん中。赤は 160〜480。1 フレームで約 17px 動く
+    let px = |out: &Path, x: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(out)
+            .args([
+                "-vf",
+                &format!("select='eq(n,15)',crop=2:2:{x}:180,scale=1:1"),
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let sharp = run(None, "sharp.mp4");
+    let blur = run(Some(360.0), "blur.mp4");
+    // 縁（x=480）のまわりが、赤から白へなだらかに変わる
+    let (a, b) = (px(&sharp, 482), px(&blur, 480));
+    assert!(a[1] > 200, "ぶらさないと縁の外は白：{a:?}");
+    assert!(b[1] > 40 && b[1] < 215, "ぶらすと縁の外が赤みがかる：{b:?}");
+    let c = px(&blur, 320);
+    assert!(c[0] > 200 && c[1] < 50, "真ん中は赤のまま：{c:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
