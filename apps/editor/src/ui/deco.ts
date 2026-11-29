@@ -117,12 +117,37 @@ export function maskCanvas(c, u, w, h, k, gray) {
 }
 
 /** プレビュー：重ねる絵・見える範囲を 1 つ掛ける（buf は w×h の 2D canvas） */
-export function applyUnit(buf, c, u, k) {
+export function applyUnit(buf, c, u, k, title) {
   var w = buf.width, h = buf.height, x = buf.getContext('2d');
+  if (title && (u === 'stBorder' || u === 'stGrad')) return titleUnit(buf, x, c, u, k);
   x.save();
   if (OVER_UNITS[u]) { x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, w, h, k), 0, 0); }
   else if (MASK_UNITS[u]) { x.globalCompositeOperation = 'destination-in'; x.drawImage(maskCanvas(c, u, w, h, k, false), 0, 0); }
   x.restore();
+}
+/* テロップ：縁取りは文字の形に沿ったふち（後ろに、まわりへずらした形を重ねる）、グラデーションは文字の部分だけ（文字の範囲に合わせる） */
+var TMP = null;
+function titleUnit(buf, x, c, u, k) {
+  var w = buf.width, h = buf.height;
+  TMP = TMP || document.createElement('canvas'); if (TMP.width !== w || TMP.height !== h) { TMP.width = w; TMP.height = h; }
+  var t = TMP.getContext('2d');
+  if (u === 'stBorder') {
+    var r = dv(c, 'bdW') * k; if (r < 0.25) return;
+    t.save(); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = rgba(dv(c, 'bdC'), 1); t.fillRect(0, 0, w, h); t.restore();
+    x.save(); x.globalCompositeOperation = 'destination-over';
+    var n = Math.max(16, Math.min(48, Math.round(r * 2)));
+    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) { var a = i / n * Math.PI * 2; x.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr); }
+    x.restore();
+    return;
+  }
+  /* グラデーション：文字のある範囲（4 分の 1 に縮めて調べる） */
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
+  t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0, q, qh);
+  var d = t.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i2 = 0; i2 < q; i2++) if (d[(j * q + i2) * 4 + 3] > 8) { if (i2 < x0) x0 = i2; if (i2 > x1) x1 = i2; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+  if (x1 < 0) return;
+  var bx = x0 * 4, by = y0 * 4, bw = (x1 - x0 + 1) * 4, bh = (y1 - y0 + 1) * 4;
+  x.save(); x.globalCompositeOperation = 'source-atop'; x.drawImage(overCanvas(c, 'stGrad', bw, bh, k), bx, by); x.restore();
 }
 /** プレビュー：シャドーを付けて描く準備（cx に影の設定をする）。k は 1080p に対する倍率 */
 export function setShadow(cx, c, k) {

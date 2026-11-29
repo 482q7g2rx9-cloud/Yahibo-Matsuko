@@ -46,6 +46,8 @@ const ROW2 = ['黄', 'ピンク', 'オレンジ', '赤', '緑', '水色', '紫']
 
 /** スタイルの一覧（7色 × 6種類） */
 export const TITLE_PRESETS: TitlePreset[] = [
+  /* テキスト＋：ふちも影もない白い文字（エフェクトページで縁取り・シャドー・グラデーションなどを付ける） */
+  { id: 'plus', name: 'テキスト＋', look: { fill: '#ffffff' } },
   ...pick(ROW).map(([n, c]) => ({ id: 'edge-' + n, name: n + '・黒ふち', look: { fill: c, strokes: [['#111111', 0.24]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'double-' + n, name: n + '・二重ふち', look: { fill: c, strokes: [['#ffffff', 0.2], ['#151515', 0.38]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'white-' + n, name: '白・' + n + 'ふち', look: { fill: '#ffffff', strokes: [[c, 0.24], [darken(c), 0.38]] as Stroke[] } })),

@@ -52,7 +52,7 @@ export function fxApply(c, id) {
   if (!canFx(c, id)) return toast('このクリップには適用できません');
   var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' ? 'vig' : { 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
   /* 新しく付けたエフェクトは、掛ける順の最後へ */
-  if (unit && c.type === 'media') moveLast(c, unit);
+  if (unit && (c.type === 'media' || c.type === 'title')) moveLast(c, unit);
   if (id.indexOf('cc:') === 0) return colorPreset(c.id, id.slice(3));
   mark();
   if (id === 'blur') c.fxBlur = c.fxBlur || 8;

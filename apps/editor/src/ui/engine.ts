@@ -130,7 +130,14 @@ export var TST;
 export function titleInfo(c){return {label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,align:c.align,t:c.start-c.in,d:Math.max(0.1,c.out)};}
 export function drawTitleClip(cx,W,H,c,t){var T0=t==null?S.t.edit:t,sc=Math.max(0,valueAt(c,'scale',T0))/100,op=Math.max(0,Math.min(1,valueAt(c,'op',T0)/100));
   cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}cx.scale(sc,sc);cx.translate(-W/2,-H/2);
-  var ti=titleInfo(c);ti.anim=animAt(c,T0);drawTitle(cx,W,H,ti,t);cx.restore();}
+  var ti=titleInfo(c);ti.anim=animAt(c,T0);
+  /* エフェクト（縁取り・シャドー・グラデーション・色補正など）があれば、文字を画面の大きさの絵に描いてから、エフェクトの順に掛ける。
+     書き出しのテロップの画像も、この描き方で作る */
+  var on=E.noFx!==c.id,ord=on?activeOrder(c,!!colorOf(c)):[],shd=on&&hasShadow(c);
+  if(!ord.length&&!shd){drawTitle(cx,W,H,ti,t);cx.restore();return;}
+  var tb=drawTitleClip.tb||(drawTitleClip.tb=document.createElement('canvas'));if(tb.width!==W||tb.height!==H){tb.width=W;tb.height=H;}
+  var tx=tb.getContext('2d');tx.setTransform(1,0,0,1,0,0);tx.clearRect(0,0,W,H);drawTitle(tx,W,H,ti,t);
+  var src=ord.length?runUnits(tb,W,H,c,ord,colorOf(c),H,true):tb;if(shd)setShadow(cx,c,H/1080);cx.drawImage(src,0,0,W,H);cx.restore();}
 /* 文字の大きさ：fsz（1080p の画面での px）。なければ前の「小・中・大」 */
 /* 文字が空のテロップは、画面だけ薄く「テキストを入力」と出す（書き出しには出さない） */
 export var NOPH=false;
@@ -163,7 +170,7 @@ export function drawTitle(cx,W,H,ti,t){if(!String(ti.label||'').trim()){if(NOPH|
   cx.restore();}
 /* エフェクトを順に掛ける（2D の canvas に結果を持ち、WebGL の処理は 1 つずつ） */
 var UBUF=null;
-function runUnits(src,fw,fh,c,ord,cp,H){var w=Math.max(1,Math.round(fw)),h=Math.max(1,Math.round(fh)),k=H/1080;
+function runUnits(src,fw,fh,c,ord,cp,H,title){var w=Math.max(1,Math.round(fw)),h=Math.max(1,Math.round(fh)),k=H/1080;
   UBUF=UBUF||document.createElement('canvas');if(UBUF.width!==w||UBUF.height!==h){UBUF.width=w;UBUF.height=h;}
   var x=UBUF.getContext('2d');x.clearRect(0,0,w,h);x.drawImage(src,0,0,w,h);
   var gl=function(p,fx){var z=process(UBUF,w,h,w,h,p,fx,H);if(z){x.clearRect(0,0,w,h);x.drawImage(z,0,0);}};
@@ -171,7 +178,7 @@ function runUnits(src,fw,fh,c,ord,cp,H){var w=Math.max(1,Math.round(fw)),h=Math.
     if(u==='color')gl(cp,null);
     else if(u==='fxblur')gl(null,{blur:+c.fxBlur||0,mosaic:+c.fxMosaic||0,vig:0});
     else if(u==='vig')gl(null,{blur:0,mosaic:0,vig:+c.fxVig||0});
-    else applyUnit(UBUF,c,u,k);});
+    else applyUnit(UBUF,c,u,k,title);});
   return UBUF;}
 /* 止まっているときだけ描き直す（再生中は毎フレーム描くので、素材の読み込みのたびに描くと重くなる） */
 export function idleRedraw(){if(!E.playing)redrawProg();}

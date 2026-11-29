@@ -1181,6 +1181,8 @@ const pick = (names) => COLORS.filter((c) => names.includes(c[0]));
 const ROW = ["白", "黄", "ピンク", "赤", "緑", "水色", "青"];
 const ROW2 = ["黄", "ピンク", "オレンジ", "赤", "緑", "水色", "紫"];
 const TITLE_PRESETS = [
+  /* テキスト＋：ふちも影もない白い文字（エフェクトページで縁取り・シャドー・グラデーションなどを付ける） */
+  { id: "plus", name: "テキスト＋", look: { fill: "#ffffff" } },
   ...pick(ROW).map(([n, c]) => ({ id: "edge-" + n, name: n + "・黒ふち", look: { fill: c, strokes: [["#111111", 0.24]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "double-" + n, name: n + "・二重ふち", look: { fill: c, strokes: [["#ffffff", 0.2], ["#151515", 0.38]] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: "white-" + n, name: "白・" + n + "ふち", look: { fill: "#ffffff", strokes: [[c, 0.24], [darken(c), 0.38]] } })),
@@ -3593,8 +3595,9 @@ function maskCanvas(c, u, w, h2, k, gray2) {
     return cv;
   });
 }
-function applyUnit(buf, c, u, k) {
+function applyUnit(buf, c, u, k, title) {
   var w = buf.width, h2 = buf.height, x = buf.getContext("2d");
+  if (title && (u === "stBorder" || u === "stGrad")) return titleUnit(buf, x, c, u, k);
   x.save();
   if (OVER_UNITS[u]) {
     x.globalCompositeOperation = "source-over";
@@ -3603,6 +3606,52 @@ function applyUnit(buf, c, u, k) {
     x.globalCompositeOperation = "destination-in";
     x.drawImage(maskCanvas(c, u, w, h2, k, false), 0, 0);
   }
+  x.restore();
+}
+var TMP = null;
+function titleUnit(buf, x, c, u, k) {
+  var w = buf.width, h2 = buf.height;
+  TMP = TMP || document.createElement("canvas");
+  if (TMP.width !== w || TMP.height !== h2) {
+    TMP.width = w;
+    TMP.height = h2;
+  }
+  var t = TMP.getContext("2d");
+  if (u === "stBorder") {
+    var r = dv(c, "bdW") * k;
+    if (r < 0.25) return;
+    t.save();
+    t.clearRect(0, 0, w, h2);
+    t.drawImage(buf, 0, 0);
+    t.globalCompositeOperation = "source-in";
+    t.fillStyle = rgba(dv(c, "bdC"), 1);
+    t.fillRect(0, 0, w, h2);
+    t.restore();
+    x.save();
+    x.globalCompositeOperation = "destination-over";
+    var n = Math.max(16, Math.min(48, Math.round(r * 2)));
+    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) {
+      var a = i / n * Math.PI * 2;
+      x.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    x.restore();
+    return;
+  }
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4));
+  t.clearRect(0, 0, w, h2);
+  t.drawImage(buf, 0, 0, q, qh);
+  var d = t.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i2 = 0; i2 < q; i2++) if (d[(j * q + i2) * 4 + 3] > 8) {
+    if (i2 < x0) x0 = i2;
+    if (i2 > x1) x1 = i2;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  if (x1 < 0) return;
+  var bx = x0 * 4, by = y0 * 4, bw = (x1 - x0 + 1) * 4, bh = (y1 - y0 + 1) * 4;
+  x.save();
+  x.globalCompositeOperation = "source-atop";
+  x.drawImage(overCanvas(c, "stGrad", bw, bh, k), bx, by);
   x.restore();
 }
 function setShadow(cx, c, k) {
@@ -4527,9 +4576,10 @@ function canFx(c, id) {
   if (!c) return false;
   var m = c.m && M(c.m), pic = c.type === "media" && m && (m.k === "映像" || m.k === "画像");
   if (id.indexOf("mo:") === 0) return pic || c.type === "title" && c.st !== "credit";
-  if (id.indexOf("st:") === 0) return pic;
-  if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return c.type === "title" && c.st !== "credit";
-  return pic || c.type === "adj";
+  var tit = c.type === "title" && c.st !== "credit";
+  if (id.indexOf("st:") === 0) return pic || tit && id !== "st:bevel";
+  if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return tit;
+  return pic || c.type === "adj" || tit;
 }
 function canKf(c) {
   return kfPropsOf(c).length > 0;
@@ -4671,8 +4721,9 @@ function controls(c) {
   if (c.type !== "adj" && canKf(c)) out += fsec("fxmotion", "モーション", null, ["x", "y", "scale", "rot", "op"].map(function(p) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
-  if (pic || c.type === "adj") {
-    if (pic && styleOn(c, "stShadow")) out += unitSec(c, "stShadow", false);
+  var tit = c.type === "title" && c.st !== "credit";
+  if (pic || tit || c.type === "adj") {
+    if ((pic || tit) && styleOn(c, "stShadow")) out += unitSec(c, "stShadow", false);
     if (c.type === "adj") out += fsec("color", "色補正", null, colorForm(c), 1);
     else activeOrder(c, hasColor(c)).forEach(function(u) {
       out += unitSec(c, u, true);
@@ -4932,7 +4983,7 @@ function fxApply(c, id) {
   if (!c) return toast("クリップを選んでください");
   if (!canFx(c, id)) return toast("このクリップには適用できません");
   var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" ? "vig" : { "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
-  if (unit && c.type === "media") moveLast(c, unit);
+  if (unit && (c.type === "media" || c.type === "title")) moveLast(c, unit);
   if (id.indexOf("cc:") === 0) return colorPreset(c.id, id.slice(3));
   mark();
   if (id === "blur") c.fxBlur = c.fxBlur || 8;
@@ -8986,7 +9037,24 @@ function drawTitleClip(cx, W, H, c, t) {
   cx.translate(-W / 2, -H / 2);
   var ti = titleInfo(c);
   ti.anim = animAt(c, T0);
-  drawTitle(cx, W, H, ti, t);
+  var on = E.noFx !== c.id, ord = on ? activeOrder(c, !!colorOf(c)) : [], shd = on && hasShadow(c);
+  if (!ord.length && !shd) {
+    drawTitle(cx, W, H, ti, t);
+    cx.restore();
+    return;
+  }
+  var tb = drawTitleClip.tb || (drawTitleClip.tb = document.createElement("canvas"));
+  if (tb.width !== W || tb.height !== H) {
+    tb.width = W;
+    tb.height = H;
+  }
+  var tx = tb.getContext("2d");
+  tx.setTransform(1, 0, 0, 1, 0, 0);
+  tx.clearRect(0, 0, W, H);
+  drawTitle(tx, W, H, ti, t);
+  var src = ord.length ? runUnits(tb, W, H, c, ord, colorOf(c), H, true) : tb;
+  if (shd) setShadow(cx, c, H / 1080);
+  cx.drawImage(src, 0, 0, W, H);
   cx.restore();
 }
 var NOPH = false;
@@ -9115,7 +9183,7 @@ function drawTitle(cx, W, H, ti, t) {
   cx.restore();
 }
 var UBUF = null;
-function runUnits(src, fw, fh, c, ord, cp, H) {
+function runUnits(src, fw, fh, c, ord, cp, H, title) {
   var w = Math.max(1, Math.round(fw)), h2 = Math.max(1, Math.round(fh)), k = H / 1080;
   UBUF = UBUF || document.createElement("canvas");
   if (UBUF.width !== w || UBUF.height !== h2) {
@@ -9136,7 +9204,7 @@ function runUnits(src, fw, fh, c, ord, cp, H) {
     if (u === "color") gl(cp, null);
     else if (u === "fxblur") gl(null, { blur: +c.fxBlur || 0, mosaic: +c.fxMosaic || 0, vig: 0 });
     else if (u === "vig") gl(null, { blur: 0, mosaic: 0, vig: +c.fxVig || 0 });
-    else applyUnit(UBUF, c, u, k);
+    else applyUnit(UBUF, c, u, k, title);
   });
   return UBUF;
 }
