@@ -183,9 +183,10 @@ function controls(c) {
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
   if (pic || c.type === 'adj') {
     /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */
+    /* シャドーは拡大・回転のあとに掛かるので、モーションのすぐ下に置く（順を変えるエフェクトの列は、その下から一番下まで） */
+    if (pic && styleOn(c, 'stShadow')) out += unitSec(c, 'stShadow', false);
     if (c.type === 'adj') out += fsec('color', '色補正', null, colorForm(c), 1);
     else activeOrder(c, hasColor(c)).forEach(function (u) { out += unitSec(c, u, true); });
-    if (pic && styleOn(c, 'stShadow')) out += unitSec(c, 'stShadow', false);
   }
   var tq = c.type === 'media' && trPairs().filter(function (q) { return q.b === c; })[0];
   if (tq) out += fsec('tin', '開始トランジション', null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === tq.k ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></div>' + numRow('長さ', c, 'xd') + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('外す', 'trDel', c.id, 's') + '</div>' : '<div class="mu" style="padding:6px 0">なし</div>', 1);

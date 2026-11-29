@@ -4672,11 +4672,11 @@ function controls(c) {
     return numRow(KF_LABEL[p], c, p);
   }).join("") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>", 1);
   if (pic || c.type === "adj") {
+    if (pic && styleOn(c, "stShadow")) out += unitSec(c, "stShadow", false);
     if (c.type === "adj") out += fsec("color", "色補正", null, colorForm(c), 1);
     else activeOrder(c, hasColor(c)).forEach(function(u) {
       out += unitSec(c, u, true);
     });
-    if (pic && styleOn(c, "stShadow")) out += unitSec(c, "stShadow", false);
   }
   var tq = c.type === "media" && trPairs().filter(function(q) {
     return q.b === c;
