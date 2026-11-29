@@ -195,6 +195,21 @@ function onColorBtn(e) {
 var LAST = { id: null, t: 0 };
 function dragHandle(c, hd, f, e) {
   var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, 'scale'), r0 = propVal(c, 'rot');
+  /* Alt を押しながら図形のつまみをつかむと、幅・高さを変える（角は両方、辺の真ん中はその向きだけ）。
+     つまみの位置を、回転を戻した図形の向きで見て、真ん中からの距離の 2 倍を幅・高さにする（1080p の px） */
+  var shapeMode = e.altKey && hd !== 'r' && c.type === 'title' && c.st === 'shape';
+  if (shapeMode) {
+    var hi = +hd.slice(1), useW = hi !== 1 && hi !== 5, useH = hi !== 3 && hi !== 7, k = f.bh / 1080 * Math.max(0.01, s0 / 100), a = -r0 * Math.PI / 180, moved2 = false;
+    var mv2 = function (ev) {
+      if (!moved2) { moved2 = true; mark(); document.body.style.cursor = CURS[hi]; }
+      var dx = ev.clientX - piv[0], dy = ev.clientY - piv[1], lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (useW) setProp(c.id, 'spW', Math.max(4, Math.round(Math.abs(lx) * 2 / k)));
+      if (useH) setProp(c.id, 'spH', Math.max(4, Math.round(Math.abs(ly) * 2 / k)));
+    };
+    var up2 = function () { removeEventListener('pointermove', mv2); removeEventListener('pointerup', up2); document.body.style.cursor = ''; if (moved2) changed(); };
+    addEventListener('pointermove', mv2); addEventListener('pointerup', up2);
+    return;
+  }
   var d0 = Math.max(1, Math.hypot(e.clientX - piv[0], e.clientY - piv[1])), a0 = Math.atan2(e.clientY - piv[1], e.clientX - piv[0]), moved = false;
   var mv = function (ev) {
     if (!moved) { moved = true; mark(); document.body.style.cursor = hd === 'r' ? 'grabbing' : CURS[+hd.slice(1)]; }
