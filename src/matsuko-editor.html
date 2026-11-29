@@ -12185,7 +12185,7 @@ function init$5() {
       if (!d.moved && Math.abs(dx) < 3) return;
       d.moved = true;
       var pp = PROPS[d.el.dataset.k];
-      setProp(d.el.dataset.cid, d.el.dataset.k, d.v0 + Math.round(dx / 2) * pp.step * (e.shiftKey ? 10 : 1));
+      setProp(d.el.dataset.cid, d.el.dataset.k, d.v0 + Math.round(dx / 4) * pp.step * (e.shiftKey ? 10 : 1));
       return;
     }
     if (d.k === "scut") {
