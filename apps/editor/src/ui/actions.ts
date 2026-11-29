@@ -21,6 +21,7 @@ import { X, deskEnqueue, presetX, saveJob, xCancel, xPause, xStart } from './exp
 import { PROPS, detectSilence, drawTL, keepSegs, propVal, saveAview, selTitle, setProp, toggleInspector } from './pages/edit';
 import { newJob } from './pages/export';
 import { fxZoom } from './pages/fx';
+import { applyTemplate, createTemplate, deleteTemplate, renameTemplate } from './myTemplates';
 import { draw, go } from './render';
 import { applyDesign, ask, infoDlg, openCx, resetProject, toast } from './menus';
 import { KB, KEYMAP, loadKeys, saveKeys } from './keys';
@@ -118,7 +119,7 @@ ACT={
   sfb:function(){srcSeek(S.t.cut-frameSec());},sff:function(){srcSeek(S.t.cut+frameSec());},
   etab:function(v){S.etab=v;draw();},tool:function(v){S.tool=v;draw();if(v==='text')toast('タイムラインをクリックした位置にテロップを追加します');},
   sec:function(v){S.open[v]=!S.open[v];draw();},
-  fxg:function(v){S.fxClosed[v]=!S.fxClosed[v];draw();},tcat:function(v){S.tcatClosed=S.tcatClosed||{};S.tcatClosed[v]=!S.tcatClosed[v];draw();},fxi:function(v){S.fx=v;draw();},ba:function(v){S.ba=v;draw();},kfm:function(v){S.kfMode=v;draw();},
+  fxg:function(v){S.fxClosed[v]=!S.fxClosed[v];draw();},tMine:function(v){applyTemplate(v);},tplNew:function(v){createTemplate(v||S.sel[0]);},tplRen:function(v){renameTemplate(v);},tplDel:function(v){deleteTemplate(v);},tcat:function(v){S.tcatClosed=S.tcatClosed||{};S.tcatClosed[v]=!S.tcatClosed[v];draw();},fxi:function(v){S.fx=v;draw();},ba:function(v){S.ba=v;draw();},kfm:function(v){S.kfMode=v;draw();},
   rmode:function(v){if(RC.on||RC.count)return;S.rmode=v;draw();},line:function(v){S.line=+v;draw();},tsel:function(v){S.tsel=+v;draw();},take:function(v){S.take=+v;S.tsel=+v;draw();},
   mute:function(v){S.mute[v]=!S.mute[v];draw();},solo:function(v){S.solo[v]=!S.solo[v];draw();},
   recGo:function(){recToggle();},recStop:function(){recStop();},recTop:function(){recToTop();},recRow:function(v){if(RC.on||RC.count)return;S.recRow=v||null;S.takeSel=null;draw();},

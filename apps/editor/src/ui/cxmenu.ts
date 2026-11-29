@@ -64,8 +64,9 @@ export function kfItems() {
 /** プレビュー */
 function monitorItems() {
   if (S.page === 'cut') return [playItem(), '-', ['イン点を設定', 'setIn'], ['アウト点を設定', 'setOut'], '-', ['インサート', 'cutIns'], ['上書き', 'cutOvr']];
-  if (S.page === 'edit') return [playItem(), '-', ['イン点を設定', 'pin'], ['アウト点を設定', 'pout'], ['イン・アウトを消去', 'pclear', '', '', P.pin == null && P.pout == null], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect']];
-  if (S.page === 'fx') return [playItem(), '-'].concat(kfItems().slice(0, 3));
+  var st = C(S.sel[0]), tpl = st && st.type === 'title' && st.st !== 'credit' && (S.page === 'edit' || S.page === 'fx') ? ['-', ['テンプレートを作成', 'tplNew@' + st.id]] : [];
+  if (S.page === 'fx') return [playItem(), '-'].concat(kfItems().slice(0, 3), tpl);
+  if (S.page === 'edit') return [playItem(), '-', ['イン点を設定', 'pin'], ['アウト点を設定', 'pout'], ['イン・アウトを消去', 'pclear', '', '', P.pin == null && P.pout == null], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect']].concat(tpl);
   return [playItem()];
 }
 
@@ -103,6 +104,8 @@ function itemsFor(t) {
   /* 編集ページ：テロップ・図形・ツール */
   el = q('[data-a="tLook"]');
   if (el) return [['選んでいるテロップに適用', 'tLook@' + el.dataset.v, '', '', !S.sel.some(function (id) { var c = C(id); return c && c.type === 'title'; })], ['この形でテロップを追加', 'cxTitle@' + el.dataset.v]];
+  el = q('[data-a="tMine"]');
+  if (el) return [['使う', 'tMine@' + el.dataset.v], '-', ['名前を変更…', 'tplRen@' + el.dataset.v], ['削除', 'tplDel@' + el.dataset.v]];
   el = q('[data-a="shapeAdd"]');
   if (el) return [['再生ヘッドの位置に追加', 'shapeAdd@' + el.dataset.v]];
   /* エフェクト */

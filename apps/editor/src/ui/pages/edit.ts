@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { myGallery } from '../myTemplates';
 import { SYS_PREFIX, TITLE_FONTS, TITLE_PRESETS, canQueryLocalFonts, fontById, isSystemFont, presetById, presetThumb, systemFonts, systemFontsState } from '../titleStyles';
 import { HOST } from '../desktop';
 import { canvasAttrs, pqLabel } from '../projectSettings';
@@ -242,8 +243,8 @@ R.edit=function(){
   else if(S.etab==='trans')left='<div class="scroll" style="padding:14px">'+transGallery()+'</div>';
   else if(S.etab==='shape')left='<div class="scroll" style="padding:14px">'+shapeGallery()+'</div>';
   else{var cat=function(id,name,body){var closed=!!(S.tcatClosed||{})[id];return '<button'+A('tcat',id)+' aria-expanded="'+!closed+'" style="width:100%;height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">'+(closed?TRI.rr:TRI.d)+'<span>'+h(name)+'</span></button>'+(closed?'':'<div style="padding:14px">'+body+'</div>');};
-    /* テロップのテンプレート：分類ごとに開閉できる。マイテンプレートは、まだ空 */
-    left='<div class="scroll">'+cat('std','標準テキストスタイル',styleGallery())+cat('mine','マイテンプレート','<div class="mu" style="text-align:center;padding:12px 0">まだありません</div>')+'</div>';}
+    /* テロップのテンプレート：分類ごとに開閉できる。マイテンプレートは右クリックの「テンプレートを作成」で増える（myTemplates.ts） */
+    left='<div class="scroll">'+cat('std','標準テキストスタイル',styleGallery())+cat('mine','マイテンプレート',myGallery())+'</div>';}
   var tools=[['select','選択',keyOf('tSel')],['split','分割',keyOf('tSplit')],['trash','削除',''],['hand','ハンド',keyOf('tHand')],['text','文字','']],ins=inspector(),rngOn=P.pin!=null||P.pout!=null;
   return '<div class="pn l" style="width:'+pw('editL')+'px">'+splitter('editL','l')+''+ph('素材')+tabs([['assets','アセット'],['text','テロップ'],['shape','図形'],['trans','トランジション']],S.etab==='text'||S.etab==='trans'||S.etab==='shape'?S.etab:'assets','etab','素材の種類')+left+'</div>'+
   '<div class="pc" style="background:var(--bg0)">'+

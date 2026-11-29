@@ -1998,7 +1998,7 @@ function formatTime(at, today = Date.now()) {
   return same ? "今日 " + hm2 : d.getMonth() + 1 + "/" + d.getDate() + " " + hm2;
 }
 var last = null, lastAt = null;
-var store = {
+var store$1 = {
   add: function(at, kind, summary, data) {
     if (HOST) return HOST.history.add(at, kind, summary, data);
     return IDB.op("history", "readwrite", function(st) {
@@ -2052,9 +2052,9 @@ function historyTick(kind) {
   if (kind !== "restore" && sameContent(last, s)) return Promise.resolve(null);
   last = s;
   lastAt = now;
-  return Promise.resolve(store.add(now, kind, summarize(P), s)).then(function(id) {
-    return store.list().then(function(L) {
-      return store.del(toPrune(L));
+  return Promise.resolve(store$1.add(now, kind, summarize(P), s)).then(function(id) {
+    return store$1.list().then(function(L) {
+      return store$1.del(toPrune(L));
     }).then(function() {
       return id;
     });
@@ -2068,7 +2068,7 @@ function openHistory() {
   d.innerHTML = '<div class="dlg hist" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">変更履歴・復元</h2><div class="hlist" data-hlist><div class="mu" style="padding:16px">読み込んでいます…</div></div><div class="row" style="justify-content:flex-end;margin-top:16px">' + btn("閉じる", "dlgNo", "", "pri") + "</div></div>";
   d.hidden = false;
   d.querySelector('[data-a="dlgNo"]').focus();
-  Promise.resolve(store.list()).then(function(L) {
+  Promise.resolve(store$1.list()).then(function(L) {
     var box = d.querySelector("[data-hlist]");
     if (!box) return;
     box.innerHTML = L.length ? L.map(function(r) {
@@ -2082,7 +2082,7 @@ function openHistory() {
 function restoreHistory(v) {
   var p = String(v).split("|"), id = +p[0], at = +p[1];
   ask("この時点に戻す", "「" + formatTime(at) + "」の状態に戻します。いまの状態は「復元する前」として履歴に残り、Ctrl+Z でも元に戻せます。", "復元", function() {
-    Promise.resolve(store.get(id)).then(function(snap2) {
+    Promise.resolve(store$1.get(id)).then(function(snap2) {
       if (!snap2) return toast("その履歴は見つかりませんでした");
       return historyTick("restore").then(function() {
         mark();
@@ -2432,7 +2432,7 @@ function grabColor(src, w, hh) {
     return null;
   }
 }
-function thumbOf(src, w, hh) {
+function thumbOf$1(src, w, hh) {
   try {
     var c = document.createElement("canvas"), tw = 160, th = 90;
     c.width = tw;
@@ -2452,7 +2452,7 @@ function probe(m, f) {
     var im = new Image();
     im.onload = function() {
       m.res = im.naturalWidth + "×" + im.naturalHeight;
-      m.thumb = thumbOf(im, im.naturalWidth, im.naturalHeight);
+      m.thumb = thumbOf$1(im, im.naturalWidth, im.naturalHeight);
       m.col = grabColor(im) || m.col;
       probeDone(m, true);
     };
@@ -2494,7 +2494,7 @@ function probe(m, f) {
   el.onseeked = function() {
     if (m.k !== "映像" || !m.loading) return;
     clearTimeout(to);
-    m.thumb = thumbOf(el, el.videoWidth, el.videoHeight);
+    m.thumb = thumbOf$1(el, el.videoWidth, el.videoHeight);
     m.col = grabColor(el) || m.col;
     m.inP = 0;
     m.outP = m.d;
@@ -2558,6 +2558,162 @@ function openPicker$1() {
 }
 function init$v() {
   IMP = { total: 0, done: 0, cur: "" };
+}
+var KEY = "matsuko.myTemplates";
+var STRUCT = { id: 1, tr: 1, start: 1, in: 1, out: 1, link: 1, type: 1, m: 1 };
+function myTemplates() {
+  try {
+    var L = JSON.parse(localStorage.getItem(KEY) || "[]");
+    return Array.isArray(L) ? L : [];
+  } catch (e) {
+    return [];
+  }
+}
+function store(L) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(L));
+    return true;
+  } catch (e) {
+    toast("テンプレートを保存できませんでした（保存できる量を超えた可能性があります）");
+    return false;
+  }
+}
+function byId(id) {
+  return myTemplates().filter(function(x) {
+    return x.id === id;
+  })[0];
+}
+function propsOf(c) {
+  var o = {};
+  Object.keys(c).forEach(function(k) {
+    if (!STRUCT[k]) o[k] = c[k];
+  });
+  return JSON.parse(JSON.stringify(o));
+}
+function thumbOf(c) {
+  var W2 = 640, H = 360, cv = document.createElement("canvas");
+  cv.width = W2;
+  cv.height = H;
+  var x = cv.getContext("2d");
+  var t = c.start + Math.min(Math.max(0.6, (cEnd(c) - c.start) / 2), cEnd(c) - c.start - 0.01);
+  try {
+    drawTitleClip(x, W2, H, c, t);
+  } catch (e) {
+  }
+  var d = x.getImageData(0, 0, W2, H).data, x0 = W2, y0 = H, x1 = -1, y1 = -1;
+  for (var j = 0; j < H; j += 2) for (var i = 0; i < W2; i += 2) if (d[(j * W2 + i) * 4 + 3] > 10) {
+    if (i < x0) x0 = i;
+    if (i > x1) x1 = i;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  var out = document.createElement("canvas");
+  out.width = 192;
+  out.height = 108;
+  var o = out.getContext("2d");
+  o.fillStyle = "#0b0b0d";
+  o.fillRect(0, 0, 192, 108);
+  if (x1 >= 0) {
+    var pad = 12, bx = Math.max(0, x0 - pad), by = Math.max(0, y0 - pad), bw = Math.min(W2, x1 + pad) - bx, bh = Math.min(H, y1 + pad) - by, k = Math.min(192 / bw, 108 / bh, 1.6);
+    o.drawImage(cv, bx, by, bw, bh, (192 - bw * k) / 2, (108 - bh * k) / 2, bw * k, bh * k);
+  }
+  return out.toDataURL("image/png");
+}
+function nameDlg(title, value, okLabel, fn) {
+  var d = document.getElementById("dlg");
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">' + h(title) + '</h2><input class="inp" id="tplName" aria-label="テンプレートの名前" maxlength="40" style="width:100%;height:32px;margin:4px 0 16px" value="' + h(value) + '"><div class="row" style="gap:8px;justify-content:flex-end">' + btn("キャンセル", "dlgNo", "", "sec") + btn(okLabel, "dlgOk", "", "pri") + "</div></div>";
+  d.hidden = false;
+  var inp = document.getElementById("tplName");
+  ask.fn = function() {
+    var v = inp.value.trim();
+    if (v) fn(v);
+  };
+  inp.addEventListener("keydown", function(e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      d.hidden = true;
+      var f = ask.fn;
+      ask.fn = null;
+      if (f) f();
+    }
+  });
+  inp.focus();
+  inp.select();
+}
+function createTemplate(cid) {
+  var c = C(cid);
+  if (!c || c.type !== "title") return toast("テロップを選んでください");
+  var def = c.st === "shape" ? "図形" : String(c.label || "テロップ").split("\n")[0].slice(0, 20);
+  nameDlg("テンプレートを作成", def, "作成", function(name) {
+    var L = myTemplates();
+    L.push({ id: "tp" + Date.now().toString(36), name, thumb: thumbOf(c), props: propsOf(c), at: Date.now() });
+    if (store(L)) {
+      S.etab = "text";
+      S.tcatClosed = S.tcatClosed || {};
+      S.tcatClosed.mine = false;
+      draw();
+      toast("「" + name + "」をマイテンプレートに登録しました");
+    }
+  });
+}
+function applyTemplate(id) {
+  var tp = byId(id);
+  if (!tp) return;
+  var fill = function(c2, withText) {
+    Object.keys(c2).forEach(function(k) {
+      if (!STRUCT[k] && (withText || k !== "label")) delete c2[k];
+    });
+    var p = JSON.parse(JSON.stringify(tp.props));
+    if (!withText) delete p.label;
+    Object.keys(p).forEach(function(k) {
+      if (!STRUCT[k]) c2[k] = p[k];
+    });
+  };
+  var L = S.sel.map(C).filter(function(c2) {
+    return c2 && c2.type === "title" && !locked(c2);
+  });
+  if (L.length) {
+    mark();
+    L.forEach(function(c2) {
+      fill(c2, false);
+    });
+    changed();
+    return toast("「" + tp.name + "」にしました");
+  }
+  addTitle(tp.props.st || "center", S.t.edit);
+  var c = C(S.sel[0]);
+  if (c && c.type === "title") {
+    fill(c, true);
+    changed();
+  }
+}
+function renameTemplate(id) {
+  var tp = byId(id);
+  if (!tp) return;
+  nameDlg("名前を変更", tp.name, "変更", function(name) {
+    var L = myTemplates();
+    L.forEach(function(x) {
+      if (x.id === id) x.name = name;
+    });
+    if (store(L)) draw();
+  });
+}
+function deleteTemplate(id) {
+  var tp = byId(id);
+  if (!tp) return;
+  ask("テンプレートを削除", "「" + tp.name + "」を削除します。使っているテロップは変わりません。", "削除", function() {
+    store(myTemplates().filter(function(x) {
+      return x.id !== id;
+    }));
+    draw();
+  });
+}
+function myGallery() {
+  var L = myTemplates();
+  if (!L.length) return '<div class="mu" style="text-align:center;padding:12px 0">まだありません</div>';
+  return '<div class="tsg" role="list">' + L.map(function(x) {
+    return '<button class="tsl" role="listitem" data-tpl="' + x.id + '" title="' + h(x.name) + '" aria-label="' + h(x.name) + '"' + A("tMine", x.id) + '><span class="tsb"><img src="' + x.thumb + '" alt=""></span><span class="tsn">' + h(x.name) + "</span></button>";
+  }).join("") + "</div>";
 }
 var PREF;
 function savePref() {
@@ -6380,6 +6536,18 @@ function init$k() {
       S.fxClosed[v] = !S.fxClosed[v];
       draw();
     },
+    tMine: function(v) {
+      applyTemplate(v);
+    },
+    tplNew: function(v) {
+      createTemplate(v || S.sel[0]);
+    },
+    tplRen: function(v) {
+      renameTemplate(v);
+    },
+    tplDel: function(v) {
+      deleteTemplate(v);
+    },
     tcat: function(v) {
       S.tcatClosed = S.tcatClosed || {};
       S.tcatClosed[v] = !S.tcatClosed[v];
@@ -8028,7 +8196,7 @@ function init$i() {
         var closed = !!(S.tcatClosed || {})[id];
         return "<button" + A("tcat", id) + ' aria-expanded="' + !closed + '" style="width:100%;height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">' + (closed ? TRI.rr : TRI.d) + "<span>" + h(name) + "</span></button>" + (closed ? "" : '<div style="padding:14px">' + body + "</div>");
       };
-      left = '<div class="scroll">' + cat("std", "標準テキストスタイル", styleGallery()) + cat("mine", "マイテンプレート", '<div class="mu" style="text-align:center;padding:12px 0">まだありません</div>') + "</div>";
+      left = '<div class="scroll">' + cat("std", "標準テキストスタイル", styleGallery()) + cat("mine", "マイテンプレート", myGallery()) + "</div>";
     }
     var tools = [["select", "選択", keyOf("tSel")], ["split", "分割", keyOf("tSplit")], ["trash", "削除", ""], ["hand", "ハンド", keyOf("tHand")], ["text", "文字", ""]], ins = inspector(), rngOn = P.pin != null || P.pout != null;
     return '<div class="pn l" style="width:' + pw("editL") + 'px">' + splitter("editL", "l") + ph("素材") + tabs([["assets", "アセット"], ["text", "テロップ"], ["shape", "図形"], ["trans", "トランジション"]], S.etab === "text" || S.etab === "trans" || S.etab === "shape" ? S.etab : "assets", "etab", "素材の種類") + left + '</div><div class="pc" style="background:var(--bg0)"><div style="height:calc(280px + var(--xh,0px)*.5);flex:none;display:flex;flex-direction:column;background:var(--bg1)">' + ph("プレビュー", '<span class="x">全長 ' + mmss(progDur()) + "</span>") + '<div class="mon" style="flex:1;min-height:0"><canvas data-prog ' + canvasAttrs() + ' style="height:calc(203px + var(--xh,0px)*.5);width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas></div><div class="tp" style="height:34px;border-bottom:0;padding:0 12px"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("inPt", "イン点を設定（I キー）", "pin") + ibtn("outPt", "アウト点を設定（O キー）", "pout") + '<span class="vsep"></span>' + ibtn("prevCut", "前の編集点へ（↑）", "prev") + ibtn("back", "1フレーム戻る（←）", "fb") + playBtn(E.playing) + ibtn("fwd", "1フレーム進む（→）", "ff") + ibtn("nextCut", "次の編集点へ（↓）", "next") + '<span class="vsep"></span>' + ibtn("split", "再生ヘッドで分割（S キー）", "split") + '</span><span class="end row" style="justify-content:flex-end;gap:6px"><button class="b s" style="height:24px;padding:0 8px;border:0;background:none;color:var(--mu)" title="プレビューの画質"' + A("psOpen") + ">" + pqLabel() + "</button>" + ibtn("full", "全画面", "todo") + '</span></div></div><div style="flex:1;min-height:0;display:flex"><div style="width:44px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;background:var(--bg1);border-right:1px solid var(--ln)">' + tools.map(function(t) {
@@ -11650,11 +11818,11 @@ function init$5() {
         draw();
       }
       var many = S.sel.length > 1;
-      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-", [selClips().some(function(x) {
+      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-"].concat(c.type === "title" && c.st !== "credit" ? [["テンプレートを作成", "tplNew@" + c.id], "-"] : []).concat([[selClips().some(function(x) {
         return x.link;
       }) ? "リンク解除" : many ? "リンク" : "リンク（2つ以上選んでください）", "lnk", "Ctrl+L", "", !many && !selClips().some(function(x) {
         return x.link;
-      })], "-"].concat(CLIP_COLORS.map(function(x, i) {
+      })], "-"]).concat(CLIP_COLORS.map(function(x, i) {
         return ['<span class="clrb" style="background:' + x[1] + ';width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:6px;border-radius:0"></span>' + x[0], "clipClr@" + i];
       })).concat([["元の色", "clipClr@-1"]]));
       return;
@@ -12429,8 +12597,9 @@ function kfItems() {
 }
 function monitorItems() {
   if (S.page === "cut") return [playItem(), "-", ["イン点を設定", "setIn"], ["アウト点を設定", "setOut"], "-", ["インサート", "cutIns"], ["上書き", "cutOvr"]];
-  if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]];
-  if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3));
+  var st = C(S.sel[0]), tpl = st && st.type === "title" && st.st !== "credit" && (S.page === "edit" || S.page === "fx") ? ["-", ["テンプレートを作成", "tplNew@" + st.id]] : [];
+  if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3), tpl);
+  if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]].concat(tpl);
   return [playItem()];
 }
 function pageItems() {
@@ -12480,6 +12649,8 @@ function itemsFor(t) {
     var c = C(id);
     return c && c.type === "title";
   })], ["この形でテロップを追加", "cxTitle@" + el.dataset.v]];
+  el = q('[data-a="tMine"]');
+  if (el) return [["使う", "tMine@" + el.dataset.v], "-", ["名前を変更…", "tplRen@" + el.dataset.v], ["削除", "tplDel@" + el.dataset.v]];
   el = q('[data-a="shapeAdd"]');
   if (el) return [["再生ヘッドの位置に追加", "shapeAdd@" + el.dataset.v]];
   el = q('[data-a="fxApply"]');
