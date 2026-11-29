@@ -3607,7 +3607,7 @@ function maskCanvas(c, u, w, h2, k, gray2) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
   return cached((gray2 ? "g" : "m") + u + keyOf$1(c, MASK_KEYS[u], w, h2, k), function() {
-    var s = Math.min(1, 640 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
+    var s = Math.min(1, 4096 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
     var sm = document.createElement("canvas");
     sm.width = mw;
     sm.height = mh;
@@ -9260,8 +9260,9 @@ function drawClip(cx, W, H, c, t) {
         var cz = process(src, w, hh, Math.min(fw, w), Math.min(fh, hh), cp, null, H);
         if (cz) src = cz;
       } else if (ord.length) {
-        src = runUnits(src, fw, fh, c, ord, cp, H);
-        var mp = UBUF.m || 0, sk = dw / Math.max(1, Math.round(fw));
+        var tf0 = cx.getTransform ? cx.getTransform() : null, zs0 = (tf0 ? Math.hypot(tf0.a, tf0.b) : 1) * sc, zf = Math.max(1, Math.min(zs0, Math.sqrt(24e6 / Math.max(1, fw * fh)), 8));
+        src = runUnits(src, fw * zf, fh * zf, c, ord, cp, H * zf);
+        var mp = UBUF.m || 0, sk = dw / Math.max(1, Math.round(fw * zf));
         if (mp && dw > 0 && dh > 0) {
           cx.drawImage(src, -dw / 2 - mp * sk, -dh / 2 - mp * sk, dw + 2 * mp * sk, dh + 2 * mp * sk);
           cx.restore();

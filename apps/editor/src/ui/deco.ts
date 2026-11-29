@@ -115,8 +115,8 @@ export function overCanvas(c, u, w, h, k) {
 export function maskCanvas(c, u, w, h, k, gray) {
   w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
   return cached((gray ? 'g' : 'm') + u + keyOf(c, MASK_KEYS[u], w, h, k), function () {
-    /* 細かさは最大 640px で計算して、引き伸ばす（ぼかしの縁はなめらかなので十分） */
-    var s = Math.min(1, 640 / Math.max(w, h)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h * s));
+    /* 絵と同じ細かさで計算する（縮めて計算して引き伸ばすと、ぼかしの少ない縁がガタガタになる）。とても大きい絵だけ 4096px まで */
+    var s = Math.min(1, 4096 / Math.max(w, h)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h * s));
     var sm = document.createElement('canvas'); sm.width = mw; sm.height = mh; var sx = sm.getContext('2d'), im = sx.createImageData(mw, mh), d = im.data;
     var shape = u === 'stMask' ? dv(c, 'mkS') : '', cx = (0.5 + dv(c, 'mkX') / 100) * w, cy = (0.5 + dv(c, 'mkY') / 100) * h, rx = Math.max(1, dv(c, 'mkW') / 200 * w), ry = Math.max(1, dv(c, 'mkH') / 200 * h);
     var f = Math.max(0.5, dv(c, 'mkF') * k), inv = !!+dv(c, 'mkInv');
