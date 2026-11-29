@@ -1533,3 +1533,124 @@ fn motion_blur_smears_moving_edges() {
     assert!(c[0] > 200 && c[1] < 50, "真ん中は赤のまま：{c:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 放射ブラー・レンズブラー：左が赤・右が白の絵の境目がぼける（ぼかさないと、境目のすぐ横は赤か白のまま）
+#[test]
+fn radial_and_lens_blur() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-rlblur", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("half.png");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=640x360,drawbox=x=0:y=0:w=320:h=360:color=red:t=fill",
+            "-frames:v",
+            "1",
+            &img.to_string_lossy(),
+        ],
+    );
+    let run = |key: &str, c: Clip, name: &str| -> PathBuf {
+        let project = Project {
+            v: 2,
+            media: vec![Media {
+                id: "h".into(),
+                n: "h".into(),
+                k: "画像".into(),
+                file: 1,
+                path: Some(img.to_string_lossy().into_owned()),
+                ..Default::default()
+            }],
+            tracks: vec![Track {
+                id: "V1".into(),
+                kind: TrackKind::Video,
+                h: 40.0,
+                ..Default::default()
+            }],
+            clips: vec![Clip {
+                id: "c".into(),
+                tr: "V1".into(),
+                kind: ClipType::Media,
+                m: Some("h".into()),
+                start: 0.0,
+                src_in: 0.0,
+                src_out: 1.0,
+                ..c
+            }],
+            ..Default::default()
+        };
+        let mut st = settings(0.0, 1.0);
+        st.decos.insert(
+            "c".into(),
+            Deco {
+                order: vec![key.into()],
+                ..Default::default()
+            },
+        );
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &st,
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        out
+    };
+    let px = |out: &Path, x: u32, y: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=2:2:{x}:{y},scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    // レンズブラー：半径 30px（360p で 10px）。境目（x=320）の 4px 右が赤みがかる
+    let lens = run(
+        "lblur",
+        Clip {
+            lb_r: Some(30.0),
+            ..Default::default()
+        },
+        "lens.mp4",
+    );
+    let a = px(&lens, 324, 180);
+    assert!(a[1] > 40 && a[1] < 230, "レンズブラーで境目がぼける：{a:?}");
+    let far = px(&lens, 600, 180);
+    assert!(far[1] > 220, "境目から遠いところは白のまま：{far:?}");
+    // 放射ブラー：中心を右へ 25%（x=480）。拡大すると境目（x=320）は中心から離れる向き（左）へ動くので、境目の左が白みがかる
+    let rad = run(
+        "rblur",
+        Clip {
+            rb_a: Some(100.0),
+            rb_x: Some(25.0),
+            ..Default::default()
+        },
+        "radial.mp4",
+    );
+    let b = px(&rad, 300, 180);
+    assert!(b[1] > 40 && b[1] < 235, "放射ブラーで境目がぼける：{b:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

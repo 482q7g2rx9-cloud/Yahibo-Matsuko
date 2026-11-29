@@ -242,6 +242,16 @@ pub struct Clip {
     /// モーションブラー：シャッター角（0〜360°）。キーフレームで動いているところだけ効く
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mb: Option<f64>,
+    /// 放射ブラー：量（%）と中心（絵の幅・高さに対する %）
+    #[serde(rename = "rbA", skip_serializing_if = "Option::is_none")]
+    pub rb_a: Option<f64>,
+    #[serde(rename = "rbX", skip_serializing_if = "Option::is_none")]
+    pub rb_x: Option<f64>,
+    #[serde(rename = "rbY", skip_serializing_if = "Option::is_none")]
+    pub rb_y: Option<f64>,
+    /// レンズブラー：半径（1080p の画面での px）
+    #[serde(rename = "lbR", skip_serializing_if = "Option::is_none")]
+    pub lb_r: Option<f64>,
 }
 
 impl Clip {

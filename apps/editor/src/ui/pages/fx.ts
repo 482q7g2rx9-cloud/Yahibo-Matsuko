@@ -34,13 +34,14 @@ export var KF_LABEL = { x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '
 export function fxLib() {
   return [
     ['色補正', COLOR_PRESETS.map(function (p) { return ['cc:' + p.id, p.name, { warm: 'linear-gradient(135deg,#f6c27a,#e07b39)', cool: 'linear-gradient(135deg,#9fd3f5,#3b7bd1)', vivid: 'linear-gradient(135deg,#ff5f6d,#ffc371)', soft: 'linear-gradient(135deg,#c9bfb2,#8e8a84)', bright: 'linear-gradient(135deg,#fff3c4,#f5c542)', night: 'linear-gradient(135deg,#3a4a7a,#141a33)', mono: 'linear-gradient(135deg,#eee,#333)' }[p.id]]; })],
+    ['ブラー', [['rblur', '放射ブラー', 'repeating-conic-gradient(#9ab 0 6deg,#cde 6deg 12deg)'], ['lblur', 'レンズブラー', 'radial-gradient(circle at 30% 40%,#fff8 0 12%,transparent 13%),radial-gradient(circle at 65% 60%,#fff6 0 16%,transparent 17%),#7a8a9a'], ['mb', 'モーションブラー', 'linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)']]],
     ['ぼかし・モザイク', [['blur', 'ぼかし', 'radial-gradient(circle,#9ab 0,#cde 70%)'], ['mosaic', 'モザイク', 'repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px']]],
     ['スタイル', [['vig', '周辺を暗く', 'radial-gradient(circle,#ddd 30%,#222 100%)'], ['st:border', '縁取り', 'linear-gradient(#888,#888) padding-box,#fff'], ['st:shadow', 'シャドー', 'linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333'],
       ['st:crop', 'クリッピング', 'linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)'], ['st:maskRect', 'マスク（四角）', 'linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222'], ['st:maskEllipse', 'マスク（円）', 'radial-gradient(circle,#8ab 0 45%,#222 47%)'],
       ['st:grad', 'グラデーション', 'linear-gradient(90deg,#ff8a00,#6a00ff)'], ['st:bevel', '凸エッジ', 'linear-gradient(135deg,#eee 0 20%,#999 20% 80%,#444 80%)']]],
     ['テロップの登場', TITLE_IN.slice(1).map(function (x) { return ['ti:' + x[0], x[1], 'linear-gradient(90deg,transparent 0 20%,var(--ac) 20% 80%,transparent 80%),var(--bg4)']; })],
     ['テロップの退場', TITLE_OUT.slice(1).map(function (x) { return ['to:' + x[0], x[1], 'linear-gradient(90deg,var(--ac) 0 60%,transparent 60%),var(--bg4)']; })],
-    ['動き（キーフレーム）', [['mb', 'モーションブラー', 'linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)']].concat(MOTION_PRESETS.map(function (p) { return ['mo:' + p.id, p.name, 'linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)']; }))],
+    ['動き（キーフレーム）', MOTION_PRESETS.map(function (p) { return ['mo:' + p.id, p.name, 'linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)']; })],
   ];
 }
 
@@ -66,6 +67,7 @@ export function canFx(c, id) {
   /* テロップには、凸エッジ以外のスタイルと、色補正・ぼかし・周辺を暗くを付けられる（縁取りは文字のふち、グラデーションは文字の色） */
   if (id.indexOf('st:') === 0) return pic || tit;
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
+  if (id === 'rblur' || id === 'lblur') return pic || tit;
   return pic || c.type === 'adj' || tit;
 }
 export function canKf(c) { return kfPropsOf(c).length > 0; }
@@ -149,14 +151,16 @@ function trackForm(c) {
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
-var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB'], stBevel: ['bvW', 'bvL'],
+var UNIT_TITLE = { color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], vig: ['fxVig'], stBorder: ['bdW', 'bdC'], stGrad: ['grOp', 'grAng', 'grA', 'grB'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
     case 'color': return colorForm(c);
     case 'fxblur': return numRow('ぼかし', c, 'fxBlur') + numRow('モザイク', c, 'fxMosaic');
     case 'vig': return numRow('強さ', c, 'fxVig');
+    case 'rblur': return numRow('量', c, 'rbA') + numRow('中心 X', c, 'rbX') + numRow('中心 Y', c, 'rbY');
+    case 'lblur': return numRow('半径', c, 'lbR');
     case 'stBorder': return numRow('太さ', c, 'bdW') + colorRow('色', c, 'bdC');
     case 'stShadow': return numRow('不透明度', c, 'shOp') + numRow('ずれ X', c, 'shX') + numRow('ずれ Y', c, 'shY') + numRow('ぼかし', c, 'shB') + colorRow('色', c, 'shC');
     case 'stCrop': return numRow('左', c, 'cpL') + numRow('右', c, 'cpR') + numRow('上', c, 'cpT') + numRow('下', c, 'cpB');

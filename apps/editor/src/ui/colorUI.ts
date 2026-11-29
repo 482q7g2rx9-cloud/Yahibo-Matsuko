@@ -51,9 +51,9 @@ export function fxApply(c, id) {
   if (!c) return toast('クリップを選んでください');
   if (!canFx(c, id)) return toast('このクリップには適用できません');
   if (id === 'mb') { mark(); c.mb = +c.mb > 0 ? c.mb : 180; S.open.mblur = 1; changed(); return; }
-  var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' ? 'vig' : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
+  var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' || id === 'rblur' || id === 'lblur' ? id : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
   /* もう付いているエフェクトなら、もう 1 つ重ねる（2 つ目からは c.fxx に持つ） */
-  var INIT = { blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, 'st:border': { bdW: 8 }, 'st:shadow': { shOp: 60 }, 'st:crop': { cpL: 10, cpR: 10 }, 'st:maskRect': { mkS: 'rect' }, 'st:maskEllipse': { mkS: 'ellipse' }, 'st:grad': { grOp: 40 }, 'st:bevel': { bvW: 12 } };
+  var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, 'st:border': { bdW: 8 }, 'st:shadow': { shOp: 60 }, 'st:crop': { cpL: 10, cpR: 10 }, 'st:maskRect': { mkS: 'rect' }, 'st:maskEllipse': { mkS: 'ellipse' }, 'st:grad': { grOp: 40 }, 'st:bevel': { bvW: 12 } };
   if (unit && MULTI[unit] && (c.type === 'media' || c.type === 'title') && unitOn(c, unit, false)) {
     mark(); var key = addInstance(c, unit, INIT[id]); moveLast(c, key); S.open['fx_' + key] = 1; changed(); return;
   }
@@ -64,6 +64,8 @@ export function fxApply(c, id) {
   if (id === 'blur') c.fxBlur = c.fxBlur || 8;
   else if (id === 'mosaic') c.fxMosaic = c.fxMosaic || 24;
   else if (id === 'vig') c.fxVig = c.fxVig || 40;
+  else if (id === 'rblur') { c.rbA = c.rbA || 30; S.open.rblur = 1; }
+  else if (id === 'lblur') { c.lbR = c.lbR || 12; S.open.lblur = 1; }
   else if (id.indexOf('mo:') === 0) applyMotionPreset(c, id.slice(3));
   else if (id === 'st:border') { c.bdW = c.bdW || 8; S.open.stBorder = 1; }
   else if (id === 'st:shadow') { c.shOp = c.shOp || 60; S.open.stShadow = 1; }

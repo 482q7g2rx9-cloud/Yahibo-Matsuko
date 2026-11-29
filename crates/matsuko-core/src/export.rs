@@ -874,6 +874,18 @@ fn units_chain(
                     ));
                 }
             }
+            "rblur" => {
+                let a = c.rb_a.unwrap_or(0.0).clamp(0.0, 100.0);
+                if a >= 0.5 {
+                    f.push_str(&pixel(&radial_blur(c, pad, &t), alpha));
+                }
+            }
+            "lblur" => {
+                let r = c.lb_r.unwrap_or(0.0).max(0.0) * k;
+                if r >= 0.5 {
+                    f.push_str(&pixel(&lens_blur(r, &t), alpha));
+                }
+            }
             "stShadow" => {
                 let (sh, m) = shadow_chain(c, st, &t);
                 f.push_str(&sh);
@@ -935,6 +947,79 @@ fn units_chain(
         }
     }
     (f, used)
+}
+
+/// 放射ブラーで重ねる枚数（画面の RB_N と同じ）
+const RB_N: usize = 12;
+/// 放射ブラー：中心のまわりに少しずつ拡大した絵（i 枚目は 1＋量/200×i/(N−1) 倍）を平均する（画面の blurUnit と同じ）。
+/// 拡大した絵は、元の絵の大きさに切り出してから scale2ref で大きさをそろえる
+fn radial_blur(c: &Clip, pad: i64, t: &str) -> String {
+    let a = c.rb_a.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+    let (cx, cy) = (c.rb_x.unwrap_or(0.0) / 100.0, c.rb_y.unwrap_or(0.0) / 100.0);
+    let mut v = vec![format!(
+        "split={RB_N}[{t}r0]{}",
+        (1..RB_N).map(|i| format!("[{t}c{i}]")).collect::<String>()
+    )];
+    for i in 1..RB_N {
+        let s = 1.0 + a * 0.5 * i as f64 / (RB_N - 1) as f64;
+        // 中心（px）：絵の真ん中から、余白を除いた大きさの rb% ずらす
+        let px = format!("(iw/2+{cx:.5}*(iw-{p2}))", p2 = 2 * pad);
+        let py = format!("(ih/2+{cy:.5}*(ih-{p2}))", p2 = 2 * pad);
+        v.push(format!(
+            "[{t}c{i}]crop=w='iw/{s:.6}':h='ih/{s:.6}':x='{px}*(1-1/{s:.6})':y='{py}*(1-1/{s:.6})'[{t}k{i}];[{t}k{i}][{t}r{}]scale2ref[{t}z{i}][{t}r{i}]",
+            i - 1
+        ));
+    }
+    v.push(format!(
+        "[{t}r{}]{}mix=inputs={RB_N}",
+        RB_N - 1,
+        (1..RB_N).map(|i| format!("[{t}z{i}]")).collect::<String>()
+    ));
+    v.join(";")
+}
+
+/// レンズブラー：ずらした絵（真ん中＋半径の半分に 6 つ＋半径に 12 個）を平均する。端は外へ引き延ばす（画面の lbOffsets と同じ）
+fn lens_blur(r: f64, t: &str) -> String {
+    let mut o: Vec<(i64, i64)> = vec![(0, 0)];
+    for (q, n) in [(0.5, 6), (1.0, 12)] {
+        for i in 0..n {
+            let a = i as f64 / n as f64 * std::f64::consts::TAU
+                + if n == 6 {
+                    std::f64::consts::PI / 6.0
+                } else {
+                    0.0
+                };
+            o.push((
+                (a.cos() * r * q).round() as i64,
+                (a.sin() * r * q).round() as i64,
+            ));
+        }
+    }
+    let p = o
+        .iter()
+        .map(|(x, y)| x.abs().max(y.abs()))
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let n = o.len();
+    let mut v = vec![format!(
+        "format=gbrp,pad=iw+{p2}:ih+{p2}:{p}:{p},fillborders=left={p}:right={p}:top={p}:bottom={p}:mode=smear,split={n}{}",
+        (0..n).map(|i| format!("[{t}d{i}]")).collect::<String>(),
+        p2 = 2 * p
+    )];
+    for (i, (dx, dy)) in o.iter().enumerate() {
+        v.push(format!(
+            "[{t}d{i}]crop=w=iw-{p2}:h=ih-{p2}:x={}:y={}[{t}e{i}]",
+            p + dx,
+            p + dy,
+            p2 = 2 * p
+        ));
+    }
+    v.push(format!(
+        "{}mix=inputs={n}",
+        (0..n).map(|i| format!("[{t}e{i}]")).collect::<String>()
+    ));
+    v.join(";")
 }
 
 /// シャドー：今の絵（透明なところを除いた形）から影を作り、下に置く（先頭に `,`）。絵は上下左右に m px 広がる（真ん中は変わらない）。
