@@ -154,30 +154,31 @@ export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: numb
   cx.restore();
 }
 
-/* 一覧に出す「あア」の見本（画像にして使い回す） */
+/* 一覧に出す「あア」の見本（画像にして使い回す）。
+   フォントは、スタイルが持っていればそれ、なければ選んでいるテロップのフォント（font・weight）。
+   フォントがまだ読み込まれていなければ、読み込めたら描き直す（それまでは覚えない） */
 const thumbs: Record<string, string> = {};
-export function presetThumb(p: TitlePreset): string {
-  if (thumbs[p.id]) return thumbs[p.id];
+const fontReady: Record<string, boolean> = {};
+export function presetThumb(p: TitlePreset, font?: string, weight?: number): string {
+  const fid = p.font || font || 'gothic', fw = p.font ? undefined : weight, key = p.id + '|' + fid + '|' + (fw || '');
+  if (thumbs[key]) return thumbs[key];
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 160;
   const cx = c.getContext('2d');
   if (!cx) return '';
-  const fs = 70;
-  /* スタイル用のフォントがまだ読み込まれていなければ、読み込めたら描き直す（それまでは覚えない） */
-  let ready = true;
-  if (p.font) {
-    const fstr = (fontById(p.font).weight || 700) + ' 40px ' + fontById(p.font).family;
-    try { ready = !document.fonts || document.fonts.check(fstr, 'あア'); } catch (e) { ready = true; }
-    if (!ready) loadFont(p.font, undefined, () => { if (thumbHook) thumbHook(); });
+  const fs = 70, fk = fid + '/' + (fw || '');
+  if (!fontReady[fk]) {
+    let p0: Promise<unknown> = Promise.resolve();
+    try { if (document.fonts) p0 = document.fonts.load(titleFont(fid, fw, 40), 'あアAa'); } catch (e) { /* 読み込めなくても描く */ }
+    p0.then(() => { if (!fontReady[fk]) { fontReady[fk] = true; if (thumbHook) thumbHook(); } }).catch(() => { fontReady[fk] = true; });
   }
-  const fam = p.font ? fontById(p.font).family + ',"Noto Sans JP",sans-serif' : '"Noto Sans JP","Noto Sans JP Variable",sans-serif';
-  cx.font = (p.font && fontById(p.font).weight ? fontById(p.font).weight : 700) + ' ' + fs + 'px ' + fam;
+  cx.font = titleFont(fid, fw, fs);
   cx.textAlign = 'center';
   cx.textBaseline = 'middle';
   drawLookText(cx, 'あア', 128, 82, fs, p.look);
   const url = c.toDataURL('image/png');
-  if (ready) thumbs[p.id] = url;
+  if (fontReady[fk]) thumbs[key] = url;
   return url;
 }
 let thumbHook: (() => void) | null = null;

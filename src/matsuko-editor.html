@@ -1337,33 +1337,37 @@ function drawLookText(cx, text, x, y, fs, look) {
   cx.restore();
 }
 const thumbs$1 = {};
-function presetThumb(p) {
-  if (thumbs$1[p.id]) return thumbs$1[p.id];
+const fontReady = {};
+function presetThumb(p, font, weight) {
+  const fid = p.font || font || "gothic", fw = p.font ? void 0 : weight, key = p.id + "|" + fid + "|" + (fw || "");
+  if (thumbs$1[key]) return thumbs$1[key];
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 160;
   const cx = c.getContext("2d");
   if (!cx) return "";
-  const fs = 70;
-  let ready2 = true;
-  if (p.font) {
-    const fstr = (fontById(p.font).weight || 700) + " 40px " + fontById(p.font).family;
+  const fs = 70, fk = fid + "/" + (fw || "");
+  if (!fontReady[fk]) {
+    let p0 = Promise.resolve();
     try {
-      ready2 = !document.fonts || document.fonts.check(fstr, "あア");
+      if (document.fonts) p0 = document.fonts.load(titleFont(fid, fw, 40), "あアAa");
     } catch (e) {
-      ready2 = true;
     }
-    if (!ready2) loadFont(p.font, void 0, () => {
-      if (thumbHook) thumbHook();
+    p0.then(() => {
+      if (!fontReady[fk]) {
+        fontReady[fk] = true;
+        if (thumbHook) thumbHook();
+      }
+    }).catch(() => {
+      fontReady[fk] = true;
     });
   }
-  const fam = p.font ? fontById(p.font).family + ',"Noto Sans JP",sans-serif' : '"Noto Sans JP","Noto Sans JP Variable",sans-serif';
-  cx.font = (p.font && fontById(p.font).weight ? fontById(p.font).weight : 700) + " " + fs + "px " + fam;
+  cx.font = titleFont(fid, fw, fs);
   cx.textAlign = "center";
   cx.textBaseline = "middle";
   drawLookText(cx, "あア", 128, 82, fs, p.look);
   const url = c.toDataURL("image/png");
-  if (ready2) thumbs$1[p.id] = url;
+  if (fontReady[fk]) thumbs$1[key] = url;
   return url;
 }
 let thumbHook = null;
@@ -8807,7 +8811,7 @@ function fontRow(c) {
 function styleGallery() {
   var t = selTitle(), cur = t && t.lookId;
   return '<div class="tsg" role="list">' + TITLE_PRESETS.map(function(p) {
-    return '<button class="tsl' + (cur === p.id ? " on" : "") + '" role="listitem" title="' + h(p.name) + '" aria-label="' + h(p.name) + '"' + (cur === p.id ? ' aria-pressed="true"' : "") + A("tLook", p.id) + '><span class="tsb"><img src="' + presetThumb(p) + '" alt=""></span><span class="tsn">' + h(p.name) + "</span></button>";
+    return '<button class="tsl' + (cur === p.id ? " on" : "") + '" role="listitem" title="' + h(p.name) + '" aria-label="' + h(p.name) + '"' + (cur === p.id ? ' aria-pressed="true"' : "") + A("tLook", p.id) + '><span class="tsb"><img src="' + presetThumb(p, t && t.font, t && t.weight) + '" alt=""></span><span class="tsn">' + h(p.name) + "</span></button>";
   }).join("") + "</div>";
 }
 function titleMotion(c) {
