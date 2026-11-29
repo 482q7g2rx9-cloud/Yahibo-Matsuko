@@ -12785,7 +12785,7 @@ function init$4() {
       return;
     }
     var b = e.target.closest("button");
-    if (b && !b.closest("#mb") && !b.disabled && b.closest("#page")) toast("この機能は、まだ使えません");
+    if (b && !b.closest("#mb") && !b.disabled && b.closest("#page") && !b.matches("[data-cpk],.cpk,.spk")) toast("この機能は、まだ使えません");
   });
   document.addEventListener("pointerdown", function(e) {
     var g = e.target.closest && e.target.closest("[data-trsz]");

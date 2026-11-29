@@ -103,7 +103,8 @@ document.addEventListener('click',function(e){
   var a=e.target.closest('[data-a]'),fe=e.target.closest('input,select,textarea,label');if(fe&&a&&!fe.contains(a)&&fe!==a)return;
   var ib=e.target.closest('button');if(ib&&a&&!ib.hasAttribute('data-a')&&a.contains(ib)){toast('この機能は、まだ使えません');return;}
   if(a&&ACT[a.dataset.a]){if(a.tagName==='INPUT'&&a.type==='radio'){ACT[a.dataset.a](a.dataset.v);return;}e.preventDefault();ACT[a.dataset.a](a.dataset.v);return;}
-  var b=e.target.closest('button');if(b&&!b.closest('#mb')&&!b.disabled&&b.closest('#page'))toast('この機能は、まだ使えません');
+  /* 色見本（色選び）・選ぶ欄は、それぞれの部品が受け持つ */
+  var b=e.target.closest('button');if(b&&!b.closest('#mb')&&!b.disabled&&b.closest('#page')&&!b.matches('[data-cpk],.cpk,.spk'))toast('この機能は、まだ使えません');
 });
 /* トラックの高さ：見出しの下の端をドラッグ */
 document.addEventListener('pointerdown',function(e){var g=e.target.closest&&e.target.closest('[data-trsz]');if(!g)return;var t=T(g.dataset.trsz);if(!t)return;e.preventDefault();e.stopPropagation();
