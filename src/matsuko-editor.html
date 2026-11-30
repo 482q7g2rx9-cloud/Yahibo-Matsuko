@@ -4941,6 +4941,27 @@ function init$q() {
   } catch (e) {
   }
 }
+function exportFrame() {
+  try {
+    var wh = seqWH(), W2 = wh[0], H = wh[1], cv = document.createElement("canvas");
+    cv.width = W2;
+    cv.height = H;
+    var was = NOPH;
+    setNoPh(true);
+    try {
+      drawFrame(cv.getContext("2d"), W2, H, S.t.edit, null);
+    } finally {
+      setNoPh(was);
+    }
+    var name = (projName() || (P.sample ? D.title : "") || "フレーム").replace(/[\\/:*?"<>|]/g, "_") + "_" + tc(S.t.edit).replace(/:/g, "-") + ".png";
+    cv.toBlob(function(b) {
+      if (!b) return toast("画像にできませんでした");
+      saveJob({ n: name, blob: b, url: URL.createObjectURL(b) });
+    }, "image/png");
+  } catch (e) {
+    toast("画像にできませんでした：" + (e && e.message || e));
+  }
+}
 var R;
 function mediaList() {
   var q = S.mq.trim(), L = P.media.filter(function(m) {
@@ -7510,6 +7531,9 @@ function init$j() {
     fxg: function(v) {
       S.fxClosed[v] = !S.fxClosed[v];
       draw();
+    },
+    frameOut: function() {
+      exportFrame();
     },
     tMine: function(v) {
       applyTemplate(v);
@@ -10405,7 +10429,7 @@ function fileItems() {
       });
     }
   } else o = [["新規プロジェクト…", "new"]];
-  return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], ["保存", "save"], "-", ["書き出し…", "go:export"], "-", ["環境設定…", "prefs"]]);
+  return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], ["保存", "save"], "-", ["書き出し…", "go:export"], ["現在のフレームを画像で書き出す…", "frameOut"], "-", ["環境設定…", "prefs"]]);
 }
 function setJOBS(v) {
   JOBS = v;
@@ -13643,8 +13667,9 @@ function kfItems() {
 function monitorItems() {
   if (S.page === "cut") return [playItem(), "-", ["イン点を設定", "setIn"], ["アウト点を設定", "setOut"], "-", ["インサート", "cutIns"], ["上書き", "cutOvr"]];
   var st = C(S.sel[0]), tpl = st && st.type === "title" && st.st !== "credit" && (S.page === "edit" || S.page === "fx") ? ["-", ["テンプレートを作成", "tplNew@" + st.id]] : [];
-  if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3), tpl);
-  if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]].concat(tpl);
+  var fo = ["-", ["現在のフレームを画像で書き出す…", "frameOut"]];
+  if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3), tpl, fo);
+  if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]].concat(tpl, fo);
   return [playItem()];
 }
 function pageItems() {

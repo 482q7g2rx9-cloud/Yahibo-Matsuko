@@ -105,7 +105,7 @@ export function openProject(fn){saveNow().then(fn).then(function(o){if(o){loadOp
 export function fileItems(){var o=[['新規プロジェクト…','new'],['開く…','open']];
   if(HOST){var r=RECENT.filter(function(x){return !HOST.project.current||x.dir!==HOST.project.current.dir;}).slice(0,5);if(r.length){o.push('-',{h:'最近使ったプロジェクト'});r.forEach(function(x,i){o.push([h(x.name),'orec:'+i]);});}}
   else o=[['新規プロジェクト…','new']];
-  return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],['保存','save'],'-',['書き出し…','go:export'],'-',['環境設定…','prefs']]);}
+  return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],['保存','save'],'-',['書き出し…','go:export'],['現在のフレームを画像で書き出す…','frameOut'],'-',['環境設定…','prefs']]);}
 /* ほかのモジュールから置き換えるための関数 */
 export function setJOBS(v){JOBS=v;}
 

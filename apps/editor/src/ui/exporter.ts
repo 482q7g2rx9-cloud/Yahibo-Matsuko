@@ -1,14 +1,14 @@
 // @ts-nocheck
 import { loadFont } from './titleStyles';
-import { ps } from './projectSettings';
+import { ps, seqWH } from './projectSettings';
 import { numberIn } from '../core/silence';
 // 画面本体（ブラウザ版から機械的に分けたもの）。型は少しずつ付けていく（docs/tauri-plan.md の M2）
 import { D } from './data';
 import { P, cEnd, progDur } from './project';
 import { S } from './state';
-import { hm, mmss } from './util';
-import { HOST, forDisk } from './desktop';
-import { E, audioInit, clearTops, drawFrame, drawTitle, drawTitleClip, heads, setNoPh, sync, titleInfo } from './engine';
+import { hm, mmss, tc } from './util';
+import { HOST, forDisk, projName } from './desktop';
+import { E, NOPH, audioInit, clearTops, drawFrame, drawTitle, drawTitleClip, heads, setNoPh, sync, titleInfo } from './engine';
 import { stopAll } from './source';
 import { draw } from './render';
 import { toast } from './menus';
@@ -103,3 +103,14 @@ DL=null;
 if(HOST){VM=[['MP4（H.264・AAC）','ffmpeg','mp4']];AM=[['M4A（AAC 音声）','ffmpeg','m4a']];HOST.export.onJob(deskEvent);}
 try{if(window.claude&&typeof window.claude.use==='function')window.claude.use('downloads').then(function(d){DL=d;}).catch(function(){});}catch(e){}
 }
+
+/* ---------- 今のフレームを画像（PNG）で書き出す ----------
+   再生ヘッドの位置の 1 フレームを、シーケンスの大きさ（プロジェクト設定の解像度）で描いて保存する。
+   空のテロップの「テキストを入力」は出さない */
+export function exportFrame(){
+  try{
+    var wh=seqWH(),W=wh[0],H=wh[1],cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    var was=NOPH;setNoPh(true);try{drawFrame(cv.getContext('2d'),W,H,S.t.edit,null);}finally{setNoPh(was);}
+    var name=(projName()||(P.sample?D.title:'')||'フレーム').replace(/[\\/:*?"<>|]/g,'_')+'_'+tc(S.t.edit).replace(/:/g,'-')+'.png';
+    cv.toBlob(function(b){if(!b)return toast('画像にできませんでした');saveJob({n:name,blob:b,url:URL.createObjectURL(b)});},'image/png');
+  }catch(e){toast('画像にできませんでした：'+(e&&e.message||e));}}
