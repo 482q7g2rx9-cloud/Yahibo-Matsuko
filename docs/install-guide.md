@@ -15,7 +15,7 @@
 
 ## 2. ダウンロード
 
-<https://github.com/marimonokeshin/Yahibo-Matsuko/releases/latest> を開き、「Assets」から選びます。
+<https://github.com/marimonokeshin/MatsukoEditor/releases/latest> を開き、「Assets」から選びます。
 
 | パソコン | ファイル |
 |---|---|
