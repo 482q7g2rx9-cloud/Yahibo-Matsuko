@@ -108,6 +108,9 @@ function onGChange(e) {
 function onGEnd(e) { e.preventDefault(); if (G && G.mode === 'rot') rotGesture('end'); G = null; }
 
 export function init() {
+  /* Windows のデスクトップ版：トラックパッドのピンチを受け取るため WebView の拡大を有効にしている（tauri.windows.conf.json）。
+     Ctrl＋＋／−／0 で画面全体が拡大・縮小されないようにする（表示の大きさは環境設定の「表示サイズ」で変える） */
+  addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && !e.altKey && /^(\+|=|-|_|0|;)$/.test(e.key) && window.MatsukoHost && window.MatsukoHost.desktop) e.preventDefault(); }, true);
   addEventListener('wheel', onWheel, { passive: false });
   addEventListener('gesturestart', onGStart, { passive: false });
   addEventListener('gesturechange', onGChange, { passive: false });
