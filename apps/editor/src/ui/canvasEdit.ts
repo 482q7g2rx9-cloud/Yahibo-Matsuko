@@ -199,6 +199,7 @@ function dragHandle(c, hd, f, e) {
   var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, 'scale'), r0 = propVal(c, 'rot');
   /* Alt を押しながら図形のつまみをつかむと、幅・高さを変える（角は両方、辺の真ん中はその向きだけ）。
      つまみの位置を、回転を戻した図形の向きで見て、真ん中からの距離の 2 倍を幅・高さにする（1080p の px） */
+  var txt = c.type === 'title' && c.st !== 'shape', fz0 = txt ? propVal(c, 'fsz') : 0;
   var shapeMode = e.altKey && hd !== 'r' && c.type === 'title' && c.st === 'shape';
   if (shapeMode) {
     var hi = +hd.slice(1), useW = hi !== 1 && hi !== 5, useH = hi !== 3 && hi !== 7, k = f.bh / 1080 * Math.max(0.01, s0 / 100), a = -r0 * Math.PI / 180, moved2 = false;
@@ -220,7 +221,10 @@ function dragHandle(c, hd, f, e) {
       r = ((r + 180) % 360 + 360) % 360 - 180; if (ev.shiftKey) r = Math.round(r / 15) * 15;
       setProp(c.id, 'rot', +r.toFixed(1));
     } else {
-      var k = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0, sc = s0 * k; if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
+      var k = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0;
+      /* テロップ（図形以外）は拡大率ではなく文字サイズを変える */
+      if (txt) { var fz = fz0 * k; if (ev.shiftKey) fz = Math.round(fz / 5) * 5; setProp(c.id, 'fsz', Math.max(1, Math.round(fz))); return; }
+      var sc = s0 * k; if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
       setProp(c.id, 'scale', +Math.max(1, sc).toFixed(1));
     }
   };

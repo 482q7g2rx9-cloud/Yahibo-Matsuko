@@ -6395,6 +6395,7 @@ function onColorBtn(e) {
 var LAST$2 = { id: null, t: 0 };
 function dragHandle(c, hd, f, e) {
   var g = GEO, piv = [f.left + g.piv[0] * f.bw, f.top + g.piv[1] * f.bh], s0 = propVal(c, "scale"), r0 = propVal(c, "rot");
+  var txt = c.type === "title" && c.st !== "shape", fz0 = txt ? propVal(c, "fsz") : 0;
   var shapeMode = e.altKey && hd !== "r" && c.type === "title" && c.st === "shape";
   if (shapeMode) {
     var hi = +hd.slice(1), useW = hi !== 1 && hi !== 5, useH = hi !== 3 && hi !== 7, k = f.bh / 1080 * Math.max(0.01, s0 / 100), a = -r0 * Math.PI / 180, moved2 = false;
@@ -6431,7 +6432,14 @@ function dragHandle(c, hd, f, e) {
       if (ev.shiftKey) r = Math.round(r / 15) * 15;
       setProp(c.id, "rot", +r.toFixed(1));
     } else {
-      var k2 = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0, sc = s0 * k2;
+      var k2 = Math.hypot(ev.clientX - piv[0], ev.clientY - piv[1]) / d0;
+      if (txt) {
+        var fz = fz0 * k2;
+        if (ev.shiftKey) fz = Math.round(fz / 5) * 5;
+        setProp(c.id, "fsz", Math.max(1, Math.round(fz)));
+        return;
+      }
+      var sc = s0 * k2;
       if (ev.shiftKey) sc = Math.round(sc / 5) * 5;
       setProp(c.id, "scale", +Math.max(1, sc).toFixed(1));
     }
