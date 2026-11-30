@@ -80,10 +80,11 @@ jobs:
       - name: 中心部分のテスト（TypeScript）
         run: npm test
       # ブラウザ版（src/matsuko-editor.html）は src/ui から作る生成物。作り直し忘れがないか確かめる
+      # （バージョン情報の「更新日時」は作るたびに変わるので、その行の違いは見ない）
       - name: ブラウザ版が最新か
         run: |
           npm run build:web
-          git diff --exit-code -- ../../src/matsuko-editor.html || { echo "::error::src/matsuko-editor.html が古いままです。apps/editor で npm run build:web を実行してください"; exit 1; }
+          git diff --exit-code -I '更新日時' -- ../../src/matsuko-editor.html || { echo "::error::src/matsuko-editor.html が古いままです。apps/editor で npm run build:web を実行してください"; exit 1; }
 
   build:
     name: アプリのビルド（${{ matrix.name }}）
