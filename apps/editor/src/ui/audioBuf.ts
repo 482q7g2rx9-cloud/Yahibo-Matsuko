@@ -1,0 +1,63 @@
+// @ts-nocheck
+/* ================================================================
+   ブラウザ版の音声の再生：前もって読み込む方式
+   音声のクリップの素材を、あらかじめメモリにデコードしておき（AudioBuffer）、再生するときは Web Audio で音の時計に合わせて鳴らす。
+   audio 要素で鳴らすと、iPad の Safari などで位置合わせのたびに音が途切れるため。
+   - デコードは素材ごとに 1 回、1 つずつ順番に（メモリを一度に使いすぎない）
+   - 大きすぎる素材（iPad・iPhone は 150MB・20 分まで、ほかは 400MB・60 分まで）や、デコードできない素材は、これまでどおり audio 要素で鳴らす
+   - デスクトップ版は使わない（音声はアプリ側で鳴らすため）
+   ================================================================ */
+import { E, IOS } from './engine';
+import { HOST } from './desktop';
+
+var BUF = {};          // 素材 id|url → { st: 'wait' | 'ok' | 'fail', ab }
+var Q = [], busy = false;
+
+export function bufOn() { return !HOST; }
+/** 素材のデコード済みの音（まだなら読み込みを始めて null） */
+export function bufFor(m) {
+  if (!bufOn() || !m || !m.url || m.loading) return null;
+  var k = m.id + '|' + m.url, b = BUF[k];
+  if (b) return b.st === 'ok' ? b.ab : null;
+  if ((m.size || 0) > (IOS ? 150e6 : 400e6) || (m.d || 0) > (IOS ? 20 * 60 : 60 * 60) || (m.k === '映像' && m.noAudio)) { BUF[k] = { st: 'fail' }; return null; }
+  BUF[k] = { st: 'wait' }; Q.push([k, m]); pump();
+  return null;
+}
+function pump() {
+  if (busy || !Q.length) return;
+  busy = true;
+  var q = Q.shift(), k = q[0], m = q[1];
+  var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC) { BUF[k] = { st: 'fail' }; busy = false; return; }
+  fetch(m.url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+    var ac = new AC(2, 1, E.ctx ? E.ctx.sampleRate : 48000);
+    return new Promise(function (res, rej) { var p = ac.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
+  }).then(function (ab) { BUF[k] = { st: 'ok', ab: ab }; }).catch(function () { BUF[k] = { st: 'fail' }; })
+    .then(function () { busy = false; pump(); });
+}
+
+/** 再生中、時刻に合う位置でクリップの音を鳴らす（鳴っていればそのまま、音量だけ変える）。lt は素材の中の位置、lin は音量 */
+export function bufPlay(c, ab, lt, lin) {
+  var ctx = E.ctx; E.src = E.src || {};
+  var s = E.src[c.id];
+  /* 鳴らしている位置が大きくずれたら（クリップを動かした・切った など）、鳴らし直す */
+  if (s && (s.ab !== ab || Math.abs(s.off + (ctx.currentTime - s.c0) - lt) > 0.12)) { stopSrc(c.id); s = null; }
+  if (!s) {
+    if (lt >= ab.duration - 0.01) return;
+    var n = ctx.createBufferSource(), g = ctx.createGain();
+    n.buffer = ab; g.gain.value = lin; n.connect(g); g.connect(E.master);
+    var off = Math.max(0, lt);
+    n.start(0, off);
+    E.src[c.id] = { n: n, g: g, ab: ab, c0: ctx.currentTime, off: off };
+    return;
+  }
+  try { s.g.gain.setTargetAtTime(lin, ctx.currentTime, 0.015); } catch (x) { s.g.gain.value = lin; }
+}
+export function stopSrc(id) {
+  var s = E.src && E.src[id]; if (!s) return;
+  try { s.n.stop(); } catch (x) {}
+  try { s.n.disconnect(); s.g.disconnect(); } catch (x) {}
+  delete E.src[id];
+}
+/** keep にないクリップの音を止める */
+export function stopOtherSrc(keep) { if (!E.src) return; Object.keys(E.src).forEach(function (id) { if (!keep[id]) stopSrc(id); }); }

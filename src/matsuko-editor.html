@@ -908,7 +908,7 @@ function locked$1(p, c) {
   const t = trackOf(p, c.tr);
   return !t || !!t.lock;
 }
-const busy = (p, tid, a, b) => p.clips.some((c) => c.tr === tid && c.start < b - EPS$1 && cEnd$1(c) > a + EPS$1);
+const busy$1 = (p, tid, a, b) => p.clips.some((c) => c.tr === tid && c.start < b - EPS$1 && cEnd$1(c) > a + EPS$1);
 function clone(c, o) {
   return { ...JSON.parse(JSON.stringify(c)), ...o };
 }
@@ -963,7 +963,7 @@ function closeRange$1(p, tid, a, b) {
   if (d <= EPS$1) return;
   for (const tr of p.tracks) {
     if (tr.lock) continue;
-    if (tr.id !== tid && busy(p, tr.id, a, b)) continue;
+    if (tr.id !== tid && busy$1(p, tr.id, a, b)) continue;
     for (const c of p.clips) if (c.tr === tr.id && c.start >= b - EPS$1) c.start -= d;
   }
 }
@@ -1003,7 +1003,7 @@ function gapAt$1(p, tid, t) {
 }
 function freeAudio$1(p, a, b) {
   const L = tracksOf(p, "a").filter((t) => !t.lock);
-  return (L.filter((t) => !busy(p, t.id, a, b))[0] || L[0])?.id;
+  return (L.filter((t) => !busy$1(p, t.id, a, b))[0] || L[0])?.id;
 }
 const newClip = (x, m, tid, start, a, b, link) => ({ id: x.id("c"), tr: tid, type: "media", m: m.id, start, in: a, out: b, link: link || null });
 function placeMedia$1(x, m, tid, start, a, b, ins) {
@@ -1091,7 +1091,7 @@ function addTitle$1(x, st, t, tid) {
   const p = x.p;
   t = Math.max(0, t || 0);
   const d = st === "credit" ? 8 : 4;
-  const free = (tr2) => !tr2.lock && !busy(p, tr2.id, t, t + d);
+  const free = (tr2) => !tr2.lock && !busy$1(p, tr2.id, t, t + d);
   const want = tid ? trackOf(p, tid) : null;
   let tr = want && want.kind === "v" && free(want) ? want : tracksOf(p, "v").filter((v) => v.id !== "V1").reverse().filter(free)[0];
   if (!tr) tr = addTrack$1(p, "v");
@@ -7247,7 +7247,7 @@ function narrationTrack(a, b) {
     return /^(NA|ナレーション)/.test(t.name || "");
   });
   var free = na.concat(L).filter(function(t) {
-    return !busy(P, t.id, a, b);
+    return !busy$1(P, t.id, a, b);
   })[0];
   return free ? free.id : addTrack("a").id;
 }
@@ -8205,7 +8205,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 15:43"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:02"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10897,6 +10897,97 @@ function init$f() {
     if (ok && S.page === "edit") draw();
   });
 }
+var BUF = {};
+var Q = [], busy = false;
+function bufOn() {
+  return !HOST;
+}
+function bufFor(m) {
+  if (!bufOn() || !m || !m.url || m.loading) return null;
+  var k = m.id + "|" + m.url, b = BUF[k];
+  if (b) return b.st === "ok" ? b.ab : null;
+  if ((m.size || 0) > (IOS ? 15e7 : 4e8) || (m.d || 0) > (IOS ? 20 * 60 : 60 * 60) || m.k === "映像" && m.noAudio) {
+    BUF[k] = { st: "fail" };
+    return null;
+  }
+  BUF[k] = { st: "wait" };
+  Q.push([k, m]);
+  pump();
+  return null;
+}
+function pump() {
+  if (busy || !Q.length) return;
+  busy = true;
+  var q = Q.shift(), k = q[0], m = q[1];
+  var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC2) {
+    BUF[k] = { st: "fail" };
+    busy = false;
+    return;
+  }
+  fetch(m.url).then(function(r) {
+    return r.arrayBuffer();
+  }).then(function(buf) {
+    var ac = new AC2(2, 1, E.ctx ? E.ctx.sampleRate : 48e3);
+    return new Promise(function(res, rej) {
+      var p = ac.decodeAudioData(buf, res, rej);
+      if (p && p.then) p.then(res, rej);
+    });
+  }).then(function(ab) {
+    BUF[k] = { st: "ok", ab };
+  }).catch(function() {
+    BUF[k] = { st: "fail" };
+  }).then(function() {
+    busy = false;
+    pump();
+  });
+}
+function bufPlay(c, ab, lt, lin2) {
+  var ctx2 = E.ctx;
+  E.src = E.src || {};
+  var s = E.src[c.id];
+  if (s && (s.ab !== ab || Math.abs(s.off + (ctx2.currentTime - s.c0) - lt) > 0.12)) {
+    stopSrc(c.id);
+    s = null;
+  }
+  if (!s) {
+    if (lt >= ab.duration - 0.01) return;
+    var n = ctx2.createBufferSource(), g = ctx2.createGain();
+    n.buffer = ab;
+    g.gain.value = lin2;
+    n.connect(g);
+    g.connect(E.master);
+    var off = Math.max(0, lt);
+    n.start(0, off);
+    E.src[c.id] = { n, g, ab, c0: ctx2.currentTime, off };
+    return;
+  }
+  try {
+    s.g.gain.setTargetAtTime(lin2, ctx2.currentTime, 0.015);
+  } catch (x) {
+    s.g.gain.value = lin2;
+  }
+}
+function stopSrc(id) {
+  var s = E.src && E.src[id];
+  if (!s) return;
+  try {
+    s.n.stop();
+  } catch (x) {
+  }
+  try {
+    s.n.disconnect();
+    s.g.disconnect();
+  } catch (x) {
+  }
+  delete E.src[id];
+}
+function stopOtherSrc(keep) {
+  if (!E.src) return;
+  Object.keys(E.src).forEach(function(id) {
+    if (!keep[id]) stopSrc(id);
+  });
+}
 var E;
 function audioInit() {
   if (E.ctx) return;
@@ -11180,9 +11271,29 @@ function sync$1(t, play) {
       want[c.id] = { c, m, a: false, lt, pre: Math.abs(lt - raw) > 1e-3 ? 1 : 0 };
     });
   });
-  var master = null;
+  var master = null, srcKeep = {}, ctxOn = !!(E.ctx && E.ctx.state === "running");
+  if (bufOn()) P.clips.forEach(function(c) {
+    var tr = c.type === "media" && T(c.tr);
+    if (tr && tr.kind === "a") {
+      var m = M(c.m);
+      if (m) bufFor(m);
+    }
+  });
   Object.keys(want).forEach(function(id) {
-    var w = want[id], e = elFor(w.c, w.m, w.a);
+    var w = want[id];
+    if (w.a && bufOn()) {
+      var ab = bufFor(w.m);
+      if (ab && (!play || ctxOn)) {
+        if (E.els[id]) dropEl(id);
+        if (play && !w.pre) {
+          bufPlay(w.c, ab, w.lt, dbLin(w.c.vol) * fadeAt(w.c, t - w.c.start));
+          srcKeep[id] = 1;
+          master = master || "buf";
+        }
+        return;
+      }
+    }
+    var e = elFor(w.c, w.m, w.a);
     if (w.a) {
       var lin2 = dbLin(w.c.vol) * (w.pre ? 0 : fadeAt(w.c, t - w.c.start));
       if (e._g) {
@@ -11228,6 +11339,7 @@ function sync$1(t, play) {
     }
     if (!play && !e.paused) e.pause();
   });
+  stopOtherSrc(srcKeep);
   Object.keys(E.els).forEach(function(id) {
     if (id in want) return;
     var e = E.els[id], c = C(id);
@@ -11975,7 +12087,7 @@ function progPlay() {
     if (!E.playing) return;
     var wait = activeVideos(S.t.edit).concat(activeAudio(S.t.edit)).some(function(e) {
       return e.readyState < 2 || e.seeking;
-    });
+    }) || bufOn() && E.ctx && E.ctx.state !== "running";
     if (wait && performance.now() - w0 < 1500) {
       E.raf = requestAnimationFrame(ready2);
       return;
@@ -11983,8 +12095,9 @@ function progPlay() {
     start();
   })();
   function start() {
+    E.useCtx = !!(E.ctx && E.ctx.state === "running");
     E.base = S.t.edit;
-    E.t0 = performance.now();
+    E.t0 = clockMs();
     E.stats = { frames: 0, vframes: 0, blank: 0, stale: 0, late: 0, maxGap: 0, slow: 0, last: 0, at: [] };
     (function loop() {
       if (!E.playing) return;
@@ -11999,7 +12112,7 @@ function progPlay() {
       }
       st.last = now;
       st.frames++;
-      var t = E.base + (now - E.t0) / 1e3;
+      var t = E.base + (clockMs() - E.t0) / 1e3;
       if (t >= progDur()) {
         S.t.edit = progDur();
         progStop();
@@ -12028,6 +12141,9 @@ function activeVideos(t) {
   }).map(function(c) {
     return E.els[c.id];
   }).filter(Boolean);
+}
+function clockMs() {
+  return E.useCtx && E.ctx ? E.ctx.currentTime * 1e3 : performance.now();
 }
 function progStop() {
   E.playing = false;
