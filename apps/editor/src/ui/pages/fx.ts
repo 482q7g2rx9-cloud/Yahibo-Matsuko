@@ -269,7 +269,9 @@ function onDown(e) {
     var mvm = function (ev) {
       if (!box) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return; box = document.createElement('div'); box.className = 'kfmq'; ar.appendChild(box); noSel(true); }
       var x1 = Math.min(x0, ev.clientX), x2 = Math.max(x0, ev.clientX), y1 = Math.min(y0, ev.clientY), y2 = Math.max(y0, ev.clientY);
-      box.style.cssText = 'left:' + (x1 - r.left) + 'px;top:' + (y1 - r.top) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+      /* 画面の拡大・縮小（表示サイズ）の分を戻して、枠の中の座標にする */
+      var zk = r.width / Math.max(1, ar.offsetWidth) || 1;
+      box.style.cssText = 'left:' + (x1 - r.left) / zk + 'px;top:' + (y1 - r.top) / zk + 'px;width:' + (x2 - x1) / zk + 'px;height:' + (y2 - y1) / zk + 'px';
       box._r = [x1, y1, x2, y2];
     };
     var upm = function () {
