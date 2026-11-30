@@ -19,3 +19,11 @@ const safeJs = js.replaceAll('</script', '<\\/script');
 const out = `${head}\n<!-- 生成物：apps/editor の npm run build:web で作る。直接編集しない（元は apps/editor/src/ui/） -->\n<style>\n${css}\n</style>\n${body}\n<script type="module">\n${safeJs}</script>\n`;
 writeFileSync(join(root, '..', '..', 'src', 'matsuko-editor.html'), out);
 console.log(`build-web: src/matsuko-editor.html（${Math.round(out.length / 1024)} KB）`);
+
+// Cloudflare Pages など、ふつうの Web サイトに置く版（doctype・head・body のそろった 1 枚の HTML）。dist-pages/index.html に出す
+import { mkdirSync } from 'node:fs';
+const pagesDir = join(root, 'dist-pages');
+mkdirSync(pagesDir, { recursive: true });
+const page = `<!doctype html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n${head}\n<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n<script type="module">\n${safeJs}</script>\n</body>\n</html>\n`;
+writeFileSync(join(pagesDir, 'index.html'), page);
+console.log(`build-web: dist-pages/index.html（${Math.round(page.length / 1024)} KB）`);
