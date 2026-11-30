@@ -612,6 +612,9 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 .b,.spk,.inp{border-radius:6px}
 .b.pri,.b.sec{border-radius:16px}
 .seg>.b{border-radius:0}
+/* ボタンの文字はインスペクタの項目名と同じ色。乗せると明るくする */
+.b{color:var(--tx2)}
+.b:not(.on):not(.pri):hover{color:var(--tx)}
 
 </style>
 <div id="app">
