@@ -91,7 +91,7 @@ export interface Host {
     openRecent(dir: string): Promise<Opened>;
     save(project: unknown): Promise<void>;
     /** 開いているプロジェクトを、素材ごと 1 つのファイル（.matsuko）に保存する（保存先はダイアログ）。保存した場所、やめたら null */
-    pack(project: unknown): Promise<string | null>;
+    pack(project: unknown, dest: string | null): Promise<string | null>;
     /** .matsuko を新しいプロジェクトフォルダーに取り出して開く（path がなければダイアログ）。やめたら null */
     unpack(path: string | null): Promise<Opened | null>;
     /** OS から開くように頼まれた .matsuko（なければ null） */
@@ -208,7 +208,7 @@ const host: Host = {
     recent: () => invoke('project_recent'),
     openRecent: (dir) => invoke<Opened>('project_open_recent', { dir }).then(keep),
     save: (project) => invoke('project_save', { project }),
-    pack: (project) => invoke<string | null>('project_pack', { project }),
+    pack: (project, dest) => invoke<string | null>('project_pack', { project, dest }),
     unpack: (path) => invoke<Opened | null>('project_unpack', { path }).then((o) => (o ? keep(o) : null)),
     takePending: () => invoke<string | null>('project_take_pending'),
     onOpenPackage: (fn) => listen('open-package', () => fn()),

@@ -143,8 +143,9 @@ ACT={
   scrLink:function(v){linkClips(v,S.sel.slice());},scrUnlink:function(v){unlink(v);},scrOk:function(v){confirmLink(v);},scrClip:function(v){gotoClip(v);},scrRow:function(v){gotoRow(v);},
   impNo:function(){closeImport();},impGo:function(){applyImport();},
   psScriptPick:function(){pickScriptFile();},psScriptOff:function(){setScriptSetting('path');setScriptSetting('name');syncScriptWatch(true);renderProjectSettings();},
-  projSaveFile:function(){if(HOST)return packProject();saveProjectFile();},projOpenFile:function(){if(HOST)return unpackProject();openProjectFile();},
-  save:function(){if(HOST){if(!HOST.project.current)return ensureProject().then(saveNow);saveNow().then(function(ok){if(ok)toast('保存しました');});return;}saveP();toast('保存しました');},
+  projOpenFile:function(){if(HOST)return unpackProject();openProjectFile();},
+  /* 保存：プロジェクトを素材ごと 1 つのファイル（.matsuko）に保存する。2 回目からは同じファイルに上書き。名前を付けて保存は保存先を選び直す */
+  save:function(){if(HOST)return packProject(false);saveProjectFile(false);},saveAs:function(){if(HOST)return packProject(true);saveProjectFile(true);},
   open:function(){if(HOST)openProject(function(){return HOST.project.openDialog();});},
   npLoc:function(){newProjectDlg.pick();},npOk:function(){createProject();},relink:function(v){var m=M(v);if(m&&HOST)relink(m);},
   new:function(){if(HOST)return newProjectDlg();ask('新規プロジェクト','いまのプロジェクト（読み込んだ素材とタイムライン）を消して、空のプロジェクトを始めます。元のファイルはパソコンに残ります。','新規作成',function(){resetProject(emptyProject());go('media');});},

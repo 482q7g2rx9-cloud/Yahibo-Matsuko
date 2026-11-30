@@ -9,7 +9,7 @@
    ================================================================ */
 import { P, migrate } from './project';
 import { S } from './state';
-import { IDB } from './store';
+import { IDB, saveP } from './store';
 import { ask, resetProject, toast } from './menus';
 import { DL, saveJob } from './exporter';
 import { projName } from './desktop';
@@ -93,14 +93,12 @@ function unzip(file) {
 
 function safe(s) { return String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80); }
 
-/** いまのプロジェクトを、素材ごと 1 つのファイルに保存する */
-export function saveProjectFile() {
+/** いまのプロジェクトを、素材ごと 1 つのファイルにまとめる（{ name, blob }） */
+function buildFile() {
   var name = safe(projName() || (P.sample ? D.title : '無題のプロジェクト')) || 'project';
   var proj = JSON.parse(JSON.stringify(P, function (k, v) { return k === 'url' || k === 'loading' ? undefined : v; }));
-  if (P.media.some(function (m) { return m.loading; })) return toast('素材の読み込みが終わってから保存してください');
-  toast('保存の準備をしています…');
   var files = P.media.filter(function (m) { return m.file; });
-  Promise.all(files.map(function (m) { return IDB.get('files', m.id).then(function (b) { return b ? { m: m, b: b } : null; }); })).then(function (L) {
+  return Promise.all(files.map(function (m) { return IDB.get('files', m.id).then(function (b) { return b ? { m: m, b: b } : null; }); })).then(function (L) {
     L = L.filter(Boolean);
     var entries = [], seq = Promise.resolve();
     L.forEach(function (x, i) {
@@ -111,16 +109,45 @@ export function saveProjectFile() {
       var meta = { app: 'Matsuko Editor', format: FORMAT, saved: new Date().toISOString(), files: {} };
       entries.forEach(function (e) { meta.files[e.id] = e.name; });
       var json = new Blob([JSON.stringify({ meta: meta, project: proj })], { type: 'application/json' });
-      return crcBlob(json).then(function (crc) {
-        var zip = makeZip([{ name: 'project.json', blob: json, crc: crc }].concat(entries));
-        save(name, zip);
-      });
+      return crcBlob(json).then(function (crc) { return { name: name, blob: makeZip([{ name: 'project.json', blob: json, crc: crc }].concat(entries)) }; });
     });
-  }).catch(function (e) { toast('保存できませんでした：' + (e && e.message || e)); });
+  });
 }
 
+/* ---------- 保存先のファイル（Chrome・Edge など、ファイルに直接書けるブラウザ） ----------
+   「名前を付けて保存」で選んだファイル（または開いたファイル）を覚えておき、「保存」でそのファイルに上書きする。
+   プロジェクトごとの印（P.saveId）と一緒にこのブラウザに覚える。ファイルに書けないブラウザ（iPad の Safari・Claude の Artifact の中など）は、毎回ダウンロードする */
+var TARGET = null; // { id, h }
+function canPick() { try { return typeof window.showSaveFilePicker === 'function' && window.self === window.top; } catch (e) { return false; } }
+function target() {
+  if (TARGET && TARGET.id === P.saveId) return Promise.resolve(TARGET.h);
+  return IDB.get('kv', 'saveTarget').then(function (r) { if (r && r.id && r.id === P.saveId && r.h) { TARGET = r; return r.h; } return null; }).catch(function () { return null; });
+}
+function remember(h) { if (!P.saveId) P.saveId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); TARGET = { id: P.saveId, h: h }; try { IDB.put('kv', 'saveTarget', TARGET); } catch (e) {} }
+var FILE_TYPES = [{ description: 'Matsuko Editor のプロジェクト', accept: { 'application/x-matsuko-project': ['.matsuko'] } }];
+
+/** 保存（asNew：名前を付けて保存。保存先を選び直す） */
+export function saveProjectFile(asNew) {
+  if (P.media.some(function (m) { return m.loading; })) return toast('素材の読み込みが終わってから保存してください');
+  saveP();
+  if (!canPick()) { toast('保存の準備をしています…'); return buildFile().then(function (r) { download(r.name, r.blob); }).catch(fail); }
+  /* 保存先は、押した直後（ブラウザの許可が要るため）に決めてから、中身を作る */
+  var name = safe(projName() || (P.sample ? D.title : '無題のプロジェクト')) || 'project';
+  (asNew ? Promise.resolve(null) : target()).then(function (h) {
+    if (h) return (h.requestPermission ? h.requestPermission({ mode: 'readwrite' }) : Promise.resolve('granted')).then(function (st) { return st === 'granted' ? h : null; });
+    return null;
+  }).then(function (h) {
+    return h || window.showSaveFilePicker({ suggestedName: name + '.matsuko', types: FILE_TYPES }).then(function (nh) { remember(nh); saveP(); return nh; });
+  }).then(function (h) {
+    toast('保存しています…');
+    return buildFile().then(function (r) { return h.createWritable().then(function (w) { return w.write(r.blob).then(function () { return w.close(); }); }); })
+      .then(function () { toast('「' + h.name + '」に保存しました'); });
+  }).catch(function (e) { if (e && e.name === 'AbortError') return; fail(e); });
+}
+function fail(e) { toast('保存できませんでした：' + (e && e.message || e)); }
+
 /* 保存：Claude の Artifact の中では、独自の拡張子（.matsuko）が断られることがあるので、そのときは .matsuko.zip にして保存し直す */
-function save(name, blob) {
+function download(name, blob) {
   if (DL) {
     DL.save({ filename: name + '.matsuko', data: blob }).then(function (r) { if (r && r.status === 'saved') toast('保存しました'); }).catch(function (e) {
       var c = e && e.code; if (c === 'declined') return;
@@ -134,6 +161,13 @@ function save(name, blob) {
 
 /** ファイルを選んで、プロジェクトを開く（いまのプロジェクトと置き換える） */
 export function openProjectFile() {
+  /* ファイルに直接書けるブラウザは、開いたファイルを保存先として覚える（「保存」でそのファイルに上書き） */
+  if (canPick() && typeof window.showOpenFilePicker === 'function') {
+    window.showOpenFilePicker({ types: FILE_TYPES.concat([{ description: 'zip', accept: { 'application/zip': ['.zip'] } }]) }).then(function (hs) {
+      var h = hs && hs[0]; if (h) return h.getFile().then(function (f) { loadFile(f, /\.matsuko$/i.test(h.name) ? h : null); });
+    }).catch(function (e) { if (!e || e.name !== 'AbortError') toast('開けませんでした：' + (e && e.message || e)); });
+    return;
+  }
   var i = document.createElement('input'); i.type = 'file';
   /* iPad・iPhone は種類を付けると選べなくなることがあるので付けない */
   if (!IOS) i.accept = '.matsuko,.zip';
@@ -141,12 +175,12 @@ export function openProjectFile() {
   i.addEventListener('change', function () { var f = i.files && i.files[0]; i.remove(); if (f) loadFile(f); });
   i.click();
 }
-function loadFile(f) {
+function loadFile(f, handle) {
   unzip(f).then(function (z) {
     var pj = z.map['project.json']; if (!pj) throw new Error('Matsuko Editor のプロジェクトファイルではありません');
     return z.blob(pj).text().then(function (t) {
       var o = JSON.parse(t); if (!o || !o.project || !o.meta || o.meta.app !== 'Matsuko Editor') throw new Error('Matsuko Editor のプロジェクトファイルではありません');
-      ask('プロジェクトを開く', '「' + f.name + '」を開きます。いまのプロジェクト（読み込んだ素材とタイムライン）は、このブラウザから消えます。', '開く', function () { apply(o, z); });
+      ask('プロジェクトを開く', '「' + f.name + '」を開きます。いまのプロジェクト（読み込んだ素材とタイムライン）は、このブラウザから消えます。', '開く', function () { apply(o, z); if (handle) { remember(handle); saveP(); } });
     });
   }).catch(function (e) { toast('開けませんでした：' + (e && e.message || e)); });
 }

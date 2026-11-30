@@ -103,12 +103,11 @@ export function newProjectDlg(){var d=document.getElementById('dlg'),loc=null;
 export function createProject(){var d=document.getElementById('dlg'),name=(d.querySelector('#npName').value||'').trim()||'無題のプロジェクト';
   saveNow().then(function(){var np=emptyProject();return HOST.project.create(name,newProjectDlg.loc,np);}).then(function(o){d.hidden=true;loadOpened(o);go('media');toast('プロジェクト「'+o.name+'」を作成しました');}).catch(function(e){toast(String(e));});}
 export function openProject(fn){saveNow().then(fn).then(function(o){if(o){loadOpened(o);toast('「'+o.name+'」を開きました');}}).catch(function(e){toast(String(e));});}
-export function fileItems(){var o=[['新規プロジェクト…','new'],['開く…','open']];
+export function fileItems(){var o=[['新規プロジェクト…','new'],['開く…','open'],['プロジェクトファイルを開く…','projOpenFile']];
   if(HOST){var r=RECENT.filter(function(x){return !HOST.project.current||x.dir!==HOST.project.current.dir;}).slice(0,5);if(r.length){o.push('-',{h:'最近使ったプロジェクト'});r.forEach(function(x,i){o.push([h(x.name),'orec:'+i]);});}}
-  else o=[['新規プロジェクト…','new']];
-  /* ブラウザ版：プロジェクトを素材ごと 1 つのファイルに保存する・開く（projectFile.ts） */
-  var pf=['-',['プロジェクトをファイルに保存…','projSaveFile'],['プロジェクトファイルを開く…','projOpenFile']];
-  return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],['保存','save']],pf,['-',['書き出し…','go:export'],['現在のフレームを画像で書き出す…','frameOut'],'-',['環境設定…','prefs']]);}
+  else o=[['新規プロジェクト…','new'],['プロジェクトファイルを開く…','projOpenFile']];
+  /* 保存：プロジェクトを素材ごと 1 つのファイル（.matsuko）に保存する（ブラウザ版は projectFile.ts、デスクトップ版は package.rs） */
+  return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],'-',['保存','save'],['名前を付けて保存…','saveAs'],'-',['書き出し…','go:export'],['現在のフレームを画像で書き出す…','frameOut'],'-',['環境設定…','prefs']]);}
 /* ほかのモジュールから置き換えるための関数 */
 export function setJOBS(v){JOBS=v;}
 
@@ -131,10 +130,12 @@ else queryLocalFontsIfGranted().then(function(ok){if(ok&&S.page==='edit')draw();
 }
 
 /* ---------- プロジェクトファイル（.matsuko）：素材ごと 1 つのファイルに保存する・開く（package.rs） ---------- */
-export function packProject(){if(!HOST.project.current)return toast('プロジェクトを開いてから保存してください');
+/** 保存（asNew：名前を付けて保存。保存先を選び直す）。保存先は P.saveFile（前に保存した・開いた .matsuko） */
+export function packProject(asNew){if(!HOST.project.current)return ensureProject().then(function(){if(HOST.project.current)packProject(true);});
   if(P.media.some(function(m){return m.loading;}))return toast('素材の読み込みが終わってから保存してください');
+  var dest=asNew?null:(P.saveFile||null);
   saveNow().then(function(){var t=setTimeout(function(){toast('保存しています…（素材が大きいと時間がかかります）');},400);
-    return HOST.project.pack(forDisk()).then(function(p){clearTimeout(t);if(p)toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');});})
+    return HOST.project.pack(forDisk(),dest).then(function(p){clearTimeout(t);if(!p)return;if(P.saveFile!==p){P.saveFile=p;saveP();}toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');});})
     .catch(function(e){toast('保存できませんでした：'+e);});}
 export function unpackProject(path){var t=setTimeout(function(){toast('プロジェクトを開いています…');},400);
   saveNow().catch(function(){}).then(function(){return HOST.project.unpack(path||null);}).then(function(o){clearTimeout(t);if(o){loadOpened(o);refreshRecent();toast('「'+o.name+'」を開きました（'+o.dir+'）');}})

@@ -62,10 +62,23 @@ fn safe(s: &str) -> String {
     if t.is_empty() { "media".into() } else { t }
 }
 
-/// 開いているプロジェクトを、素材ごと 1 つのファイルに保存する（保存先はダイアログで選ぶ）。保存したファイルの場所を返す
+/// 開いているプロジェクトを、素材ごと 1 つのファイルに保存する。保存したファイルの場所を返す（やめたら None）。
+/// dest があればそこへ（「保存」：前に保存した・開いた .matsuko に上書き）、なければダイアログで選ぶ（「名前を付けて保存」）
 #[tauri::command]
-pub async fn project_pack(app: AppHandle, project: Value) -> Result<Option<String>, String> {
+pub async fn project_pack(app: AppHandle, project: Value, dest: Option<String>) -> Result<Option<String>, String> {
     let cur = state(&app).current().ok_or("プロジェクトが開かれていません")?;
+    if let Some(d) = dest.map(PathBuf::from) {
+        // 上書きしてよいのは .matsuko のファイルだけ
+        if !is_package(&d) {
+            return Err("保存先が Matsuko Editor のプロジェクトファイルではありません".into());
+        }
+        let dir = cur.dir.clone();
+        let out = d.clone();
+        tauri::async_runtime::spawn_blocking(move || pack(&dir, project, &out))
+            .await
+            .map_err(err("保存できませんでした"))??;
+        return Ok(Some(d.to_string_lossy().into_owned()));
+    }
     let name = safe(&project_name(&cur.dir, Some(&project)));
     let a = app.clone();
     let start = cur.dir.parent().map(Path::to_path_buf);
@@ -219,6 +232,10 @@ pub fn unpack(file: &Path, parent: &Path) -> Result<PathBuf, String> {
                     o.remove(k);
                 }
             }
+        }
+        // 開いたファイルを保存先として覚える（「保存」でこのファイルに上書き）
+        if let Some(o) = project.as_object_mut() {
+            o.insert("saveFile".into(), Value::String(file.to_string_lossy().into_owned()));
         }
         write_project(&dir, &project)
     })();
