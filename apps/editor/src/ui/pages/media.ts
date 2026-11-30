@@ -17,7 +17,7 @@ export var R;
 export function mediaList(){var q=S.mq.trim(),L=P.media.filter(function(m){
     if(!inBin(m,S.bin))return false;if(S.mtype&&m.k!==S.mtype)return false;
     return !q||m.n.indexOf(q)>=0||m.c.indexOf(q)>=0;});
-  if(S.msort==='len')L=L.slice().sort(function(a,b){return b.d-a.d;});else if(S.msort==='code')L=L.slice().sort(function(a,b){return a.c<b.c?-1:1;});
+  if(S.msort==='len')L=L.slice().sort(function(a,b){return b.d-a.d;});else if(S.msort==='code'){var ck=function(x){return x.c&&(!x.file||x.cSet)?'0'+x.c:'1';};L=L.slice().sort(function(a,b){return ck(a)<ck(b)?-1:ck(a)>ck(b)?1:0;});}
   return L;}
 export function binCount(id){return P.media.filter(function(m){return inBin(m,id);}).length;}
 export function mthumb(m,w,hh){var sz=w==='fill'?'width:100%;aspect-ratio:16/9':'width:'+w+'px;height:'+hh+'px';
@@ -44,7 +44,7 @@ R.media=function(){
   var L=mediaList(),m=M(S.media)||L[0]||P.media[0],body,tag=function(x){return x.sample?' <span class="chip c-mu" style="margin-left:6px">見本</span>':'';};
   if(!P.media.length)body='<div class="scroll" style="display:flex;align-items:center;justify-content:center"><div style="text-align:center;line-height:2"><div style="font-size:15px;font-weight:500">素材がまだありません</div><div style="margin-top:10px">'+btn('＋ 読み込み','imp','','pri')+'</div></div></div>';
   else if(S.mview==='list')body='<div class="mt h"><span></span><span>名前</span><span>種別</span><span>長さ</span><span>記号</span><span>権利</span><span>台本行</span><span>状態</span></div><div class="scroll">'+
-    L.map(function(x){return '<div class="mt r li'+(m&&x.id===m.id?' selr':'')+'" role="button" tabindex="0"'+A('mrow',x.id)+' title="ダブルクリックでタイムラインに追加">'+mthumb(x,64,36)+'<span style="font-size:13px">'+h(x.n)+tag(x)+'</span><span class="t2">'+h(x.k)+'</span><span>'+(x.d?mmss(x.d):'—')+'</span><span>'+h(x.c)+'</span><span>'+rightsChip(x)+'</span><span class="mu">'+h(x.sr)+'</span><span>'+(HOST&&x.file?'<span data-pxt="'+x.id+'" data-short>'+(jobText(x,1)||useText(x))+'</span>':useText(x))+'</span></div>';}).join('')+
+    L.map(function(x){return '<div class="mt r li'+(m&&x.id===m.id?' selr':'')+'" role="button" tabindex="0"'+A('mrow',x.id)+' title="ダブルクリックでタイムラインに追加">'+mthumb(x,64,36)+'<span style="font-size:13px">'+h(x.n)+tag(x)+'</span><span class="t2">'+h(x.k)+'</span><span>'+(x.d?mmss(x.d):'—')+'</span><span>'+(x.c&&(!x.file||x.cSet)?h(x.c):'—')+'</span><span>'+rightsChip(x)+'</span><span class="mu">'+h(x.sr)+'</span><span>'+(HOST&&x.file?'<span data-pxt="'+x.id+'" data-short>'+(jobText(x,1)||useText(x))+'</span>':useText(x))+'</span></div>';}).join('')+
     (L.length?'':'<div class="mu" style="padding:24px">該当する素材はありません</div>')+'</div>';
   else body='<div class="scroll"><div class="thg">'+L.map(function(x){return '<div class="tc li'+(m&&x.id===m.id?' selr':'')+'" role="button" tabindex="0"'+A('mrow',x.id)+'>'+mthumb(x,'fill')+'<div style="margin-top:6px;font-size:13px">'+h(x.n)+tag(x)+'</div><div class="row" style="gap:8px;margin-top:4px"><span class="mu">'+h(x.k)+'　'+(x.d?mmss(x.d):'—')+'</span><span class="grow"></span>'+rightsChip(x)+'</div></div>';}).join('')+'</div></div>';
   var jf=HOST&&!IMP.total?jobsFoot():'',foot=jf?jf:IMP.total?'<span>読み込み中：'+h(IMP.cur)+'</span><div class="prog" style="width:200px"><i style="width:'+Math.round(IMP.done/IMP.total*100)+'%"></i></div><span class="t-ac">'+IMP.done+' / '+IMP.total+'</span><span class="grow"></span>'
