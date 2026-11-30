@@ -17,6 +17,7 @@ import { changed, mark } from '../store';
 import { draw } from '../render';
 import { canvasAttrs } from '../projectSettings';
 import { COLOR_PRESETS, hasColor } from '../../core/color';
+import { FX_KF, fxKfKeys } from '../fxkf';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
@@ -28,7 +29,7 @@ import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
 
-export var KF_LABEL = { x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' };
+export var KF_LABEL = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
 
 /* エフェクトの一覧：[分類, [[id, 名前, 見本の色]...]] */
 export function fxLib() {
@@ -74,7 +75,7 @@ export function canKf(c) { return kfPropsOf(c).length > 0; }
 /** 選んでいるプロパティ（そのクリップで選べないものなら最初のもの） */
 export function curProp(c) { var L = kfPropsOf(c); return L.indexOf(S.kfProp) >= 0 ? S.kfProp : L[0] || 'scale'; }
 /** キーフレームを付けられるプロパティ（調整レイヤーは、範囲があるときの位置だけ） */
-export function kfPropsOf(c) { if (!c) return []; if (c.type === 'media' || c.type === 'title' && c.st !== 'credit') return KF_PROPS.slice(); if (c.type === 'adj' && ((c.maskW != null && c.maskW < 100) || (c.maskH != null && c.maskH < 100))) return ['x', 'y']; return []; }
+export function kfPropsOf(c) { if (!c) return []; if (c.type === 'media' || c.type === 'title' && c.st !== 'credit') return KF_PROPS.slice().concat(fxKfKeys(c)); if (c.type === 'adj' && ((c.maskW != null && c.maskW < 100) || (c.maskH != null && c.maskH < 100))) return ['x', 'y']; return []; }
 
 /* 左：エフェクトの一覧 */
 function libPanel(c) {

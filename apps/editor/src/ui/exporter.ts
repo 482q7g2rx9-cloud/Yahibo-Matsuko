@@ -14,6 +14,7 @@ import { draw } from './render';
 import { toast } from './menus';
 import { cubesReady, exportLuts } from './colorGL';
 import { hasKf } from '../core/keyframes';
+import { fxKfKeys } from './fxkf';
 import { decoImages, needsOrder } from './deco';
 import { colorOf } from '../core/color';
 import { srcDims } from './tracking';
@@ -67,7 +68,15 @@ export function titleImages(from,to,W,H,fps){var out=[];setNoPh(true);try{P.clip
     if(scroll){var sz={'小':.042,'中':.055,'大':.075}[c.sz||'中']||.055,lh=(c.fsz?Math.max(4,Math.round(H*c.fsz/1080)):Math.round(H*sz))*((c.lh||135)/100),bh=lh*String(c.label||'').split('\n').length;
       cv.height=Math.max(2,Math.ceil(bh));drawTitle(cv.getContext('2d'),W,H,ti,ti.t+ti.d*H/(H+bh));}
     /* 位置・拡大率・回転・不透明度も画像に入れる。キーフレームで動くテロップは動きなしで描き、FFmpeg がフレームごとに動かす */
-    else{cv.height=H;var cc=hasKf(c)?Object.assign({},c,{x:0,y:0,scale:100,rot:0,op:100,kf:null}):c,an=hasTitleAnim(c),d=an?animDur(c):[0,0,0];
+    else{cv.height=H;
+      /* エフェクト・文字サイズのキーフレーム（fxkf.ts）は残し、動きのキーフレームだけ外す（動きは FFmpeg が付ける） */
+      var xk=fxKfKeys(c),kf2=null;if(xk.length){kf2={};xk.forEach(function(k){kf2[k]=c.kf[k];});}
+      var cc=hasKf(c)?Object.assign({},c,{x:0,y:0,scale:100,rot:0,op:100,kf:kf2}):c,an=hasTitleAnim(c),d=an?animDur(c):[0,0,0];
+      /* エフェクト・文字サイズが時間で変わるテロップは、クリップの全部のフレームを画像にする */
+      if(xk.length){var fA=fpsNum(fps),a0=Math.round(c.start*fA),a1=Math.round(cEnd(c)*fA),all=[];
+        for(var q=a0;q<a1;q++){var vq=document.createElement('canvas');vq.width=W;vq.height=H;drawTitleClip(vq.getContext('2d'),W,H,cc,q/fA);all.push(vq.toDataURL('image/png'));}
+        drawTitleClip(cv.getContext('2d'),W,H,cc,c.start);
+        out.push({clip:c.id,png:cv.toDataURL('image/png'),scroll:false,animIn:all,animOut:[]});return;}
       drawTitleClip(cv.getContext('2d'),W,H,cc,c.start+d[0]);
       /* 登場・退場のアニメーション：動いている間のフレームを 1 枚ずつ画像にする（フレームの位置は書き出しと同じく、クリップの頭・終わりのフレームから数える） */
       if(an){var f=fpsNum(fps),fs0=Math.round(c.start*f),fe=Math.round(cEnd(c)*f),ni=Math.round(d[0]*f),no=Math.round(d[1]*f),frame=function(tt){var v=document.createElement('canvas');v.width=W;v.height=H;drawTitleClip(v.getContext('2d'),W,H,cc,tt);return v.toDataURL('image/png');};
