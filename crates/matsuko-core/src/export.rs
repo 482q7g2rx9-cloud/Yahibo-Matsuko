@@ -886,6 +886,28 @@ fn units_chain(
                     f.push_str(&pixel(&lens_blur(r, &t), alpha));
                 }
             }
+            // リサイズは、拡大率と同じくエフェクトのあと（下の rs_scale）に掛ける
+            "rsz" => {}
+            "flip" => {
+                if c.fl_on.unwrap_or(0.0) >= 0.5 {
+                    let mut v = vec![];
+                    if c.fl_h.unwrap_or(1.0) >= 0.5 {
+                        v.push("hflip");
+                    }
+                    if c.fl_v.unwrap_or(0.0) >= 0.5 {
+                        v.push("vflip");
+                    }
+                    if !v.is_empty() {
+                        f.push_str(&format!(",{}", v.join(",")));
+                    }
+                }
+            }
+            "loop" => {
+                if c.lp_on.unwrap_or(0.0) >= 0.5 {
+                    f.push_str(&image_loop(c, &t));
+                    alpha = true;
+                }
+            }
             "stShadow" => {
                 let (sh, m) = shadow_chain(c, st, &t);
                 f.push_str(&sh);
@@ -946,7 +968,36 @@ fn units_chain(
             }
         }
     }
+    // リサイズ（付いていれば）：エフェクトのあと、拡大率の前に、横・縦の倍率で大きさを変える（画面のプレビューと同じ）
+    let main = deco.map(|d| d.order.iter().any(|k| k == "rsz")).unwrap_or(false);
+    if main && c.rs_on.unwrap_or(0.0) >= 0.5 {
+        let (sw, sh) = (
+            (c.rs_w.unwrap_or(100.0) / 100.0).max(0.01),
+            (c.rs_h.unwrap_or(100.0) / 100.0).max(0.01),
+        );
+        if (sw - 1.0).abs() > 1e-6 || (sh - 1.0).abs() > 1e-6 {
+            f.push_str(&format!(
+                ",scale=w='max(2,trunc(iw*{sw:.6}/2)*2)':h='max(2,trunc(ih*{sh:.6}/2)*2)'"
+            ));
+        }
+    }
     (f, used)
+}
+
+/// 画像ループ：絵を 1/枚数 に縮めて（枚数＋1）×（枚数＋1）に敷き詰め、ずらしの分だけ回した位置から元の大きさに切り出す。
+/// 端数で大きさがずれないよう、元の絵の大きさ（透明な絵）に合わせて置く（画面の geoUnit と同じ並べ方）
+fn image_loop(c: &Clip, t: &str) -> String {
+    let n = c.lp_n.unwrap_or(2.0).round().clamp(1.0, 5.0) as usize;
+    let m = n + 1;
+    let (lx, ly) = (c.lp_x.unwrap_or(0.0) / 100.0, c.lp_y.unwrap_or(0.0) / 100.0);
+    let row = (0..m).map(|i| format!("[{t}h{i}]")).collect::<String>();
+    let col = (0..m).map(|i| format!("[{t}v{i}]")).collect::<String>();
+    // 小さい絵の幅・高さ（T・U）は、敷き詰めた絵の幅・高さ（iw・ih）の 1/(枚数＋1)。ずらしは元の絵（T×枚数）に対する %
+    let x = format!("mod(mod(-({lx:.6})*{n}*iw/{m},iw/{m})+iw/{m},iw/{m})");
+    let y = format!("mod(mod(-({ly:.6})*{n}*ih/{m},ih/{m})+ih/{m},ih/{m})");
+    format!(
+        ",format=rgba,split[{t}base0][{t}src];[{t}base0]colorchannelmixer=aa=0[{t}base];[{t}src]scale=w='max(1,trunc(iw/{n}))':h='max(1,trunc(ih/{n}))',split={m}{row};{row}hstack=inputs={m},split={m}{col};{col}vstack=inputs={m},crop=w='iw*{n}/{m}':h='ih*{n}/{m}':x='{x}':y='{y}'[{t}tile0];[{t}tile0][{t}base]scale2ref[{t}tile][{t}base2];[{t}base2][{t}tile]overlay=0:0:format=auto"
+    )
 }
 
 /// 放射ブラーで重ねる枚数（画面の RB_N と同じ）

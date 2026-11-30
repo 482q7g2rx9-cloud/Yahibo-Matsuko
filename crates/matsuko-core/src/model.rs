@@ -252,6 +252,40 @@ pub struct Clip {
     /// レンズブラー：半径（1080p の画面での px）
     #[serde(rename = "lbR", skip_serializing_if = "Option::is_none")]
     pub lb_r: Option<f64>,
+    /// リサイズ：付いているか（1）、幅・高さ（%）。拡大率と同じく、エフェクトのあとに掛ける
+    #[serde(rename = "rsOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    pub rs_on: Option<f64>,
+    #[serde(rename = "rsW", skip_serializing_if = "Option::is_none")]
+    pub rs_w: Option<f64>,
+    #[serde(rename = "rsH", skip_serializing_if = "Option::is_none")]
+    pub rs_h: Option<f64>,
+    /// 左右反転：付いているか（1）、左右（1）・上下（1）
+    #[serde(rename = "flOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    pub fl_on: Option<f64>,
+    #[serde(rename = "flH", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    pub fl_h: Option<f64>,
+    #[serde(rename = "flV", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    pub fl_v: Option<f64>,
+    /// 画像ループ：付いているか（1）、ずらし（絵の幅・高さに対する %）、枚数（1〜5）
+    #[serde(rename = "lpOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    pub lp_on: Option<f64>,
+    #[serde(rename = "lpX", skip_serializing_if = "Option::is_none")]
+    pub lp_x: Option<f64>,
+    #[serde(rename = "lpY", skip_serializing_if = "Option::is_none")]
+    pub lp_y: Option<f64>,
+    #[serde(rename = "lpN", skip_serializing_if = "Option::is_none")]
+    pub lp_n: Option<f64>,
+}
+
+/// 0/1 の印：数のほか、true/false・"1" でも受け取る（画面のチェックボックスの値）
+fn num_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
+    let v: Option<serde_json::Value> = serde::Deserialize::deserialize(d)?;
+    Ok(v.and_then(|v| match v {
+        serde_json::Value::Bool(b) => Some(if b { 1.0 } else { 0.0 }),
+        serde_json::Value::Number(n) => n.as_f64(),
+        serde_json::Value::String(s) => s.parse().ok(),
+        _ => None,
+    }))
 }
 
 impl Clip {

@@ -1744,3 +1744,114 @@ fn split_segments_with_changing_blur() {
     assert!(b[1] > 60, "終わりはぼける：{b:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn resize_flip_and_loop() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-geo", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("half.png");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=640x360,drawbox=x=0:y=0:w=320:h=360:color=red:t=fill",
+            "-frames:v",
+            "1",
+            &img.to_string_lossy(),
+        ],
+    );
+    let run = |key: &str, c: Clip, name: &str| -> PathBuf {
+        let project = Project {
+            v: 2,
+            media: vec![Media {
+                id: "h".into(),
+                n: "h".into(),
+                k: "画像".into(),
+                file: 1,
+                path: Some(img.to_string_lossy().into_owned()),
+                ..Default::default()
+            }],
+            tracks: vec![Track {
+                id: "V1".into(),
+                kind: TrackKind::Video,
+                h: 40.0,
+                ..Default::default()
+            }],
+            clips: vec![Clip {
+                id: "c".into(),
+                tr: "V1".into(),
+                kind: ClipType::Media,
+                m: Some("h".into()),
+                start: 0.0,
+                src_in: 0.0,
+                src_out: 1.0,
+                ..c
+            }],
+            ..Default::default()
+        };
+        let mut st = settings(0.0, 1.0);
+        st.decos.insert(
+            "c".into(),
+            Deco {
+                order: vec![key.into()],
+                ..Default::default()
+            },
+        );
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &st,
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        out
+    };
+    let px = |out: &Path, x: u32, y: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=2:2:{x}:{y},scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    // 左半分が赤、右半分が白の絵（640×360、画面いっぱい）
+    let red = |p: [u8; 3]| p[0] > 180 && p[1] < 90 && p[2] < 90;
+    let white = |p: [u8; 3]| p[0] > 200 && p[1] > 200 && p[2] > 200;
+    let black = |p: [u8; 3]| p[0] < 40 && p[1] < 40 && p[2] < 40;
+    // 左右反転：左が白、右が赤
+    let f = run("flip", Clip { fl_on: Some(1.0), fl_h: Some(1.0), ..Default::default() }, "flip.mp4");
+    assert!(white(px(&f, 100, 180)) && red(px(&f, 540, 180)), "左右反転：{:?} {:?}", px(&f, 100, 180), px(&f, 540, 180));
+    // 画像ループ 2 枚：幅 320 の絵が 2 つ並ぶ（赤 160・白 160・赤・白）
+    let l = run("loop", Clip { lp_on: Some(1.0), lp_n: Some(2.0), ..Default::default() }, "loop.mp4");
+    assert!(red(px(&l, 80, 180)) && white(px(&l, 240, 180)) && red(px(&l, 400, 180)) && white(px(&l, 560, 180)), "画像ループ：{:?} {:?} {:?} {:?}", px(&l, 80, 180), px(&l, 240, 180), px(&l, 400, 180), px(&l, 560, 180));
+    // 右へ 25%（160px）ずらす：x=80 は白（回ってきた右端）、x=240 は赤
+    let l2 = run("loop", Clip { lp_on: Some(1.0), lp_n: Some(2.0), lp_x: Some(25.0), ..Default::default() }, "loop2.mp4");
+    assert!(white(px(&l2, 80, 180)) && red(px(&l2, 240, 180)), "画像ループのずらし：{:?} {:?}", px(&l2, 80, 180), px(&l2, 240, 180));
+    // リサイズ：幅 50%。真ん中に 320×360（左右は黒）
+    let r = run("rsz", Clip { rs_on: Some(1.0), rs_w: Some(50.0), rs_h: Some(100.0), ..Default::default() }, "rsz.mp4");
+    assert!(black(px(&r, 100, 180)) && red(px(&r, 200, 180)) && white(px(&r, 420, 180)) && black(px(&r, 540, 180)), "リサイズ：{:?} {:?} {:?} {:?}", px(&r, 100, 180), px(&r, 200, 180), px(&r, 420, 180), px(&r, 540, 180));
+    let _ = std::fs::remove_dir_all(&dir);
+}

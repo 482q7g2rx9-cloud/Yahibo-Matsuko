@@ -16,7 +16,7 @@ import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
 import { fxEval } from './fxkf';
-import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad, borderPad } from './deco';
+import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad, borderPad, rsScale } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
 import { drawShape, shapeRect } from './shapes';
 
@@ -161,6 +161,8 @@ export function drawClip(cx,W,H,c,t){if(t==null)t=S.t.edit;c=fxEval(c,t);var m=M
     if(fb){E.idle.fb++;if(fb===E.thumbs[m.id])E.idle.thumb=(E.idle.thumb||0)+1;src=fb;w=fb.width||fb.naturalWidth;hh=fb.height||fb.naturalHeight;}}
   else if(w&&m.k==='映像'&&!E.playing)keepFrame(c.id,src,w,hh);
   if(!E.playing&&m.k==='映像'&&m.url)E.idle.frames++;
+  /* リサイズ（横・縦の倍率）：拡大率と同じく、エフェクトのあと・回転の前に掛ける（書き出しと同じ） */
+  var rsq=rsScale(c);if(rsq[0]!==1||rsq[1]!==1)cx.scale(rsq[0],rsq[1]);
   if(w){var s0=Math.min(W/w,H/hh),fw=w*s0,fh=hh*s0,dw=fw*sc,dh=fh*sc,off=E.noFx===c.id,cp=off?null:colorOf(c),fx=off?null:fxOf(c);
     /* 色補正（core/color.ts の LUT）とエフェクト（ぼかし・モザイク・周辺を暗く）。書き出しと同じく、100% の大きさで掛けてから拡大・縮小する */
     /* 色補正・エフェクト・スタイルを、エフェクトコントロールの順に 100% の大きさで掛ける（deco.ts の fxOrder。書き出しと同じ順）。
@@ -192,7 +194,7 @@ export var TST;
 /* テロップのクリップを描く：位置・拡大率・回転・不透明度は、動画のクリップと同じく画面の中心を基準にする */
 export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,align:c.align,runs:c.runs,t:c.start-c.in,d:Math.max(0.1,c.out)};}
 export function drawTitleClip(cx,W,H,c,t){c=fxEval(c,t==null?S.t.edit:t);var T0=t==null?S.t.edit:t,sc=Math.max(0,valueAt(c,'scale',T0))/100,op=Math.max(0,Math.min(1,valueAt(c,'op',T0)/100));
-  cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}cx.scale(sc,sc);cx.translate(-W/2,-H/2);
+  cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}var rsq=rsScale(c);cx.scale(sc*rsq[0],sc*rsq[1]);cx.translate(-W/2,-H/2);
   var ti=titleInfo(c);ti.anim=animAt(c,T0);
   /* エフェクト（縁取り・シャドー・グラデーション・色補正など）があれば、文字を画面の大きさの絵に描いてから、エフェクトの順に掛ける。
      書き出しのテロップの画像も、この描き方で作る */

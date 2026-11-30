@@ -42,6 +42,7 @@ export var DECO_DEF = {
   grOp: 0, grA: '#ff8a00', grB: '#6a00ff', grAng: 90, grT: 'linear', grX: 0, grY: 0, grS: 100, grAo: 100, grBo: 100,
   bvW: 0, bvL: 60,
   rbA: 0, rbX: 0, rbY: 0, lbR: 0,
+  rsOn: 0, rsW: 100, rsH: 100, flOn: 0, flH: 1, flV: 0, lpOn: 0, lpX: 0, lpY: 0, lpN: 2,
 };
 export function dv(c, k) { var v = c && c[k]; return v == null || v === '' ? DECO_DEF[k] : v; }
 export function hasOver(c) { return dv(c, 'bdW') > 0 || dv(c, 'grOp') > 0 || dv(c, 'bvW') > 0; }
@@ -49,7 +50,7 @@ export function hasMask(c) { return !!dv(c, 'mkS') || dv(c, 'cpL') > 0 || dv(c, 
 export function hasShadow(c) { return dv(c, 'shOp') > 0; }
 export function hasDeco(c) { return !!c && (hasOver(c) || hasMask(c) || hasShadow(c)); }
 /** 掛ける順を変えた・スタイルがある（書き出しに順を渡す） */
-export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length)); }
+export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length)); }
 
 function rgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); var v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 function rgba(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -60,7 +61,9 @@ function cached(key, make) { if (CACHE[key]) return CACHE[key]; var v = make(); 
 /* ---------- エフェクトの順番 ----------
    色補正（color）・ぼかし／モザイク（fxblur）・周辺を暗く（vig）・縁取り・グラデーション・凸エッジ・クリッピング・マスクは、
    c.fxOrder の順に掛ける（エフェクトコントロールでドラッグして変える）。モーションとシャドーは最後（拡大・回転のあと） */
-export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'mblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow'];
+/* 変形：リサイズ（rsz）は拡大率と同じくエフェクトのあと（モーションの段。engine.ts・書き出しの scale）に掛けるので、順番の欄には並ぶが絵の上では何もしない。
+   左右反転（flip）・画像ループ（loop）は、ほかのエフェクトと同じく順に掛ける（絵の大きさは変えない） */
+export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'mblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow', 'rsz', 'flip', 'loop'];
 export var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 export function styleOn(c, key) {
   return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
@@ -75,6 +78,9 @@ export function unitOn(c, key, colorOn) {
   /* モーションブラーは動き全体に掛かる（engine.ts の mbDraw）。順番の欄には並ぶが、絵の上では何もしない */
   if (u === 'mblur') return (+c.mb || 0) > 0;
   if (u === 'lblur') return (+c.lbR || 0) >= 0.5;
+  if (u === 'rsz') return !!+c.rsOn;
+  if (u === 'flip') return !!+c.flOn;
+  if (u === 'loop') return !!+c.lpOn;
   return styleOn(c, u);
 }
 /** 掛ける順（付いていないものも含む） */
@@ -167,7 +173,12 @@ export function applyUnit(buf, c0, key, k, title, rect) {
   var x = buf.getContext('2d'), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === 'stShadow') return shadowUnit(buf, x, c, k);
   if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
-  if (u === 'mblur') return;
+  if (u === 'mblur' || u === 'rsz') return;
+  if (u === 'flip' || u === 'loop') {
+    /* テロップは、文字のある範囲を中心に反転・敷き詰める（画面全体で反転すると、位置まで反対側へ動くため） */
+    if (title) { var bb = alphaBox(x, buf.width, buf.height); if (!bb) return; r = { x: bb[0], y: bb[1], w: bb[2], h: bb[3] }; }
+    return geoUnit(buf, x, c, u, r);
+  }
   if (u === 'rblur' || u === 'lblur') return blurUnit(buf, x, c, u, k, title, r);
   x.save();
   if (OVER_UNITS[u]) { var bp = u === 'stBorder' ? borderPad(c, k) : 0; x.globalCompositeOperation = 'source-over'; x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp); }
@@ -236,6 +247,28 @@ function blurUnit(buf, x, c, u, k, title, r) {
   x.restore();
   /* 映像・画像は、見える形（不透明度）は元のまま（書き出しと同じ。色だけぶらす） */
   if (!title) { x.save(); x.globalCompositeOperation = 'destination-in'; x.drawImage(BT, 0, 0); x.restore(); }
+}
+/* ---------- 左右反転・画像ループ（書き出しの hflip・vflip、タイルの並べ方と同じ） ---------- */
+/** リサイズの倍率 [横, 縦]（付いていなければ [1, 1]） */
+export function rsScale(c) { return c && +c.rsOn ? [Math.max(0.01, dv(c, 'rsW') / 100), Math.max(0.01, dv(c, 'rsH') / 100)] : [1, 1]; }
+/** 画像ループの枚数（1〜5） */
+export function loopN(c) { return Math.max(1, Math.min(5, Math.round(+dv(c, 'lpN') || 1))); }
+function geoUnit(buf, x, c, u, r) {
+  var w = buf.width, h = buf.height;
+  TMP = TMP || document.createElement('canvas'); if (TMP.width !== w || TMP.height !== h) { TMP.width = w; TMP.height = h; }
+  var t = TMP.getContext('2d'); t.clearRect(0, 0, w, h); t.drawImage(buf, 0, 0);
+  x.save(); x.clearRect(0, 0, w, h);
+  if (u === 'flip') {
+    var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    x.translate(cx, cy); x.scale(+dv(c, 'flH') ? -1 : 1, +dv(c, 'flV') ? -1 : 1); x.translate(-cx, -cy); x.drawImage(TMP, 0, 0);
+  } else {
+    /* 画像ループ：絵を 1/枚数 に縮めて敷き詰め、ずらし（絵の幅・高さに対する %）の分だけ、端から反対側へ回して動かす */
+    var N = loopN(c), T = r.w / N, U = r.h / N, mod = function (a, b) { return ((a % b) + b) % b; };
+    var sx = mod(-dv(c, 'lpX') / 100 * r.w, T), sy = mod(-dv(c, 'lpY') / 100 * r.h, U);
+    x.beginPath(); x.rect(r.x, r.y, r.w, r.h); x.clip();
+    for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) x.drawImage(TMP, r.x, r.y, r.w, r.h, r.x - sx + i * T, r.y - sy + j * U, T, U);
+  }
+  x.restore();
 }
 /** 縁取りの太さ（px、整数）：絵の外側に広げる分（書き出しの pad と同じ） */
 export function borderPad(c, k) { return Math.max(0, Math.round(dv(c, 'bdW') * k)); }
