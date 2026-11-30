@@ -1,0 +1,105 @@
+// @ts-nocheck
+/* ================================================================
+   トラックパッドの操作
+   - ピンチ（Chrome・Edge・Firefox・Windows の WebView では Ctrl＋ホイールとして届く。Mac の Safari・デスクトップ版では gesture イベント）：
+     タイムライン・エフェクトページのタイムライン・プレビューの拡大・縮小。画面全体の拡大は止める
+   - 2 本指スクロール：プレビューを拡大しているときは上下左右に動かす
+   - 2 本指で回す（Mac のデスクトップ版）：プレビューで選んでいるクリップを回転
+   プレビューの拡大は見るためだけ（書き出しには関係しない）。ダブルクリック・右下の倍率の表示を押すと全体表示に戻る
+   ================================================================ */
+import { S } from './state';
+import { zoomTo } from './editOps';
+import { fxZoom } from './pages/fx';
+import { AFTER, redrawProg } from './engine';
+import { rotGesture } from './canvasEdit';
+import { wheelPx, wheelZoom } from './wheel';
+
+/* ---------- プレビューの拡大 ----------
+   PV.z 倍率（1〜8）、PV.x・PV.y 真ん中からのずれ（画面の中の px）。プレビューの絵・上に重ねる絵（テロップ・枠）・トラッキングの絵に同じ変形をかける */
+var PV = { z: 1, x: 0, y: 0 };
+var MAXZ = 8;
+function mons() { return [].slice.call(document.querySelectorAll('.mon')).filter(function (m) { return m.querySelector('canvas[data-prog]'); }); }
+function clampPv(mon) {
+  if (PV.z <= 1.0001) { PV.z = 1; PV.x = 0; PV.y = 0; return; }
+  var cv = mon && mon.querySelector('canvas[data-prog]'); if (!cv) return;
+  var hw = cv.offsetWidth / 2, hh = cv.offsetHeight / 2;
+  PV.x = Math.max(-hw * (PV.z - 1), Math.min(hw * (PV.z - 1), PV.x));
+  PV.y = Math.max(-hh * (PV.z - 1), Math.min(hh * (PV.z - 1), PV.y));
+}
+export function applyPv() {
+  var tf = PV.z > 1.0001 ? 'translate(' + PV.x.toFixed(2) + 'px,' + PV.y.toFixed(2) + 'px) scale(' + PV.z.toFixed(4) + ')' : '';
+  var fresh = false;
+  mons().forEach(function (m) {
+    [].forEach.call(m.querySelectorAll('canvas[data-prog],canvas[data-progtop],canvas[data-trov]'), function (c) {
+      if (c.style.transform !== tf) { c.style.transformOrigin = '50% 50%'; c.style.transform = tf; fresh = true; }
+    });
+    var chip = m.querySelector('.pvz');
+    if (PV.z > 1.0001) {
+      if (!chip) { chip = document.createElement('button'); chip.className = 'pvz'; chip.type = 'button'; chip.setAttribute('aria-label', '全体表示に戻す'); chip.addEventListener('click', function (e) { e.stopPropagation(); resetPv(); }); m.appendChild(chip); }
+      var t = Math.round(PV.z * 100) + '%'; if (chip.textContent !== t) chip.textContent = t;
+    } else if (chip) chip.remove();
+  });
+  /* 描き直した画面に変形をかけ直したときは、上に重ねる絵をその細かさで描き直す */
+  if (fresh && PV.z > 1.0001) redraw();
+}
+export function resetPv() { PV.z = 1; PV.x = 0; PV.y = 0; applyPv(); redraw(); }
+/* 拡大すると上に重ねる絵の細かさが変わるので、描き直す */
+var RQ = 0;
+function redraw() { if (RQ) return; RQ = requestAnimationFrame(function () { RQ = 0; redrawProg(); }); }
+/** 画面の位置（clientX・Y）を中心に、f 倍する */
+function zoomPv(mon, f, cx, cy) {
+  var cv = mon.querySelector('canvas[data-prog]'); if (!cv) return;
+  var z0 = PV.z, z1 = Math.max(1, Math.min(MAXZ, z0 * f)); if (Math.abs(z1 - z0) < 1e-6) return;
+  /* 画面の座標 → 画面の中の px（#app の縮小を戻す）。canvas の真ん中を基準にする */
+  var r = mon.getBoundingClientRect(), k = r.width / Math.max(1, mon.offsetWidth);
+  var ox = cv.offsetLeft + cv.offsetWidth / 2, oy = cv.offsetTop + cv.offsetHeight / 2;
+  var ux = (cx - r.left) / k - ox, uy = (cy - r.top) / k - oy;
+  PV.x = ux - (ux - PV.x) * z1 / z0; PV.y = uy - (uy - PV.y) * z1 / z0; PV.z = z1;
+  clampPv(mon); applyPv(); redraw();
+}
+function panPv(mon, dx, dy) {
+  var r = mon.getBoundingClientRect(), k = r.width / Math.max(1, mon.offsetWidth);
+  PV.x -= dx / k; PV.y -= dy / k; clampPv(mon); applyPv();
+}
+
+/* ---------- ホイール（Ctrl＋ホイール＝ピンチ） ---------- */
+function onWheel(e) {
+  var mon = e.target.closest && e.target.closest('.mon');
+  if (mon && mon.querySelector('canvas[data-prog]')) {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomPv(mon, wheelZoom(e), e.clientX, e.clientY); return; }
+    if (PV.z > 1.0001) { e.preventDefault(); var dx = wheelPx(e, e.deltaX), dy = wheelPx(e, e.deltaY); if (e.shiftKey && !dx) { dx = dy; dy = 0; } panPv(mon, dx, dy); }
+    return;
+  }
+  /* ほかの所でのピンチ：画面全体を拡大しない（タイムラインはそれぞれの処理で拡大する） */
+  if (e.ctrlKey && !(e.target.closest && e.target.closest('[data-body],[data-rul],[data-fxar],[data-fxsb],[data-fxtl]'))) e.preventDefault();
+}
+
+/* ---------- Mac の Safari・デスクトップ版のピンチと回転（gesture イベント） ---------- */
+var G = null;
+function onGStart(e) {
+  e.preventDefault();
+  var t = e.target, mon = t.closest && t.closest('.mon');
+  G = { s: 1, mode: null, mon: mon && mon.querySelector('canvas[data-prog]') ? mon : null, tl: t.closest && t.closest('[data-body],[data-rul]'), fx: t.closest && t.closest('[data-fxar],[data-fxtl]'), x: e.clientX, y: e.clientY, rot: false };
+}
+function onGChange(e) {
+  e.preventDefault(); if (!G) return;
+  var f = e.scale / G.s; G.s = e.scale;
+  /* 回す動きが先に大きくなったら回転、そうでなければ拡大・縮小（両方が同時に動かないようにする） */
+  if (!G.mode) { if (G.mon && Math.abs(e.rotation) > 8 && rotGesture('start')) G.mode = 'rot'; else if (Math.abs(Math.log(e.scale)) > 0.04) G.mode = 'zoom'; else return; }
+  if (G.mode === 'rot') { rotGesture('move', e.rotation); return; }
+  if (G.mon) zoomPv(G.mon, f, G.x, G.y);
+  else if (G.tl) { var bd = document.querySelector('[data-body]'); if (!bd) return; var r = bd.getBoundingClientRect(), k = r.width / Math.max(1, bd.offsetWidth), at = ((G.x - r.left) / k + bd.scrollLeft) / (S.pps || 10); zoomTo((S.pps || 10) * f, at); }
+  else if (G.fx) { var ar = document.querySelector('[data-fxar]'); if (!ar) return; var r2 = ar.getBoundingClientRect(); fxZoom(f, Math.max(0, Math.min(1, (G.x - r2.left) / r2.width))); }
+}
+function onGEnd(e) { e.preventDefault(); if (G && G.mode === 'rot') rotGesture('end'); G = null; }
+
+export function init() {
+  addEventListener('wheel', onWheel, { passive: false });
+  addEventListener('gesturestart', onGStart, { passive: false });
+  addEventListener('gesturechange', onGChange, { passive: false });
+  addEventListener('gestureend', onGEnd, { passive: false });
+  /* 拡大中にダブルクリック：全体表示に戻す（テロップの文字を直し始めたときは除く） */
+  addEventListener('dblclick', function (e) { if (PV.z > 1.0001 && e.target.closest && e.target.closest('.mon') && !document.querySelector('.cvted')) resetPv(); });
+  /* 画面を描き直したら（新しい canvas になる）、同じ変形をかける */
+  AFTER.push(applyPv);
+}

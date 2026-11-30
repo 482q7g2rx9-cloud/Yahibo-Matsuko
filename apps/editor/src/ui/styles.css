@@ -611,3 +611,13 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 /* ボタンの文字はインスペクタの項目名と同じ色。乗せると明るくする */
 .b{color:var(--tx2)}
 .b:not(.on):not(.pri):hover{color:var(--tx)}
+
+/* エフェクトページのタイムライン：プロパティの行を上下に動かしたとき、目盛りの下に隠れるようにする */
+[data-fxtl] .tch,[data-fxtl] .ru,[data-fxtl] .rl{z-index:3}
+[data-fxtl] .phl,[data-fxtl] .phk{z-index:4}
+/* プレビューの拡大率（押すと全体表示に戻る） */
+.mon .pvz{position:absolute;right:8px;bottom:8px;z-index:5;height:22px;padding:0 8px;border:0;border-radius:11px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-variant-numeric:tabular-nums;cursor:pointer}
+.mon .pvz:hover{background:rgba(0,0,0,.8)}
+/* 端までスクロールしたときに、ブラウザの「戻る」や画面全体のバウンドを起こさない */
+html,body{overscroll-behavior:none}
+.scroll,[data-body],[data-heads]{overscroll-behavior:contain}

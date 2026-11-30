@@ -28,6 +28,7 @@ import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
+import { wheelPx, wheelZoom } from '../wheel';
 
 var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
 /* 行の名前：重ねたエフェクトの値（「重ねた鍵/値の鍵」）にも名前を付ける */
@@ -103,10 +104,10 @@ export function fxScroll(d) { var v = fxView(); v.o += d / v.z; fxView(); draw()
 function kfTimeline(c) {
   if (!c) return '<div class="tl" style="display:flex;align-items:center;justify-content:center"><span class="mu">クリップがありません</span></div>';
   /* 見えている範囲（拡大・スクロール）：S.fxv = { z 拡大率（1 でクリップ全体）, o 左端（クリップの長さに対する割合） } */
-  if (S.fxvC !== c.id) { S.fxv = { z: 1, o: 0 }; S.fxvC = c.id; }
+  if (S.fxvC !== c.id) { S.fxv = { z: 1, o: 0 }; S.fxvC = c.id; S.fxvy = 0; }
   var ca = c.start, cb = cEnd(c), clen = Math.max(0.01, cb - ca), vw = fxView(), a = ca + vw.o * clen, len = clen / vw.z, b = a + len;
   var pct = function (t) { return (t - a) / len * 100; };
-  var y = 36, hd = '<div class="hd tch" data-time="fx">' + tc(S.t.edit) + '</div>', ar = '', ru = '<div class="ru"></div>', props = kfPropsOf(c), cur = curProp(c);
+  var oy = S.fxvy || 0, y = 36 - oy, hd = '<div class="hd tch" data-time="fx">' + tc(S.t.edit) + '</div>', ar = '', ru = '<div class="ru"></div>', props = kfPropsOf(c), cur = curProp(c);
   for (var i = 0; i <= 4; i++) ru += '<div class="rl" style="left:' + (i * 25) + '%">' + tc(a + len * i / 4) + '</div>';
   props.forEach(function (p) {
     var on = p === cur, hgt = on ? 64 : 28, L = kfList(c, p) || [];
@@ -125,13 +126,14 @@ function kfTimeline(c) {
     });
     y += hgt + 4;
   });
+  var tot = y + oy - 36;
   if (!props.length) ar += '<div class="mu" style="position:absolute;left:16px;top:48px">このクリップにはキーフレームを付けられません</div>';
   var ph0 = pct(S.t.edit);
   var phs = 'left:' + ph0 + '%' + (ph0 < -0.01 || ph0 > 100.01 ? ';display:none' : '');
   ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div>';
   /* 下のスクロールバー（つまみの幅が見えている割合） */
   var sb = vw.z > 1.0001 ? '<div class="fxsb" data-fxsb><i style="left:' + (vw.o * 100) + '%;width:' + (100 / vw.z) + '%"></i></div>' : '';
-  return '<div class="tl" data-fxtl data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + '</div>' + sb + '</div>';
+  return '<div class="tl" data-fxtl data-h="' + tot + '" data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + '</div>' + sb + '</div>';
 }
 
 /* キーフレームの操作の列 */
@@ -223,12 +225,23 @@ function controls(c) {
 }
 
 /* 拡大・スクロール：Ctrl（Mac は ⌘）＋ホイールで拡大・縮小（ポインターの位置を中心に）。Shift＋ホイール・横のスクロールで左右に動かす */
+var WQ = 0;
 function onWheel(e) {
   if (S.page !== 'fx') return;
-  var ar = e.target.closest && e.target.closest('[data-fxar],[data-fxsb]'); if (!ar) return;
-  if (e.ctrlKey || e.metaKey) { e.preventDefault(); var r = ar.getBoundingClientRect(); fxZoom(e.deltaY < 0 ? 1.25 : 0.8, Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); return; }
-  var dx = e.shiftKey ? (e.deltaX || e.deltaY) : e.deltaX; if (!dx || fxView().z <= 1.0001) return;
-  e.preventDefault(); var w = ar.getBoundingClientRect().width || 1; fxScroll(dx / w);
+  var tl = e.target.closest && e.target.closest('[data-fxtl]'); if (!tl) return;
+  var ar = tl.querySelector('[data-fxar]'); if (!ar) return;
+  if (e.ctrlKey || e.metaKey) { e.preventDefault(); var r = ar.getBoundingClientRect(); fxZoom(wheelZoom(e), Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))); return; }
+  var dx = wheelPx(e, e.deltaX), dy = wheelPx(e, e.deltaY);
+  if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+  e.preventDefault();
+  /* 縦：プロパティの行を上下に（はみ出しているときだけ）。横：拡大しているときに左右に */
+  if (dy && Math.abs(dy) >= Math.abs(dx)) {
+    var tot = +tl.dataset.h || 0, vis = tl.clientHeight - 36 - (tl.querySelector('[data-fxsb]') ? 10 : 0), mx = Math.max(0, tot - vis), o = Math.max(0, Math.min(mx, (S.fxvy || 0) + dy / (tl.getBoundingClientRect().height / Math.max(1, tl.offsetHeight))));
+    if (o !== (S.fxvy || 0)) { S.fxvy = o; if (!WQ) WQ = requestAnimationFrame(function () { WQ = 0; draw(); }); }
+    return;
+  }
+  if (!dx || fxView().z <= 1.0001) return;
+  var w = ar.getBoundingClientRect().width || 1; fxScroll(dx / w);
 }
 /* スクロールバー：つまみを左右にドラッグ。バーの空いた所を押すと、そこへ動く */
 function onBarDown(e) {

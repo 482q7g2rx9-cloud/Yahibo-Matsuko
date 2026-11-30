@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { wheelPx, wheelZoom } from './wheel';
 import { placeTemplate, templateName } from './myTemplates';
 import { relabel } from './richText';
 import { SYS_PREFIX, canQueryLocalFonts, fontById, presetById, queryLocalFonts, systemFontsState } from './titleStyles';
@@ -66,7 +67,11 @@ export function pdEnd(e,ok){var d=PD;PD=null;if(!d||!d.on)return;var f=document.
 
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
 export function init(){
-document.addEventListener('wheel',function(e){var b=e.target.closest&&e.target.closest('[data-body],[data-rul]');if(!b||!(e.ctrlKey||e.metaKey))return;e.preventDefault();var bd=document.querySelector('[data-body]'),r=bd.getBoundingClientRect(),at=((e.clientX-r.left)/SCALE+bd.scrollLeft)/(S.pps||10);zoomTo((S.pps||10)*(e.deltaY<0?1.25:0.8),at);},{passive:false});
+/* タイムライン：Ctrl（⌘）＋ホイール・ピンチで拡大・縮小（ポインターの位置を中心に、動かした量に合わせてなめらかに）。
+   目盛りの上の縦スクロールは、左右に動かす */
+document.addEventListener('wheel',function(e){var b=e.target.closest&&e.target.closest('[data-body],[data-rul]');if(!b)return;var bd=document.querySelector('[data-body]');if(!bd)return;
+  if(!(e.ctrlKey||e.metaKey)){if(b.hasAttribute('data-rul')){var d=wheelPx(e,e.deltaX)||wheelPx(e,e.deltaY);if(d){e.preventDefault();bd.scrollLeft+=d;}}return;}
+  e.preventDefault();var r=bd.getBoundingClientRect(),k=r.width/Math.max(1,bd.offsetWidth),at=((e.clientX-r.left)/k+bd.scrollLeft)/(S.pps||10);zoomTo((S.pps||10)*wheelZoom(e),at);},{passive:false});
 document.addEventListener('scroll',function(e){var t=e.target;if(t&&t.matches&&t.matches('[data-body]')){S.tlx=t.scrollLeft;S.tly=t.scrollTop;syncTLScroll();}},true);
 PD=null;
 document.addEventListener('pointerdown',function(e){if(e.button!==0||!e.target.closest)return;

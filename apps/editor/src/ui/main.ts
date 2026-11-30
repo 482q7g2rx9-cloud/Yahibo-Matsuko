@@ -37,6 +37,7 @@ import { init as iCx } from './cxmenu';
 import { init as iMp } from './mediaPlayer';
 import { init as iCe } from './canvasEdit';
 import { init as iSpk } from './spectrum';
+import { init as iTp } from './trackpad';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -75,4 +76,5 @@ iCx();
 iMp();
 iCe();
 iSpk();
+iTp();
 i26();

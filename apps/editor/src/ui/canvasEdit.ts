@@ -282,3 +282,16 @@ export function init() {
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
 }
+
+/** Mac のトラックパッドの 2 本指の回転（trackpad.ts から）：'start' で選んでいるクリップを覚え（なければ false）、'move' で回した角度だけ回転、'end' で決める */
+var RG = null;
+export function rotGesture(phase, deg) {
+  if (phase === 'start') { if (!onPage() || ED) return false; var c = selClip(); if (!c) return false; RG = { c: c, r0: propVal(c, 'rot'), moved: false }; return true; }
+  if (!RG) return false;
+  if (phase === 'move') {
+    if (!RG.moved) { RG.moved = true; mark(); }
+    var r = RG.r0 + (deg || 0); r = ((r + 180) % 360 + 360) % 360 - 180;
+    setProp(RG.c.id, 'rot', +r.toFixed(1)); return true;
+  }
+  if (RG.moved) changed(); RG = null; return true;
+}
