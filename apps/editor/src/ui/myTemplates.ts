@@ -41,10 +41,10 @@ function thumbOf(c) {
 }
 
 /* 名前を入れるダイアログ（OK で fn(名前)） */
-function nameDlg(title, value, okLabel, fn) {
+export function nameDlg(title, value, okLabel, fn, max) {
   var d = document.getElementById('dlg');
   d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">' + h(title) + '</h2>' +
-    '<input class="inp" id="tplName" aria-label="テンプレートの名前" maxlength="40" style="width:100%;height:32px;margin:4px 0 16px" value="' + h(value) + '">' +
+    '<input class="inp" id="tplName" aria-label="' + h(title) + '" maxlength="' + (max || 40) + '" style="width:100%;height:32px;margin:4px 0 16px" value="' + h(value) + '">' +
     '<div class="row" style="gap:8px;justify-content:flex-end">' + btn('キャンセル', 'dlgNo', '', 'sec') + btn(okLabel, 'dlgOk', '', 'pri') + '</div></div>';
   d.hidden = false;
   var inp = document.getElementById('tplName');

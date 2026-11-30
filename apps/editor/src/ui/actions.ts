@@ -13,7 +13,7 @@ import { S } from './state';
 import { h, mmss, tc } from './util';
 import { IDB, changed, mark, redo, saveP, undo } from './store';
 import { openPicker } from './importWeb';
-import { HOST, JOBS, createProject, ensureProject, newProjectDlg, openProject, relink, saveNow } from './desktop';
+import { HOST, JOBS, createProject, ensureProject, newProjectDlg, openProject, projName, relink, saveNow } from './desktop';
 import { E, heads, progPlay, progStop, setProg } from './engine';
 import { REC, fxPlay, rec, setREC, srcPlay, srcSeek, stopAll } from './source';
 import { addTitle, addToTimeline, addTrack, carve, closeRange, copySel, delClips, delTrack, fitZoom, insPoint, insertSegs, linked, locked, pasteAt, primary, rm, selIds, splitAt, toggleLink, zoomTo } from './editOps';
@@ -23,7 +23,7 @@ import { newJob } from './pages/export';
 import { fxZoom } from './pages/fx';
 import { styleSelection, unstyleSelection } from './canvasEdit';
 import { instValue } from './fxkf';
-import { applyTemplate, createTemplate, deleteTemplate, renameTemplate } from './myTemplates';
+import { applyTemplate, createTemplate, deleteTemplate, nameDlg, renameTemplate } from './myTemplates';
 import { draw, go } from './render';
 import { applyDesign, ask, infoDlg, openCx, resetProject, toast } from './menus';
 import { KB, KEYMAP, loadKeys, saveKeys } from './keys';
@@ -167,6 +167,8 @@ ACT={
   trApply:function(v){applyTransition(v);},trDel:function(v){var c=C(v);if(!c||!c.xin)return;mark();delete c.xin;changed();},
   tSet:function(v){var i=v.indexOf('|'),k=v.slice(0,i),x=v.slice(i+1),L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&!locked(c);});if(!L.length)return;mark();L.forEach(function(c){c[k]=k==='weight'?+x:x;});changed();},
   tLookOff:function(){if(unstyleSelection())return toast('選んだ文字を全体と同じ見た目に戻しました');var L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&c.look;});if(!L.length)return;mark();L.forEach(function(c){delete c.look;delete c.lookId;});changed();toast('スタイルを外しました');},
+  /* プロジェクトの名前を変える（P.name。画面の上・ウインドウの名前・書き出しのファイル名に使う。デスクトップ版のフォルダーの名前は変えない） */
+  projRename:function(){var cur=projName()||(P.sample?D.title:'');nameDlg('プロジェクト名を変更',cur,'変更',function(name){if(name===cur)return;P.name=name;changed();toast('プロジェクト名を「'+name+'」にしました');},80);},
   psOpen:function(){openProjectSettings();},psTab:function(v){S.pstab=v;renderProjectSettings();},psSet:function(v){var i=v.indexOf('|');setPs(v.slice(0,i),v.slice(i+1));},psProxy:function(){rebuildProxies();},
   todo:function(){toast('この機能は、まだ使えません');}
 };

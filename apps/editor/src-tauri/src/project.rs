@@ -150,7 +150,7 @@ pub fn project_recent(app: AppHandle) -> Vec<Value> {
     read_recent(&app)
         .into_iter()
         .filter(|d| d.join(PROJECT_FILE).is_file())
-        .map(|d| json!({"dir": d.to_string_lossy(), "name": dir_name(&d)}))
+        .map(|d| json!({"dir": d.to_string_lossy(), "name": project_name(&d, None)}))
         .collect()
 }
 
@@ -170,7 +170,35 @@ pub async fn project_save(app: AppHandle, project: Value) -> Result<(), String> 
     let cur = state(&app)
         .current()
         .ok_or("プロジェクトが開かれていません")?;
-    write_project(&cur.dir, &project)
+    write_project(&cur.dir, &project)?;
+    // 名前を変えたときは、ウインドウの名前も合わせる
+    set_title(&app, &project_name(&cur.dir, Some(&project)));
+    Ok(())
+}
+
+/// プロジェクトの名前：project.json の name（画面で名前を変えたとき）、なければフォルダーの名前
+fn project_name(dir: &Path, project: Option<&Value>) -> String {
+    let from = |v: &Value| {
+        v.get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    match project {
+        Some(p) => from(p),
+        None => std::fs::read_to_string(dir.join(PROJECT_FILE))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| from(&v)),
+    }
+    .unwrap_or_else(|| dir_name(dir))
+}
+
+fn set_title(app: &AppHandle, name: &str) {
+    let _ = app
+        .get_webview_window("main")
+        .map(|w| w.set_title(&format!("{name} — Matsuko Editor")));
 }
 
 fn dir_name(d: &Path) -> String {
@@ -304,12 +332,11 @@ pub fn open_at(app: &AppHandle, path: &Path) -> Result<Opened, String> {
     }
     *st.project.lock().unwrap() = Some(open);
     push_recent(app, &dir);
-    let _ = app
-        .get_webview_window("main")
-        .map(|w| w.set_title(&format!("{} — Matsuko Editor", dir_name(&dir))));
+    let name = project_name(&dir, Some(&project));
+    set_title(app, &name);
     Ok(Opened {
         dir: dir.to_string_lossy().into_owned(),
-        name: dir_name(&dir),
+        name,
         project,
         missing,
     })

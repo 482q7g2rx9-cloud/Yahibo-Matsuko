@@ -636,3 +636,7 @@ html.touch .tl2 .ci.snd .fhd{width:18px;height:18px;opacity:1}
 html.touch .split{width:21px}html.touch .split.l{right:-11px}html.touch .split.r{left:-11px}
 html.touch .tl2 .trsz{height:14px}
 html.touch .kd::before{content:'';position:absolute;inset:-6px}
+
+/* 上の帯のプロジェクト名（押すと名前を変える） */
+.pjn{border:0;background:none;padding:2px 6px;margin:0 -6px;border-radius:4px;font-weight:500;color:var(--tx);cursor:pointer}
+.pjn:hover{background:var(--bg3)}

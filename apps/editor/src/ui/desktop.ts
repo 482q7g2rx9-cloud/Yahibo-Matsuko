@@ -23,7 +23,8 @@ import { ACT } from './actions';
 export var HOST;
 export var JOBS;/* 素材id → {thumb:p, peaks:p, proxy:p}（動いている作業の進み具合） */
 export var RECENT;
-export function projName(){return HOST&&HOST.project.current?HOST.project.current.name:null;}
+/** プロジェクトの名前：名前を変えていればその名前、なければ（デスクトップ版は）フォルダーの名前 */
+export function projName(){return P&&P.name?P.name:HOST&&HOST.project.current?HOST.project.current.name:null;}
 /* project.json に書く形。詳しい波形（wf）は大きいので、プロジェクトの cache/wave に置く（開くたびに読み直す） */
 export function forDisk(){return JSON.parse(JSON.stringify(P,function(k,v){return k==='url'||k==='loading'||k==='wf'?undefined:v;}));}
 /* プロジェクトがまだなければ「無題のプロジェクト」を書類フォルダーに作る（素材を読み込んだときなど） */

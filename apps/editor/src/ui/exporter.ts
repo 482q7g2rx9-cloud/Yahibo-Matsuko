@@ -27,7 +27,7 @@ export var VM;
 export var AM;
 export function supported(list){if(HOST)return list;if(!window.MediaRecorder||!MediaRecorder.isTypeSupported)return [];var seen={},o=[];list.forEach(function(x){try{if(!seen[x[0]]&&MediaRecorder.isTypeSupported(x[1])){seen[x[0]]=1;o.push(x);}}catch(e){}});return o;}
 /** 書き出すファイル名のもと：プロジェクト名（見本は「地元商店街」、名前のないブラウザ版は「無題のプロジェクト」）＋プリセットの後ろの部分（_最終版 など） */
-export function defFile(p){var base=P.sample?'地元商店街':(projName()||'無題のプロジェクト');return String(p.file||'').replace(/^地元商店街/,base)||base;}
+export function defFile(p){var base=projName()||(P.sample?'地元商店街':'無題のプロジェクト');return String(p.file||'').replace(/^地元商店街/,base)||base;}
 export function presetX(i){var p=D.presets[i],fm=supported(p.audio?AM:VM);return {fileAuto:true,file:defFile(p),res:p.res,fps:p.fps,br:p.br,au:p.au,audio:!!p.audio,fmt:fm.length?fm[0][0]:'—'};}
 export function xFmt(){var L=supported(S.x.audio?AM:VM);for(var i=0;i<L.length;i++)if(L[i][0]===S.x.fmt)return L[i];return L[0]||null;}
 export var num=numberIn;
