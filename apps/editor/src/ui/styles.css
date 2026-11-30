@@ -597,3 +597,9 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 /* キーフレームの選択（fx.ts） */
 .kd.sel svg polygon{fill:#ffd21f;stroke:#fff}
 .kfmq{position:absolute;z-index:5;border:1px solid var(--ac);background:rgba(74,163,255,.15);pointer-events:none}
+
+/* アセットの見本の音声波形（edit.ts の assetItem） */
+.asg .tb,.asl .tb{position:relative;overflow:hidden}
+.tb .tbw{position:absolute;inset:4px 0;pointer-events:none;display:flex}
+.tb .tbw>*{width:100%;height:100%}
+.asg .tb>span:not(.tbw){position:relative;z-index:1;text-shadow:0 0 3px rgba(0,0,0,.7)}
