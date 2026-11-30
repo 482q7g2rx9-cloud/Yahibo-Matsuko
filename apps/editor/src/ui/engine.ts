@@ -66,14 +66,21 @@ export function trPairs(){var out=[],pv=E.prevTr;
 export function pairAt(t,trid){var L=trPairs();for(var i=0;i<L.length;i++){var q=L[i];if((!trid||q.tr===trid)&&t>=q.w0-1e-9&&t<q.w1)return q;}return null;}
 /* 素材の中の位置（素材の長さの中に収める） */
 function srcClamp(m,lt){return Math.max(0,Math.min((m.d||1e9)-0.04,lt));}
-/* 再生中のずれ直し。位置を合わせ直す（currentTime を変える）と、そのたびに音が途切れるので、
-   - 合わせ直した直後・再生を始めた直後（読み込み中）は待つ
-   - 少しのずれ（0.5 秒まで）は、再生の速さを少しだけ変えて追いつかせる（音は途切れない）
-   - 大きくずれたときだけ合わせ直す */
-function driftFix(e,lt){var now=performance.now();if(e.seeking||e._grace&&now<e._grace){return;}
-  var d=lt-e.currentTime,ad=Math.abs(d);
-  if(ad>0.5){try{e.currentTime=lt;}catch(x){}e._grace=now+800;if(e.playbackRate!==1)e.playbackRate=1;return;}
-  var r=ad<0.03?1:d>0?1.04:0.96;if(e.playbackRate!==r){try{e.playbackRate=r;}catch(x){}}}
+/* 再生中のずれ直し。
+   音声の要素は、位置を合わせ直したり再生の速さを変えたりすると、そのたびに音が途切れる（iPad・Mac の Safari は特に）。
+   そこで、鳴っている音声を時計の基準にして、映像と再生ヘッドのほうを音に合わせる。音声の要素には、ずれが 1 秒を超えたとき以外さわらない。
+   currentTime は細かく動かないことがある（Safari）ので、ずれはならして（ema）見る */
+function driftFix(e,lt,master){var now=performance.now();if(e.seeking||e.paused||e._grace&&now<e._grace){e._ema=null;return;}
+  var d=lt-e.currentTime;e._ema=e._ema==null?d:e._ema*0.85+d*0.15;var ad=Math.abs(e._ema);
+  var seek=function(){try{e.currentTime=lt;}catch(x){}e._grace=now+1000;e._ema=null;};
+  if(e._audio){if(ad>1){seek();return;}
+    /* 時計の基準の音声：時計（E.t0）をずらして、音のほうに合わせる */
+    if(master){if(ad>0.04&&E.playing){E.t0+=e._ema*1000;e._ema=null;}return;}
+    /* ほかの音声：大きくずれたときだけ合わせ直す */
+    if(ad>0.35)seek();return;}
+  /* 映像（音は出ない）：大きなずれは合わせ直し、小さなずれは速さを少し変えて追いつかせる */
+  if(ad>0.5){seek();if(e.playbackRate!==1)e.playbackRate=1;return;}
+  var r=ad<0.04?1:e._ema>0?1.05:0.95;if(e.playbackRate!==r){try{e.playbackRate=r;}catch(x){}}}
 export function sync(t,play){var want={},near=[];
   P.clips.forEach(function(c){if(c.type!=='media')return;var m=M(c.m),tr=T(c.tr);if(!m||!m.url||m.loading||m.k==='画像'||!tr)return;
     var s=c.start,e=cEnd(c),a=tr.kind==='a';if(a?!audible(tr):(m.k!=='映像'||tr.hide))return;
@@ -86,11 +93,12 @@ export function sync(t,play){var want={},near=[];
     [q.a,q.b].forEach(function(c){var m=M(c.m);if(!m||!m.url||m.loading||m.k!=='映像')return;var raw=c.in+(t-c.start),lt=srcClamp(m,raw);
       /* 素材の外（頭より前・終わりより後ろ）は、端の絵で止めておく */
       want[c.id]={c:c,m:m,a:false,lt:lt,pre:Math.abs(lt-raw)>1e-3?1:0};});});
+  var master=null;
   Object.keys(want).forEach(function(id){var w=want[id],e=elFor(w.c,w.m,w.a);
     /* 音量（dB）とフェード。再生中は少しなめらかに変える */
     if(w.a){var lin=dbLin(w.c.vol)*(w.pre?0:fadeAt(w.c,t-w.c.start));if(e._g){var gg=e._g.gain;if(play&&E.ctx){try{gg.setTargetAtTime(lin,E.ctx.currentTime,0.015);}catch(x){gg.value=lin;}}else{if(gg.cancelScheduledValues&&E.ctx)gg.cancelScheduledValues(E.ctx.currentTime);gg.value=lin;}e.volume=1;}else e.volume=Math.min(1,lin);}
     if(w.pre){if(!e.paused)e.pause();if(Math.abs(e.currentTime-w.lt)>0.05&&!e.seeking){try{e.currentTime=w.lt;}catch(x){}}return;}
-    if(!play){seekTo(e,w.lt);if(e.playbackRate!==1)e.playbackRate=1;}else{e._want=null;driftFix(e,w.lt);}
+    if(!play){seekTo(e,w.lt);if(e.playbackRate!==1)e.playbackRate=1;e._ema=null;}else{e._want=null;var ms=w.a&&!master;if(ms)master=e;driftFix(e,w.lt,ms);}
     if(play&&e.paused){e._grace=performance.now()+800;var pr=e.play();if(pr&&pr.catch)pr.catch(function(){});}if(!play&&!e.paused)e.pause();});
   Object.keys(E.els).forEach(function(id){if(id in want)return;var e=E.els[id],c=C(id);if(!e.paused)e.pause();if(!c||Math.min(Math.abs(c.start-t),Math.abs(cEnd(c)-t))>30)dropEl(id);});}
 /* E.idle：止まっているとき（トラックバーを動かしているときなど）に映像を描いた回数と、絵がなく「読み込み中」を出した回数（fb は代わりに前の絵・サムネイルを出した回数） */

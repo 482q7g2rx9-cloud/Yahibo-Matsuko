@@ -8205,7 +8205,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 15:21"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 15:43"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11107,22 +11107,44 @@ function pairAt(t, trid) {
 function srcClamp(m, lt) {
   return Math.max(0, Math.min((m.d || 1e9) - 0.04, lt));
 }
-function driftFix(e, lt) {
+function driftFix(e, lt, master) {
   var now = performance.now();
-  if (e.seeking || e._grace && now < e._grace) {
+  if (e.seeking || e.paused || e._grace && now < e._grace) {
+    e._ema = null;
     return;
   }
-  var d = lt - e.currentTime, ad = Math.abs(d);
-  if (ad > 0.5) {
+  var d = lt - e.currentTime;
+  e._ema = e._ema == null ? d : e._ema * 0.85 + d * 0.15;
+  var ad = Math.abs(e._ema);
+  var seek = function() {
     try {
       e.currentTime = lt;
     } catch (x) {
     }
-    e._grace = now + 800;
+    e._grace = now + 1e3;
+    e._ema = null;
+  };
+  if (e._audio) {
+    if (ad > 1) {
+      seek();
+      return;
+    }
+    if (master) {
+      if (ad > 0.04 && E.playing) {
+        E.t0 += e._ema * 1e3;
+        e._ema = null;
+      }
+      return;
+    }
+    if (ad > 0.35) seek();
+    return;
+  }
+  if (ad > 0.5) {
+    seek();
     if (e.playbackRate !== 1) e.playbackRate = 1;
     return;
   }
-  var r = ad < 0.03 ? 1 : d > 0 ? 1.04 : 0.96;
+  var r = ad < 0.04 ? 1 : e._ema > 0 ? 1.05 : 0.95;
   if (e.playbackRate !== r) {
     try {
       e.playbackRate = r;
@@ -11158,6 +11180,7 @@ function sync$1(t, play) {
       want[c.id] = { c, m, a: false, lt, pre: Math.abs(lt - raw) > 1e-3 ? 1 : 0 };
     });
   });
+  var master = null;
   Object.keys(want).forEach(function(id) {
     var w = want[id], e = elFor(w.c, w.m, w.a);
     if (w.a) {
@@ -11190,9 +11213,12 @@ function sync$1(t, play) {
     if (!play) {
       seekTo(e, w.lt);
       if (e.playbackRate !== 1) e.playbackRate = 1;
+      e._ema = null;
     } else {
       e._want = null;
-      driftFix(e, w.lt);
+      var ms = w.a && !master;
+      if (ms) master = e;
+      driftFix(e, w.lt, ms);
     }
     if (play && e.paused) {
       e._grace = performance.now() + 800;
