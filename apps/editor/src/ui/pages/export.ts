@@ -2,7 +2,6 @@
 import { canvasAttrs, ps, seqWH } from '../projectSettings';
 // 画面本体（ブラウザ版から機械的に分けたもの）。型は少しずつ付けていく（docs/tauri-plan.md の M2）
 import { D } from '../data';
-import { fxKfKeys } from '../fxkf';
 import { M, P, progDur, uid } from '../project';
 import { S } from '../state';
 import { A, btn, h, ibtn, mb, mmss, ph, playBtn, sel, tc } from '../util';
@@ -16,8 +15,6 @@ import { counts } from '../scriptLink';
 
 /* ---- 出力 ---- */
 export function checks(){var o=[],d=progDur(),used={};P.clips.forEach(function(c){if(c.m)used[c.m]=1;});
-  /* デスクトップ版の書き出し：映像・画像のエフェクトのキーフレームは、まだ反映できない（最初の値のまま） */
-  if(HOST&&P.clips.some(function(c){return c.type==='media'&&fxKfKeys(c).length;}))o.push(['wn','エフェクトの動き','映像・画像のエフェクトのキーフレームは、書き出しでは最初の値のままになります']);
   if(!P.clips.length)o.push(['er','タイムライン','クリップがありません。編集ページかカットページで追加してください']);
   else o.push([Math.abs(d-480)<=15?'ok':'wn','尺',mmss(d)+'（目標 8:00）'+(Math.abs(d-480)<=15?'':d<480?'　目標より '+mmss(480-d)+' 短い':'　目標より '+mmss(d-480)+' 長い')]);
   if(S.x&&S.x.range==='イン点〜アウト点'){var rr=xRange();o.push(P.pin!=null||P.pout!=null?['ok','範囲',tc(rr[0])+' 〜 '+tc(rr[1])+'（'+mmss(rr[1]-rr[0])+'）']:['wn','範囲','イン点・アウト点がありません。編集ページで I・O キーを押して決めてください']);}

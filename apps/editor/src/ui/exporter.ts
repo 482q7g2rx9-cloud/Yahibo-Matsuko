@@ -14,7 +14,7 @@ import { draw } from './render';
 import { toast } from './menus';
 import { cubesReady, exportLuts } from './colorGL';
 import { hasKf } from '../core/keyframes';
-import { fxKfKeys } from './fxkf';
+import { fxEval, fxKfKeys } from './fxkf';
 import { decoImages, needsOrder } from './deco';
 import { colorOf } from '../core/color';
 import { srcDims } from './tracking';
@@ -83,12 +83,28 @@ export function titleImages(from,to,W,H,fps){var out=[];setNoPh(true);try{P.clip
         var ai=[],ao=[];for(var i=0;i<ni;i++)ai.push(frame((fs0+i)/f));for(var j=0;j<no;j++)ao.push(frame((fe-no+j)/f));
         out.push({clip:c.id,png:cv.toDataURL('image/png'),scroll:false,animIn:ai,animOut:ao});return;}}
     out.push({clip:c.id,png:cv.toDataURL('image/png'),scroll:scroll});});}finally{setNoPh(false);}return out;}
+/* ---------- 映像・画像のエフェクトのキーフレームを書き出しに入れる ----------
+   エフェクトの値が変わるクリップを、値が同じあいだごとの短いクリップに分け、それぞれにその時刻の値を入れる。
+   分けたクリップは同じ素材の続きなので、つなぐと元と同じ映像になる（動きのキーフレームは素材の秒なので、そのまま使える）。
+   分ける数は最大 150（それより細かく変わるときは、何フレームかごとに値を変える） */
+export function splitFxClips(clips,fps){var f=fpsNum(fps),out=[];
+  clips.forEach(function(c){var keys=c.type==='media'?fxKfKeys(c):[];if(!keys.length){out.push(c);return;}
+    var a0=Math.round(c.start*f),a1=Math.max(a0+1,Math.round(cEnd(c)*f)),n=a1-a0,step=Math.max(1,Math.ceil(n/150)),segs=[];
+    for(var q=a0;q<a1;q+=step){var T=(q+step/2)/f,e=fxEval(c,Math.min(T,cEnd(c)-1e-6)),v=keys.map(function(k){return +(+e[k]).toFixed(2);}),sig=v.join(',');
+      var last=segs[segs.length-1];if(last&&last.sig===sig)last.b=Math.min(a1,q+step);else segs.push({a:q,b:Math.min(a1,q+step),sig:sig,v:v});}
+    var motion={};if(c.kf)Object.keys(c.kf).forEach(function(k){if(keys.indexOf(k)<0)motion[k]=c.kf[k];});
+    segs.forEach(function(g,i){var t0=i?g.a/f:c.start,t1=i===segs.length-1?cEnd(c):g.b/f,o=JSON.parse(JSON.stringify(c));
+      keys.forEach(function(k,j){o[k]=g.v[j];});o.kf=Object.keys(motion).length?JSON.parse(JSON.stringify(motion)):undefined;if(!o.kf)delete o.kf;
+      o.id=c.id+'~s'+i;o.start=t0;o.in=c.in+(t0-c.start);o.out=c.in+(t1-c.start);
+      if(i)delete o.fin,delete o.xin;if(i<segs.length-1)delete o.fout;out.push(o);});});
+  return out;}
 export function deskStart(j){var set=j.set,wh=set.res.split('×'),W=+wh[0]||1920,H=+wh[1]||1080,to=set.to!=null?set.to:progDur();
-  var req={id:j.id,out:j.out,project:forDisk(),titles:[],width:W,height:H,fps:String(set.fps),from:set.from||0,to:to,audioOnly:!!set.audio,videoBitrate:Math.round(set.v||8e6),audioBitrate:Math.round(set.a||192e3),audioRate:ps().ar};
+  var proj=forDisk(),CL=set.audio?P.clips:splitFxClips(P.clips,set.fps);if(!set.audio)proj.clips=JSON.parse(JSON.stringify(CL));
+  var req={id:j.id,out:j.out,project:proj,titles:[],width:W,height:H,fps:String(set.fps),from:set.from||0,to:to,audioOnly:!!set.audio,videoBitrate:Math.round(set.v||8e6),audioBitrate:Math.round(set.a||192e3),audioRate:ps().ar};
   j.st='run';j.p=0;j.t0=Date.now();X={j:j,run:true,desk:true};draw();
   /* テロップのフォントを読み込んでから画像にする（読み込む前だと、ほかのフォントで描かれてしまう） */
   /* 色補正の LUT（プレビューと同じもの。読み込んだ LUT は読み終えてから） */
-  var inRange=P.clips.filter(function(c){return cEnd(c)>(set.from||0)&&c.start<to;});
+  var inRange=CL.filter(function(c){return cEnd(c)>(set.from||0)&&c.start<to;});
   Promise.all(P.clips.filter(function(c){return c.type==='title';}).map(function(c){return loadFont(c.font,c.weight);}).concat([set.audio?null:cubesReady(inRange)])).then(function(){req.titles=set.audio?[]:titleImages(set.from||0,to,W,H,set.fps);req.luts=set.audio?[]:exportLuts(inRange);
     /* スタイルの重ねる絵・見える範囲（書き出しの画面に合わせた 100% の大きさ。プレビューと同じ描き方） */
     req.decos=set.audio?[]:inRange.filter(function(c){return c.type==='media'&&needsOrder(c);}).map(function(c){var d=srcDims(c),s0=Math.min(W/d[0],H/d[1]),o=decoImages(c,d[0]*s0,d[1]*s0,H/1080,!!colorOf(c));o.clip=c.id;return o;});return HOST.export.start(req);}).catch(function(e){j.st='err';j.msg=String(e);X=null;draw();xNext();});}

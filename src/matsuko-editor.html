@@ -4920,15 +4920,56 @@ function titleImages(from, to, W2, H, fps) {
   }
   return out;
 }
+function splitFxClips(clips, fps) {
+  var f = fpsNum(fps), out = [];
+  clips.forEach(function(c) {
+    var keys = c.type === "media" ? fxKfKeys(c) : [];
+    if (!keys.length) {
+      out.push(c);
+      return;
+    }
+    var a0 = Math.round(c.start * f), a1 = Math.max(a0 + 1, Math.round(cEnd(c) * f)), n = a1 - a0, step = Math.max(1, Math.ceil(n / 150)), segs = [];
+    for (var q = a0; q < a1; q += step) {
+      var T2 = (q + step / 2) / f, e = fxEval(c, Math.min(T2, cEnd(c) - 1e-6)), v = keys.map(function(k) {
+        return +(+e[k]).toFixed(2);
+      }), sig = v.join(",");
+      var last2 = segs[segs.length - 1];
+      if (last2 && last2.sig === sig) last2.b = Math.min(a1, q + step);
+      else segs.push({ a: q, b: Math.min(a1, q + step), sig, v });
+    }
+    var motion = {};
+    if (c.kf) Object.keys(c.kf).forEach(function(k) {
+      if (keys.indexOf(k) < 0) motion[k] = c.kf[k];
+    });
+    segs.forEach(function(g, i) {
+      var t0 = i ? g.a / f : c.start, t1 = i === segs.length - 1 ? cEnd(c) : g.b / f, o = JSON.parse(JSON.stringify(c));
+      keys.forEach(function(k, j) {
+        o[k] = g.v[j];
+      });
+      o.kf = Object.keys(motion).length ? JSON.parse(JSON.stringify(motion)) : void 0;
+      if (!o.kf) delete o.kf;
+      o.id = c.id + "~s" + i;
+      o.start = t0;
+      o.in = c.in + (t0 - c.start);
+      o.out = c.in + (t1 - c.start);
+      if (i) delete o.fin, delete o.xin;
+      if (i < segs.length - 1) delete o.fout;
+      out.push(o);
+    });
+  });
+  return out;
+}
 function deskStart(j) {
   var set = j.set, wh = set.res.split("×"), W2 = +wh[0] || 1920, H = +wh[1] || 1080, to = set.to != null ? set.to : progDur();
-  var req = { id: j.id, out: j.out, project: forDisk(), titles: [], width: W2, height: H, fps: String(set.fps), from: set.from || 0, to, audioOnly: !!set.audio, videoBitrate: Math.round(set.v || 8e6), audioBitrate: Math.round(set.a || 192e3), audioRate: ps().ar };
+  var proj = forDisk(), CL = set.audio ? P.clips : splitFxClips(P.clips, set.fps);
+  if (!set.audio) proj.clips = JSON.parse(JSON.stringify(CL));
+  var req = { id: j.id, out: j.out, project: proj, titles: [], width: W2, height: H, fps: String(set.fps), from: set.from || 0, to, audioOnly: !!set.audio, videoBitrate: Math.round(set.v || 8e6), audioBitrate: Math.round(set.a || 192e3), audioRate: ps().ar };
   j.st = "run";
   j.p = 0;
   j.t0 = Date.now();
   X = { j, run: true, desk: true };
   draw();
-  var inRange = P.clips.filter(function(c) {
+  var inRange = CL.filter(function(c) {
     return cEnd(c) > (set.from || 0) && c.start < to;
   });
   Promise.all(P.clips.filter(function(c) {
@@ -5149,9 +5190,6 @@ function checks() {
   P.clips.forEach(function(c) {
     if (c.m) used[c.m] = 1;
   });
-  if (HOST && P.clips.some(function(c) {
-    return c.type === "media" && fxKfKeys(c).length;
-  })) o.push(["wn", "エフェクトの動き", "映像・画像のエフェクトのキーフレームは、書き出しでは最初の値のままになります"]);
   if (!P.clips.length) o.push(["er", "タイムライン", "クリップがありません。編集ページかカットページで追加してください"]);
   else o.push([Math.abs(d - 480) <= 15 ? "ok" : "wn", "尺", mmss(d) + "（目標 8:00）" + (Math.abs(d - 480) <= 15 ? "" : d < 480 ? "　目標より " + mmss(480 - d) + " 短い" : "　目標より " + mmss(d - 480) + " 長い")]);
   if (S.x && S.x.range === "イン点〜アウト点") {

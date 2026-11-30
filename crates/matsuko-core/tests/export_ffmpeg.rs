@@ -1654,3 +1654,93 @@ fn radial_and_lens_blur() {
     assert!(b[1] > 40 && b[1] < 235, "放射ブラーで境目がぼける：{b:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// エフェクトのキーフレーム：画面が分けた短いクリップ（同じ素材の続き・ぼかしの値が少しずつ違う）を、つないで書き出せる
+#[test]
+fn split_segments_with_changing_blur() {
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-split", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("half.png");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=640x360,drawbox=x=0:y=0:w=320:h=360:color=red:t=fill",
+            "-frames:v",
+            "1",
+            &img.to_string_lossy(),
+        ],
+    );
+    let seg = |i: usize, blur: f64| Clip {
+        id: format!("v~s{i}"),
+        tr: "V1".into(),
+        kind: ClipType::Media,
+        m: Some("h".into()),
+        start: i as f64 * 0.25,
+        src_in: i as f64 * 0.25,
+        src_out: (i + 1) as f64 * 0.25,
+        fx_blur: Some(blur),
+        ..Default::default()
+    };
+    let project = Project {
+        v: 2,
+        media: vec![Media {
+            id: "h".into(),
+            n: "h".into(),
+            k: "画像".into(),
+            file: 1,
+            path: Some(img.to_string_lossy().into_owned()),
+            ..Default::default()
+        }],
+        tracks: vec![Track {
+            id: "V1".into(),
+            kind: TrackKind::Video,
+            h: 40.0,
+            ..Default::default()
+        }],
+        clips: (0..4).map(|i| seg(i, i as f64 * 8.0)).collect(),
+        ..Default::default()
+    };
+    let out = dir.join("split.mp4");
+    let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+    export(
+        &ffmpeg,
+        &project,
+        &[],
+        &settings(0.0, 1.0),
+        &dir.join("w"),
+        &out,
+        &encs,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    // 最初のフレームはぼけていない（境目のすぐ横は赤）、最後のフレームはぼけている（境目のすぐ横が白みがかる）
+    let px = |n: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args([
+                "-vf",
+                &format!("select='eq(n,{n})',crop=2:2:314:180,scale=1:1"),
+                "-frames:v",
+                "1",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let (a, b) = (px(1), px(28));
+    assert!(a[1] < 40, "初めはくっきり：{a:?}");
+    assert!(b[1] > 60, "終わりはぼける：{b:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
