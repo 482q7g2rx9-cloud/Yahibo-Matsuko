@@ -90,11 +90,11 @@ export function titleImages(from,to,W,H,fps){var out=[];setNoPh(true);try{P.clip
 export function splitFxClips(clips,fps){var f=fpsNum(fps),out=[];
   clips.forEach(function(c){var keys=c.type==='media'?fxKfKeys(c):[];if(!keys.length){out.push(c);return;}
     var a0=Math.round(c.start*f),a1=Math.max(a0+1,Math.round(cEnd(c)*f)),n=a1-a0,step=Math.max(1,Math.ceil(n/150)),segs=[];
-    for(var q=a0;q<a1;q+=step){var T=(q+step/2)/f,e=fxEval(c,Math.min(T,cEnd(c)-1e-6)),v=keys.map(function(k){return +(+e[k]).toFixed(2);}),sig=v.join(',');
+    for(var q=a0;q<a1;q+=step){var T=(q+step/2)/f,e=fxEval(c,Math.min(T,cEnd(c)-1e-6)),v=keys.map(function(k){var i=k.indexOf('/'),x=i<0?e[k]:(e.fxx&&e.fxx[k.slice(0,i)]||{})[k.slice(i+1)];return +(+x).toFixed(2);}),sig=v.join(',');
       var last=segs[segs.length-1];if(last&&last.sig===sig)last.b=Math.min(a1,q+step);else segs.push({a:q,b:Math.min(a1,q+step),sig:sig,v:v});}
     var motion={};if(c.kf)Object.keys(c.kf).forEach(function(k){if(keys.indexOf(k)<0)motion[k]=c.kf[k];});
     segs.forEach(function(g,i){var t0=i?g.a/f:c.start,t1=i===segs.length-1?cEnd(c):g.b/f,o=JSON.parse(JSON.stringify(c));
-      keys.forEach(function(k,j){o[k]=g.v[j];});o.kf=Object.keys(motion).length?JSON.parse(JSON.stringify(motion)):undefined;if(!o.kf)delete o.kf;
+      keys.forEach(function(k,j){var i=k.indexOf('/');if(i<0)o[k]=g.v[j];else if(o.fxx&&o.fxx[k.slice(0,i)])o.fxx[k.slice(0,i)][k.slice(i+1)]=g.v[j];});o.kf=Object.keys(motion).length?JSON.parse(JSON.stringify(motion)):undefined;if(!o.kf)delete o.kf;
       o.id=c.id+'~s'+i;o.start=t0;o.in=c.in+(t0-c.start);o.out=c.in+(t1-c.start);
       if(i)delete o.fin,delete o.xin;if(i<segs.length-1)delete o.fout;out.push(o);});});
   return out;}

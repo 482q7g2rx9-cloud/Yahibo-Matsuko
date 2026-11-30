@@ -17,7 +17,7 @@ import { changed, mark } from '../store';
 import { draw } from '../render';
 import { canvasAttrs } from '../projectSettings';
 import { COLOR_PRESETS, hasColor } from '../../core/color';
-import { FX_KF, fxKfKeys } from '../fxkf';
+import { FX_KF, fxKfKeys, kfName } from '../fxkf';
 import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
@@ -29,7 +29,9 @@ import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, isVideoClip } from '../tracking';
 
-export var KF_LABEL = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
+var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
+/* 行の名前：重ねたエフェクトの値（「重ねた鍵/値の鍵」）にも名前を付ける */
+export var KF_LABEL = new Proxy(KF_BASE, { get: function (o, p) { return typeof p === 'string' ? kfName(p, o) : o[p]; } });
 
 /* エフェクトの一覧：[分類, [[id, 名前, 見本の色]...]] */
 export function fxLib() {

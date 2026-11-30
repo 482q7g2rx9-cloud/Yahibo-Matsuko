@@ -26,7 +26,7 @@ import { ANIM_DEF, TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { dv, hostById } from '../deco';
 import { SHAPES, isShape, shapeGallery, sv } from '../shapes';
 import { KF_PROPS, hasKf, kfIndex, setValue, srcTime, valueAt } from '../../core/keyframes';
-import { FX_KF } from '../fxkf';
+import { FX_KF, kfTarget } from '../fxkf';
 import { R } from './media';
 import { draw } from '../render';
 import { keyOf } from '../keys';
@@ -95,14 +95,15 @@ function titlePx(c){return c.fsz||TITLE_PX[c.sz||'中']||59;}
 function ringVal(c,n){var L=rings(c),r=L[n];if(!r)return 0;var prev=n>0?L[n-1].s[1]:0;return +((r.s[1]-prev)/2*titlePx(c)).toFixed(1);}
 function setRing(c,n,v){var L=rings(c);if(!L[n])return;var vis=L.map(function(r,i){return (r.s[1]-(i>0?L[i-1].s[1]:0))/2;});vis[n]=Math.max(0,v)/titlePx(c);var acc=0;L.forEach(function(r,i){acc+=vis[i]*2;c.look.strokes[r.i]=[r.s[0],+acc.toFixed(4)];});}
 export function ringRows(c){var L=rings(c);if(!L.length)return '';if(L.length===1)return numRow('ふちの太さ',c,'bw1');return numRow('内側のふちの太さ',c,'bw1')+numRow('外側のふちの太さ',c,'bw2');}
-export function propVal(c,key){if(key==='bw1'||key==='bw2')return ringVal(c,key==='bw1'?0:1);if(c.kf&&(KF_PROPS.indexOf(key)>=0||c.kf[key]))return +valueAt(c,key,S.t.edit).toFixed(3);if(key.slice(0,2)==='cc'&&key!=='ccLutAmt'&&c.type==='adj'){var cp=colorOf(c);return cp&&cp[key]!=null?cp[key]:0;}if(key==='xd')return c.xin&&c.xin.d||1;if(key==='fsz'&&c.fsz==null)return TITLE_PX[c.sz||'中']||59;if(key==='spSz')return Math.max(sv(c,'spW'),sv(c,'spH'));return c[key]==null?PROPS[key].def:c[key];}
+export function propVal(c,key){if(key==='bw1'||key==='bw2')return ringVal(c,key==='bw1'?0:1);if(String(c.id).indexOf('::')>0){var tq=kfTarget(c,key);if(tq.clip&&tq.clip.kf&&tq.clip.kf[tq.k])return +valueAt(tq.clip,tq.k,S.t.edit).toFixed(3);}if(c.kf&&(KF_PROPS.indexOf(key)>=0||c.kf[key]))return +valueAt(c,key,S.t.edit).toFixed(3);if(key.slice(0,2)==='cc'&&key!=='ccLutAmt'&&c.type==='adj'){var cp=colorOf(c);return cp&&cp[key]!=null?cp[key]:0;}if(key==='xd')return c.xin&&c.xin.d||1;if(key==='fsz'&&c.fsz==null)return TITLE_PX[c.sz||'中']||59;if(key==='spSz')return Math.max(sv(c,'spW'),sv(c,'spH'));return c[key]==null?PROPS[key].def:c[key];}
 export function propPct(key,v){var p=PROPS[key];return Math.max(0,Math.min(100,(v-p.min)/(p.max-p.min)*100));}
 export function propTxt(key,v){return (+v).toFixed(PROPS[key].dec);}
 export function numRow(label,c,key){var p=PROPS[key],v=propVal(c,key),id=c.id;
   /* ◇：モーション（位置・拡大率・回転・不透明度）は、再生ヘッドの位置にキーフレームを置く・消す。キーフレームがあれば色を付ける */
   /* ◇：動きのほか、エフェクトや文字サイズの値にも付けられる（fxkf.ts。重ねた 2 つ目からのエフェクトの値は除く） */
-  var kp=(KF_PROPS.indexOf(key)>=0&&(c.type==='media'||c.type==='title'&&c.st!=='credit'||c.type==='adj'&&(key==='x'||key==='y')))||(!!FX_KF[key]&&String(c.id).indexOf('::')<0&&(c.type==='media'||c.type==='title'&&c.st!=='credit')),at=kp&&kfIndex(c,key,srcTime(c,S.t.edit))>=0,any=kp&&hasKf(c,key);
-  return '<div class="pr">'+(kp?'<button class="kf'+(any?' has':'')+'" aria-label="'+label+'のキーフレームを追加／削除" title="キーフレームを追加／削除" aria-pressed="'+at+'"'+A('kfTog',id+'|'+key)+'>'+(at||!any?diamond(at):'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="none" stroke="var(--ac)" stroke-width="1.6"/></svg>')+'</button>':'<span class="kf" aria-hidden="true"></span>')+'<span class="t2">'+label+'</span>'+
+  /* 重ねた 2 つ目からのエフェクトは、クリップに「重ねた鍵/値の鍵」で持つ（kfTarget） */
+  var tg=kfTarget(c,key),tc0=tg.clip,kp=!!tc0&&((KF_PROPS.indexOf(key)>=0&&(c.type==='media'||c.type==='title'&&c.st!=='credit'||c.type==='adj'&&(key==='x'||key==='y')))||(!!FX_KF[key]&&(tc0.type==='media'||tc0.type==='title'&&tc0.st!=='credit'))),at=kp&&kfIndex(tc0,tg.k,srcTime(tc0,S.t.edit))>=0,any=kp&&hasKf(tc0,tg.k);
+  return '<div class="pr">'+(kp?'<button class="kf'+(any?' has':'')+'" aria-label="'+label+'のキーフレームを追加／削除" title="キーフレームを追加／削除" aria-pressed="'+at+'"'+A('kfTog',(tc0?tc0.id:id)+'|'+tg.k)+'>'+(at||!any?diamond(at):'<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="none" stroke="var(--ac)" stroke-width="1.6"/></svg>')+'</button>':'<span class="kf" aria-hidden="true"></span>')+'<span class="t2">'+label+'</span>'+
     '<input type="range" class="rg" min="'+p.min+'" max="'+p.max+'" step="'+p.step+'" value="'+v+'" style="--p:'+propPct(key,v)+'%" data-in="cp" data-k="'+key+'" data-cid="'+id+'" aria-label="'+label+'">'+
     '<span class="stp"><button aria-label="'+label+'を減らす"'+A('cstep',id+'|'+key+'|-1')+'>'+TRI.l+'</button><button aria-label="'+label+'を増やす"'+A('cstep',id+'|'+key+'|1')+'>'+TRI.r+'</button></span>'+
     '<span class="v hot" tabindex="0" role="spinbutton" aria-label="'+label+'" aria-valuenow="'+v+'" aria-valuemin="'+p.min+'" aria-valuemax="'+p.max+'" data-hot data-k="'+key+'" data-cid="'+id+'" title="左右にドラッグで増減、クリックで入力">'+propTxt(key,v)+'<small>'+p.unit+'</small></span></div>';}
@@ -118,7 +119,8 @@ export function setProp(cid,key,v){var c=hostById(cid),p=PROPS[key];if(!c||!p||i
     ['spSz','spW','spH'].forEach(function(k2){var v2=propVal(c,k2);[].forEach.call(document.querySelectorAll('[data-k="'+k2+'"][data-cid="'+cid+'"]'),function(x){if(x.tagName==='INPUT'&&x.type==='range'){x.value=v2;x.style.setProperty('--p',propPct(k2,v2)+'%');}else if(x.hasAttribute('data-hot')){x.firstChild.nodeValue=propTxt(k2,v2);x.setAttribute('aria-valuenow',v2);}});});
     redrawProg();saveP();return;}
   /* モーションにキーフレームがあれば、再生ヘッドの位置のキーフレームの値にする */
-  if(KF_PROPS.indexOf(key)>=0||(c.kf&&c.kf[key]))setValue(c,key,S.t.edit,v);else c[key]=v;
+  var tgs=String(cid).indexOf('::')>0?kfTarget({id:cid},key):null;
+  if(tgs&&tgs.clip&&tgs.clip.kf&&tgs.clip.kf[tgs.k])setValue(tgs.clip,tgs.k,S.t.edit,v);else if(KF_PROPS.indexOf(key)>=0||(c.kf&&c.kf[key]))setValue(c,key,S.t.edit,v);else c[key]=v;
   [].forEach.call(document.querySelectorAll('[data-k="'+key+'"][data-cid="'+cid+'"]'),function(x){if(x.tagName==='INPUT'&&x.type==='range'){x.value=v;x.style.setProperty('--p',propPct(key,v)+'%');}else if(x.hasAttribute('data-hot')){x.firstChild.nodeValue=propTxt(key,v);x.setAttribute('aria-valuenow',v);}});
   redrawProg();saveP();if(key==='vol'||key==='fin'||key==='fout'){sync(S.t.edit,E.playing);drawTL();}}
 /* 数値をクリックしたときの入力欄 */

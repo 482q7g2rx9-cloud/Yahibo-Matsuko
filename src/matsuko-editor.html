@@ -3818,11 +3818,39 @@ function fxKfKeys(c) {
 function fxEval(c, T2) {
   var keys = fxKfKeys(c);
   if (!keys.length) return c;
-  var o = Object.assign({}, c);
+  var o = Object.assign({}, c), fx = null;
   keys.forEach(function(k) {
-    o[k] = valueAt(c, k, T2);
+    var v = valueAt(c, k, T2), i = k.indexOf("/");
+    if (i < 0) {
+      o[k] = v;
+      return;
+    }
+    var inst = k.slice(0, i), pk = k.slice(i + 1);
+    if (!c.fxx || !c.fxx[inst]) return;
+    if (!fx) {
+      fx = Object.assign({}, c.fxx);
+      o.fxx = fx;
+    }
+    fx[inst] = Object.assign({}, fx[inst]);
+    fx[inst][pk] = v;
   });
   return o;
+}
+function kfTarget(host, key) {
+  var id = String(host && host.id || ""), i = id.indexOf("::");
+  if (i < 0) return { clip: host, k: key };
+  return { clip: C(id.slice(0, i)), k: id.slice(i + 2) + "/" + key };
+}
+function kfName(p, base) {
+  var i = String(p).indexOf("/");
+  if (i < 0) return base && base[p] || FX_KF[p] || p;
+  var n = p.slice(0, i).split("~")[1], pk = p.slice(i + 1);
+  return (FX_KF[pk] || pk) + " " + (n || "");
+}
+function instValue(c, k) {
+  var i = k.indexOf("/");
+  var o = c.fxx && c.fxx[k.slice(0, i)];
+  return o ? o[k.slice(i + 1)] : null;
 }
 var MULTI = { rblur: 1, lblur: 1, fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
 function baseOf(key) {
@@ -4931,7 +4959,8 @@ function splitFxClips(clips, fps) {
     var a0 = Math.round(c.start * f), a1 = Math.max(a0 + 1, Math.round(cEnd(c) * f)), n = a1 - a0, step = Math.max(1, Math.ceil(n / 150)), segs = [];
     for (var q = a0; q < a1; q += step) {
       var T2 = (q + step / 2) / f, e = fxEval(c, Math.min(T2, cEnd(c) - 1e-6)), v = keys.map(function(k) {
-        return +(+e[k]).toFixed(2);
+        var i = k.indexOf("/"), x = i < 0 ? e[k] : (e.fxx && e.fxx[k.slice(0, i)] || {})[k.slice(i + 1)];
+        return +(+x).toFixed(2);
       }), sig = v.join(",");
       var last2 = segs[segs.length - 1];
       if (last2 && last2.sig === sig) last2.b = Math.min(a1, q + step);
@@ -4944,7 +4973,9 @@ function splitFxClips(clips, fps) {
     segs.forEach(function(g, i) {
       var t0 = i ? g.a / f : c.start, t1 = i === segs.length - 1 ? cEnd(c) : g.b / f, o = JSON.parse(JSON.stringify(c));
       keys.forEach(function(k, j) {
-        o[k] = g.v[j];
+        var i2 = k.indexOf("/");
+        if (i2 < 0) o[k] = g.v[j];
+        else if (o.fxx && o.fxx[k.slice(0, i2)]) o.fxx[k.slice(0, i2)][k.slice(i2 + 1)] = g.v[j];
       });
       o.kf = Object.keys(motion).length ? JSON.parse(JSON.stringify(motion)) : void 0;
       if (!o.kf) delete o.kf;
@@ -5448,7 +5479,10 @@ function fxApply(c, id) {
   else if (id.indexOf("to:") === 0) c.tout = { k: id.slice(3), d: c.tout && c.tout.d || 0.6 };
   changed();
 }
-var KF_LABEL = Object.assign({ x: "位置 X", y: "位置 Y", scale: "拡大率", rot: "回転", op: "不透明度" }, FX_KF);
+var KF_BASE = Object.assign({ x: "位置 X", y: "位置 Y", scale: "拡大率", rot: "回転", op: "不透明度" }, FX_KF);
+var KF_LABEL = new Proxy(KF_BASE, { get: function(o, p) {
+  return typeof p === "string" ? kfName(p, o) : o[p];
+} });
 function fxLib() {
   return [
     ["色補正", COLOR_PRESETS.map(function(p) {
@@ -7554,7 +7588,12 @@ function init$j() {
       var a = v.split("|"), c = C(a[0]);
       if (!c) return;
       mark();
-      if (KF_PROPS.indexOf(a[1]) < 0 && c[a[1]] == null) c[a[1]] = propVal(c, a[1]);
+      if (KF_PROPS.indexOf(a[1]) < 0 && c[a[1]] == null) {
+        if (a[1].indexOf("/") > 0) {
+          var iv = instValue(c, a[1]), pk = a[1].split("/")[1];
+          c[a[1]] = iv != null ? +iv : PROPS[pk] ? PROPS[pk].def : 0;
+        } else c[a[1]] = propVal(c, a[1]);
+      }
       toggleKf(c, a[1], S.t.edit);
       S.kfProp = a[1];
       changed();
@@ -9163,6 +9202,10 @@ function ringRows(c) {
 }
 function propVal(c, key) {
   if (key === "bw1" || key === "bw2") return ringVal(c, key === "bw1" ? 0 : 1);
+  if (String(c.id).indexOf("::") > 0) {
+    var tq = kfTarget(c, key);
+    if (tq.clip && tq.clip.kf && tq.clip.kf[tq.k]) return +valueAt(tq.clip, tq.k, S.t.edit).toFixed(3);
+  }
   if (c.kf && (KF_PROPS.indexOf(key) >= 0 || c.kf[key])) return +valueAt(c, key, S.t.edit).toFixed(3);
   if (key.slice(0, 2) === "cc" && key !== "ccLutAmt" && c.type === "adj") {
     var cp = colorOf(c);
@@ -9182,8 +9225,8 @@ function propTxt(key, v) {
 }
 function numRow(label, c, key) {
   var p = PROPS[key], v = propVal(c, key), id = c.id;
-  var kp = KF_PROPS.indexOf(key) >= 0 && (c.type === "media" || c.type === "title" && c.st !== "credit" || c.type === "adj" && (key === "x" || key === "y")) || !!FX_KF[key] && String(c.id).indexOf("::") < 0 && (c.type === "media" || c.type === "title" && c.st !== "credit"), at = kp && kfIndex(c, key, srcTime(c, S.t.edit)) >= 0, any = kp && hasKf(c, key);
-  return '<div class="pr">' + (kp ? '<button class="kf' + (any ? " has" : "") + '" aria-label="' + label + 'のキーフレームを追加／削除" title="キーフレームを追加／削除" aria-pressed="' + at + '"' + A("kfTog", id + "|" + key) + ">" + (at || !any ? diamond(at) : '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="none" stroke="var(--ac)" stroke-width="1.6"/></svg>') + "</button>" : '<span class="kf" aria-hidden="true"></span>') + '<span class="t2">' + label + '</span><input type="range" class="rg" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" value="' + v + '" style="--p:' + propPct(key, v) + '%" data-in="cp" data-k="' + key + '" data-cid="' + id + '" aria-label="' + label + '"><span class="stp"><button aria-label="' + label + 'を減らす"' + A("cstep", id + "|" + key + "|-1") + ">" + TRI.l + '</button><button aria-label="' + label + 'を増やす"' + A("cstep", id + "|" + key + "|1") + ">" + TRI.r + '</button></span><span class="v hot" tabindex="0" role="spinbutton" aria-label="' + label + '" aria-valuenow="' + v + '" aria-valuemin="' + p.min + '" aria-valuemax="' + p.max + '" data-hot data-k="' + key + '" data-cid="' + id + '" title="左右にドラッグで増減、クリックで入力">' + propTxt(key, v) + "<small>" + p.unit + "</small></span></div>";
+  var tg = kfTarget(c, key), tc0 = tg.clip, kp = !!tc0 && (KF_PROPS.indexOf(key) >= 0 && (c.type === "media" || c.type === "title" && c.st !== "credit" || c.type === "adj" && (key === "x" || key === "y")) || !!FX_KF[key] && (tc0.type === "media" || tc0.type === "title" && tc0.st !== "credit")), at = kp && kfIndex(tc0, tg.k, srcTime(tc0, S.t.edit)) >= 0, any = kp && hasKf(tc0, tg.k);
+  return '<div class="pr">' + (kp ? '<button class="kf' + (any ? " has" : "") + '" aria-label="' + label + 'のキーフレームを追加／削除" title="キーフレームを追加／削除" aria-pressed="' + at + '"' + A("kfTog", (tc0 ? tc0.id : id) + "|" + tg.k) + ">" + (at || !any ? diamond(at) : '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" fill="none" stroke="var(--ac)" stroke-width="1.6"/></svg>') + "</button>" : '<span class="kf" aria-hidden="true"></span>') + '<span class="t2">' + label + '</span><input type="range" class="rg" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" value="' + v + '" style="--p:' + propPct(key, v) + '%" data-in="cp" data-k="' + key + '" data-cid="' + id + '" aria-label="' + label + '"><span class="stp"><button aria-label="' + label + 'を減らす"' + A("cstep", id + "|" + key + "|-1") + ">" + TRI.l + '</button><button aria-label="' + label + 'を増やす"' + A("cstep", id + "|" + key + "|1") + ">" + TRI.r + '</button></span><span class="v hot" tabindex="0" role="spinbutton" aria-label="' + label + '" aria-valuenow="' + v + '" aria-valuemin="' + p.min + '" aria-valuemax="' + p.max + '" data-hot data-k="' + key + '" data-cid="' + id + '" title="左右にドラッグで増減、クリックで入力">' + propTxt(key, v) + "<small>" + p.unit + "</small></span></div>";
 }
 function motionForm(c) {
   return numRow("位置 X", c, "x") + numRow("位置 Y", c, "y") + numRow("拡大率", c, "scale") + numRow("回転", c, "rot") + numRow("不透明度", c, "op") + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn("元に戻す", "mreset", c.id, "s") + "</div>";
@@ -9238,7 +9281,9 @@ function setProp(cid, key, v) {
     saveP();
     return;
   }
-  if (KF_PROPS.indexOf(key) >= 0 || c.kf && c.kf[key]) setValue(c, key, S.t.edit, v);
+  var tgs = String(cid).indexOf("::") > 0 ? kfTarget({ id: cid }, key) : null;
+  if (tgs && tgs.clip && tgs.clip.kf && tgs.clip.kf[tgs.k]) setValue(tgs.clip, tgs.k, S.t.edit, v);
+  else if (KF_PROPS.indexOf(key) >= 0 || c.kf && c.kf[key]) setValue(c, key, S.t.edit, v);
   else c[key] = v;
   [].forEach.call(document.querySelectorAll('[data-k="' + key + '"][data-cid="' + cid + '"]'), function(x) {
     if (x.tagName === "INPUT" && x.type === "range") {

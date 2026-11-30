@@ -3,9 +3,10 @@
    エフェクト・テロップの値のキーフレーム（位置・拡大率・回転・不透明度のほかに）
    キーフレームの持ち方は動きと同じ（c.kf[鍵] = [{ t 素材の秒, v 値, e 変わり方 }]）。
    描くときは、その時刻の値を入れたクリップの写し（fxEval）で描く。
-   重ねた 2 つ目からのエフェクト（c.fxx）の値には、まだ付けられない
+   重ねた 2 つ目からのエフェクト（c.fxx['stShadow~2'] など）の値は、クリップの c.kf['stShadow~2/shX'] のように「重ねた鍵/値の鍵」で持つ
    ================================================================ */
 import { KF_PROPS, valueAt } from '../core/keyframes';
+import { C } from './project';
 
 /** キーフレームを付けられる値と、その名前 */
 export var FX_KF = {
@@ -25,5 +26,26 @@ export function fxKfKeys(c) { if (!c || !c.kf) return []; return Object.keys(c.k
 /** 時刻 T の値を入れたクリップの写し（エフェクト・文字サイズなど）。キーフレームがなければそのまま */
 export function fxEval(c, T) {
   var keys = fxKfKeys(c); if (!keys.length) return c;
-  var o = Object.assign({}, c); keys.forEach(function (k) { o[k] = valueAt(c, k, T); }); return o;
+  var o = Object.assign({}, c), fx = null;
+  keys.forEach(function (k) {
+    var v = valueAt(c, k, T), i = k.indexOf('/');
+    if (i < 0) { o[k] = v; return; }
+    var inst = k.slice(0, i), pk = k.slice(i + 1); if (!c.fxx || !c.fxx[inst]) return;
+    if (!fx) { fx = Object.assign({}, c.fxx); o.fxx = fx; }
+    fx[inst] = Object.assign({}, fx[inst]); fx[inst][pk] = v;
+  });
+  return o;
 }
+/** 数値の行の持ち主（クリップ、または重ねたエフェクトの写し 'クリップ::重ねた鍵'）と値の鍵から、キーフレームを持つクリップと鍵 */
+export function kfTarget(host, key) {
+  var id = String(host && host.id || ''), i = id.indexOf('::');
+  if (i < 0) return { clip: host, k: key };
+  return { clip: C(id.slice(0, i)), k: id.slice(i + 2) + '/' + key };
+}
+/** キーフレームの行の名前（重ねたエフェクトは「シャドーのずれ X 2」のように番号を付ける） */
+export function kfName(p, base) {
+  var i = String(p).indexOf('/'); if (i < 0) return (base && base[p]) || FX_KF[p] || p;
+  var n = p.slice(0, i).split('~')[1], pk = p.slice(i + 1); return (FX_KF[pk] || pk) + ' ' + (n || '');
+}
+/** 時刻を選ばずに、重ねたエフェクトの今の値（キーフレームを付けるときの初めの値） */
+export function instValue(c, k) { var i = k.indexOf('/'); var o = c.fxx && c.fxx[k.slice(0, i)]; return o ? o[k.slice(i + 1)] : null; }
