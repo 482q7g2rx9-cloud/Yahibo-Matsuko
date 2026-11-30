@@ -9,3 +9,6 @@ export function wheelZoom(e) {
   return Math.max(0.5, Math.min(2, Math.exp(-dy * k)));
 }
 
+
+/** 画面に触れている指の数（touch.ts が数える。2 本以上のときは、トラックパッドの gesture イベントを使わない） */
+export var TOUCH = { n: 0 };

@@ -12,7 +12,7 @@ import { zoomTo } from './editOps';
 import { fxZoom } from './pages/fx';
 import { AFTER, redrawProg } from './engine';
 import { rotGesture } from './canvasEdit';
-import { wheelPx, wheelZoom } from './wheel';
+import { TOUCH, wheelPx, wheelZoom } from './wheel';
 
 /* ---------- プレビューの拡大 ----------
    PV.z 倍率（1〜8）、PV.x・PV.y 真ん中からのずれ（画面の中の px）。プレビューの絵・上に重ねる絵（テロップ・枠）・トラッキングの絵に同じ変形をかける */
@@ -47,7 +47,7 @@ export function resetPv() { PV.z = 1; PV.x = 0; PV.y = 0; applyPv(); redraw(); }
 var RQ = 0;
 function redraw() { if (RQ) return; RQ = requestAnimationFrame(function () { RQ = 0; redrawProg(); }); }
 /** 画面の位置（clientX・Y）を中心に、f 倍する */
-function zoomPv(mon, f, cx, cy) {
+export function zoomPv(mon, f, cx, cy) {
   var cv = mon.querySelector('canvas[data-prog]'); if (!cv) return;
   var z0 = PV.z, z1 = Math.max(1, Math.min(MAXZ, z0 * f)); if (Math.abs(z1 - z0) < 1e-6) return;
   /* 画面の座標 → 画面の中の px（#app の縮小を戻す）。canvas の真ん中を基準にする */
@@ -57,7 +57,7 @@ function zoomPv(mon, f, cx, cy) {
   PV.x = ux - (ux - PV.x) * z1 / z0; PV.y = uy - (uy - PV.y) * z1 / z0; PV.z = z1;
   clampPv(mon); applyPv(); redraw();
 }
-function panPv(mon, dx, dy) {
+export function panPv(mon, dx, dy) {
   var r = mon.getBoundingClientRect(), k = r.width / Math.max(1, mon.offsetWidth);
   PV.x -= dx / k; PV.y -= dy / k; clampPv(mon); applyPv();
 }
@@ -76,20 +76,34 @@ function onWheel(e) {
 
 /* ---------- Mac の Safari・デスクトップ版のピンチと回転（gesture イベント） ---------- */
 var G = null;
+/** ピンチの対象（押した所）：プレビュー・編集ページのタイムライン・エフェクトページのタイムライン。どれでもなければ null */
+export function pinchTarget(t) {
+  var mon = t.closest && t.closest('.mon');
+  if (mon && mon.querySelector('canvas[data-prog]')) return { k: 'mon', el: mon };
+  if (t.closest && t.closest('[data-body],[data-rul]')) return { k: 'tl' };
+  if (t.closest && t.closest('[data-fxar],[data-fxtl]')) return { k: 'fx' };
+  return null;
+}
+/** ピンチで f 倍（x・y は指・ポインターの位置） */
+export function pinchZoom(g, f, x, y) {
+  if (!g) return;
+  if (g.k === 'mon') zoomPv(g.el, f, x, y);
+  else if (g.k === 'tl') { var bd = document.querySelector('[data-body]'); if (!bd) return; var r = bd.getBoundingClientRect(), k = r.width / Math.max(1, bd.offsetWidth), at = ((x - r.left) / k + bd.scrollLeft) / (S.pps || 10); zoomTo((S.pps || 10) * f, at); }
+  else if (g.k === 'fx') { var ar = document.querySelector('[data-fxar]'); if (!ar) return; var r2 = ar.getBoundingClientRect(); fxZoom(f, Math.max(0, Math.min(1, (x - r2.left) / r2.width))); }
+}
 function onGStart(e) {
   e.preventDefault();
-  var t = e.target, mon = t.closest && t.closest('.mon');
-  G = { s: 1, mode: null, mon: mon && mon.querySelector('canvas[data-prog]') ? mon : null, tl: t.closest && t.closest('[data-body],[data-rul]'), fx: t.closest && t.closest('[data-fxar],[data-fxtl]'), x: e.clientX, y: e.clientY, rot: false };
+  /* タッチ画面の 2 本指は touch.ts で扱う（Safari は gesture イベントも送ってくるので、ここでは何もしない） */
+  if (TOUCH.n >= 2) { G = null; return; }
+  G = { s: 1, mode: null, t: pinchTarget(e.target), x: e.clientX, y: e.clientY };
 }
 function onGChange(e) {
-  e.preventDefault(); if (!G) return;
+  e.preventDefault(); if (!G || TOUCH.n >= 2) return;
   var f = e.scale / G.s; G.s = e.scale;
   /* 回す動きが先に大きくなったら回転、そうでなければ拡大・縮小（両方が同時に動かないようにする） */
-  if (!G.mode) { if (G.mon && Math.abs(e.rotation) > 8 && rotGesture('start')) G.mode = 'rot'; else if (Math.abs(Math.log(e.scale)) > 0.04) G.mode = 'zoom'; else return; }
+  if (!G.mode) { if (G.t && G.t.k === 'mon' && Math.abs(e.rotation) > 8 && rotGesture('start')) G.mode = 'rot'; else if (Math.abs(Math.log(e.scale)) > 0.04) G.mode = 'zoom'; else return; }
   if (G.mode === 'rot') { rotGesture('move', e.rotation); return; }
-  if (G.mon) zoomPv(G.mon, f, G.x, G.y);
-  else if (G.tl) { var bd = document.querySelector('[data-body]'); if (!bd) return; var r = bd.getBoundingClientRect(), k = r.width / Math.max(1, bd.offsetWidth), at = ((G.x - r.left) / k + bd.scrollLeft) / (S.pps || 10); zoomTo((S.pps || 10) * f, at); }
-  else if (G.fx) { var ar = document.querySelector('[data-fxar]'); if (!ar) return; var r2 = ar.getBoundingClientRect(); fxZoom(f, Math.max(0, Math.min(1, (G.x - r2.left) / r2.width))); }
+  pinchZoom(G.t, f, G.x, G.y);
 }
 function onGEnd(e) { e.preventDefault(); if (G && G.mode === 'rot') rotGesture('end'); G = null; }
 

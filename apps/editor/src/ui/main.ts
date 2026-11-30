@@ -38,6 +38,7 @@ import { init as iMp } from './mediaPlayer';
 import { init as iCe } from './canvasEdit';
 import { init as iSpk } from './spectrum';
 import { init as iTp } from './trackpad';
+import { init as iTouch } from './touch';
 
 initPanels(); // パネルの幅（最初に描く前に読み込む）
 i0();
@@ -77,4 +78,5 @@ iMp();
 iCe();
 iSpk();
 iTp();
+iTouch();
 i26();

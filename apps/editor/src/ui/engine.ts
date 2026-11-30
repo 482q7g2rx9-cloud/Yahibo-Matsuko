@@ -28,7 +28,17 @@ export function audioInit(){if(E.ctx)return;try{var AC=window.AudioContext||wind
   Object.keys(E.els).forEach(function(id){route(E.els[id]);});}catch(e){E.ctx=null;}}
 export function route(e){if(!E.ctx||e._routed||!e._audio)return;try{var s=E.ctx.createMediaElementSource(e),g=E.ctx.createGain();s.connect(g);g.connect(E.master);e._g=g;e._routed=1;}catch(x){}}
 export function imgFor(m){var e=E.imgs[m.id];if(!e||e._src!==m.url){e=new Image();if(HOST)e.crossOrigin='anonymous';e.onload=function(){clearFxCache();redrawProg();};e._src=m.url;e.src=m.url;E.imgs[m.id]=e;}return e;}
+/* iPad・iPhone の Safari は、指で触った瞬間（タップ・キー）に再生した audio 要素しか、あとから音を出せない。
+   触ったときに無音を鳴らした audio 要素をいくつか用意しておき、音声のクリップにはそれを使い回す */
+export var IOS=/iP(ad|hone|od)/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+var APOOL=[],SILENT=null;
+function silentWav(){var n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=function(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));}
+export function unlockAudio(){if(!IOS||APOOL.length>=8)return;SILENT=SILENT||silentWav();
+  while(APOOL.length<8){var a=document.createElement('audio');a.playsInline=true;a.src=SILENT;a._pooled=1;(function(a){a.addEventListener('error',function(){if(a._m)playErr(a._m,a);});try{var p=a.play();if(p&&p.then)p.then(function(){a.pause();}).catch(function(){});else a.pause();}catch(x){}})(a);APOOL.push(a);}}
 export function elFor(c,m,audio){var e=E.els[c.id];if(e&&e._src===m.url&&!!e._audio===audio)return e;if(e)dropEl(c.id);
+  if(audio&&APOOL.length){e=APOOL.pop();e.preload='auto';e.src=m.url;e._src=m.url;e._audio=true;e._m=m;route(e);E.els[c.id]=e;return e;}
   e=document.createElement(audio?'audio':'video');if(HOST)e.crossOrigin='anonymous';e.preload='auto';e.playsInline=true;e.src=m.url;e._src=m.url;e._audio=audio;
   if(!audio){e.muted=true;var ok=function(){if(!E.playing)E.idle.fresh=(E.idle.fresh||0)+1;if(!E.playing&&e.readyState>=2&&e.videoWidth&&E.els[c.id]===e)keepFrame(c.id,e,e.videoWidth,e.videoHeight);seekNext(e);idleRedraw();};e.addEventListener('seeked',ok);e.addEventListener('loadeddata',ok);}else route(e);
   e.addEventListener('error',function(){playErr(m,e);});
@@ -42,7 +52,7 @@ export function playErr(m,e){if(!m||!e.error||PLAYERR[m.id+'|'+m.url])return;PLA
    終わったら（seeked）、その間に来た最後の位置へ合わせる */
 export function seekTo(e,lt){e._want=lt;if(e.seeking||e.readyState<1)return;if(Math.abs(e.currentTime-lt)>0.02){try{e.currentTime=lt;}catch(x){}}}
 export function seekNext(e){if(E.playing||e._want==null||e.seeking)return;if(Math.abs(e.currentTime-e._want)>0.02){try{e.currentTime=e._want;}catch(x){}}}
-export function dropEl(id){delete E.last[id];var e=E.els[id];if(!e)return;try{e.pause();e.removeAttribute('src');e.load&&e.load();}catch(x){}delete E.els[id];}
+export function dropEl(id){delete E.last[id];var e=E.els[id];if(!e)return;try{e.pause();e.removeAttribute('src');e.load&&e.load();}catch(x){}delete E.els[id];if(e._pooled&&APOOL.length<12){e._m=null;e._src=null;if(e._g)e._g.gain.value=0;APOOL.push(e);}}
 export function dbLin(db){return Math.pow(10,(db||0)/20);}
 export function audible(tr){if(tr.mute)return false;var so=P.tracks.some(function(t){return t.kind==='a'&&t.solo;});return !so||!!tr.solo;}
 /* 時刻 t に映る・鳴るクリップの素材を、その位置に合わせる。少し先のクリップは準備しておく */

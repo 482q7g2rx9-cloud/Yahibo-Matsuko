@@ -621,3 +621,18 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 /* 端までスクロールしたときに、ブラウザの「戻る」や画面全体のバウンドを起こさない */
 html,body{overscroll-behavior:none}
 .scroll,[data-body],[data-heads]{overscroll-behavior:contain}
+
+/* ---------- タッチ操作（touch.ts）----------
+   ダブルタップでの画面の拡大・長押しの文字選択とメニュー・押したときの色を出さない。指でドラッグする所は、ブラウザのスクロールに取られないようにする */
+html,body{touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent}
+#app{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#app input,#app textarea,#app [contenteditable]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
+[data-rul],.mon,[data-fxtl],[data-fxsb],[data-trx],[data-gain],[data-fade],.trim,.kd,[data-fxdrag]>.h,.fd .rail,[data-trsz]{touch-action:none}
+/* 指で触ったときは、つかむ所を大きくする */
+html.touch .tl2 .ci .trim{width:16px}
+html.touch .tl2 .trx .tre{width:16px}
+html.touch .tl2 .trx .tre.l{left:-8px}html.touch .tl2 .trx .tre.r{right:-8px}
+html.touch .tl2 .ci.snd .fhd{width:18px;height:18px;opacity:1}
+html.touch .split{width:21px}html.touch .split.l{right:-11px}html.touch .split.r{left:-11px}
+html.touch .tl2 .trsz{height:14px}
+html.touch .kd::before{content:'';position:absolute;inset:-6px}

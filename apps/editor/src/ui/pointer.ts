@@ -63,6 +63,8 @@ document.addEventListener('pointerdown',function(e){if(e.button!==0)return;
     DRAG={k:fd?'fade':'gain',side:fd,cid:gc.id,x0:p.x,y0:p.y,v0:fd?fades(gc)[fd==='in'?0:1]:(gc.vol||0),moved:false};draw();gainTip(e,DRAG);return;}
   var ce=e.target.closest('[data-c]'),c=ce&&C(ce.dataset.c);
   if(c&&locked(c))c=null;
+  /* 指で何もない所をなぞったときは、範囲選択ではなくスクロール（ブラウザに任せる） */
+  if(!c&&e.pointerType==='touch'&&S.tool==='select')return;
   if(!c){DRAG={k:'marq',x0:p.x,y0:p.y,add:e.shiftKey||e.ctrlKey||e.metaKey,base:S.sel.slice(),moved:false};return;}
   var ids=selIds(c.id,e.altKey);
   if(S.tool==='split'){var tt=t;if(S.snap){var sb=snapBy([tt],[S.t.edit]);if(sb)tt+=sb.d;}splitAt(tt,ids);return;}
