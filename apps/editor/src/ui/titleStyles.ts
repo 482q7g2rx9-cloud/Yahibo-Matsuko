@@ -65,7 +65,7 @@ const serifLook = (c: string, grad: boolean): TitleLook => {
   return {
     fill: grad ? lighten(c, white ? 0 : 0.6) : c,
     fill2: grad ? (white ? '#b9bec6' : darken(c, 0.12)) : undefined,
-    strokes: [[white ? '#7d8087' : '#ffffff', 0.22]] as Stroke[],
+    strokes: [[white ? '#7d8087' : '#ffffff', white ? 0.22 : 0.11]] as Stroke[],
     shadow: ['rgba(0,0,0,.65)', 0.1, 0.05, 0.07],
   };
 };
@@ -78,14 +78,14 @@ export const TITLE_PRESETS: TitlePreset[] = [
   /* テキスト＋：ふちも影もない白い文字（エフェクトページで縁取り・シャドー・グラデーションなどを付ける） */
   { id: 'plus', name: 'テキスト＋', look: { fill: '#ffffff' } },
   ...pick(ROW).map(([n, c]) => ({ id: 'edge-' + n, name: n + '・黒ふち', look: { fill: c, strokes: [['#111111', 0.24]] as Stroke[] } })),
-  ...pick(ROW2).map(([n, c]) => ({ id: 'double-' + n, name: n + '・二重ふち', look: { fill: c, strokes: [['#ffffff', 0.2], ['#151515', 0.38]] as Stroke[] } })),
+  ...pick(ROW2).map(([n, c]) => ({ id: 'double-' + n, name: n + '・二重ふち', look: { fill: c, strokes: [['#ffffff', 0.1], ['#151515', 0.28]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'white-' + n, name: '白・' + n + 'ふち', look: { fill: '#ffffff', strokes: [[c, 0.24], [darken(c), 0.38]] as Stroke[] } })),
-  ...pick(ROW2).map(([n, c]) => ({ id: 'grad-' + n, name: n + '・グラデーション', look: { fill: lighten(c), fill2: c, strokes: [['#ffffff', 0.16], ['#202020', 0.32]] as Stroke[] } })),
+  ...pick(ROW2).map(([n, c]) => ({ id: 'grad-' + n, name: n + '・グラデーション', look: { fill: lighten(c), fill2: c, strokes: [['#ffffff', 0.08], ['#202020', 0.24]] as Stroke[] } })),
   ...pick(ROW2).map(([n, c]) => ({ id: 'glow-' + n, name: n + '・光る', look: { fill: '#ffffff', strokes: [[c, 0.1]] as Stroke[], glow: [c, 0.55] as [string, number] } })),
   ...SERIF.map(([n, c]) => ({ id: 'serif-' + n, name: n + '・明朝白ふち', font: 'mincho', look: serifLook(c, false) })),
   ...SERIF.map(([n, c]) => ({ id: 'serifg-' + n, name: n + '・明朝グラデーション', font: 'mincho', look: serifLook(c, true) })),
   /* メタリック：光って見える何色ものグラデーション、黒い細ふちと白い太ふち、斜体 */
-  ...METAL.map(([n, c]) => ({ id: 'metal-' + n, name: n + '・メタリック', look: { fill: c, metal: true, slant: -0.18, strokes: [['#ffffff', 0.36], ['#1a1a1a', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.45)', 0.06, 0.03, 0.05] as [string, number, number, number] } })),
+  ...METAL.map(([n, c]) => ({ id: 'metal-' + n, name: n + '・メタリック', look: { fill: c, metal: true, slant: -0.18, strokes: [['#ffffff', 0.24], ['#1a1a1a', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.45)', 0.06, 0.03, 0.05] as [string, number, number, number] } })),
   ...pick(ROW).map(([n, c]) => ({ id: 'shadow-' + n, name: n + '・影', look: { fill: c, strokes: [['#000000', 0.12]] as Stroke[], shadow: ['rgba(0,0,0,.85)', 0.18, 0.07, 0.09] as [string, number, number, number] } })),
 ];
 
