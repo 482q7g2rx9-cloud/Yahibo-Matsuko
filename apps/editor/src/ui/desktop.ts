@@ -107,7 +107,7 @@ export function fileItems(){var o=[['新規プロジェクト…','new'],['開�
   if(HOST){var r=RECENT.filter(function(x){return !HOST.project.current||x.dir!==HOST.project.current.dir;}).slice(0,5);if(r.length){o.push('-',{h:'最近使ったプロジェクト'});r.forEach(function(x,i){o.push([h(x.name),'orec:'+i]);});}}
   else o=[['新規プロジェクト…','new']];
   /* ブラウザ版：プロジェクトを素材ごと 1 つのファイルに保存する・開く（projectFile.ts） */
-  var pf=HOST?[]:['-',['プロジェクトをファイルに保存…','projSaveFile'],['プロジェクトファイルを開く…','projOpenFile']];
+  var pf=['-',['プロジェクトをファイルに保存…','projSaveFile'],['プロジェクトファイルを開く…','projOpenFile']];
   return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],['保存','save']],pf,['-',['書き出し…','go:export'],['現在のフレームを画像で書き出す…','frameOut'],'-',['環境設定…','prefs']]);}
 /* ほかのモジュールから置き換えるための関数 */
 export function setJOBS(v){JOBS=v;}
@@ -129,3 +129,15 @@ if(HOST){HOST.media.onJob(onJob);
   addEventListener('pagehide',function(){saveNow();});}
 else queryLocalFontsIfGranted().then(function(ok){if(ok&&S.page==='edit')draw();});
 }
+
+/* ---------- プロジェクトファイル（.matsuko）：素材ごと 1 つのファイルに保存する・開く（package.rs） ---------- */
+export function packProject(){if(!HOST.project.current)return toast('プロジェクトを開いてから保存してください');
+  if(P.media.some(function(m){return m.loading;}))return toast('素材の読み込みが終わってから保存してください');
+  saveNow().then(function(){var t=setTimeout(function(){toast('保存しています…（素材が大きいと時間がかかります）');},400);
+    return HOST.project.pack(forDisk()).then(function(p){clearTimeout(t);if(p)toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');});})
+    .catch(function(e){toast('保存できませんでした：'+e);});}
+export function unpackProject(path){var t=setTimeout(function(){toast('プロジェクトを開いています…');},400);
+  saveNow().catch(function(){}).then(function(){return HOST.project.unpack(path||null);}).then(function(o){clearTimeout(t);if(o){loadOpened(o);refreshRecent();toast('「'+o.name+'」を開きました（'+o.dir+'）');}})
+    .catch(function(e){clearTimeout(t);toast('開けませんでした：'+e);});}
+/** OS から開くように頼まれた .matsuko があれば開く（あれば true） */
+export function openPending(){return HOST.project.takePending().then(function(p){if(p){unpackProject(p);return true;}return false;}).catch(function(){return false;});}

@@ -15,6 +15,7 @@ mod files;
 mod history;
 mod media;
 mod menu;
+mod package;
 mod player;
 mod project;
 mod rec;
@@ -44,6 +45,8 @@ pub fn run() {
         .manage(export::Exports::default())
         .manage(rec::Recorder::default())
         .setup(|app| {
+            // ファイルのダブルクリックで起動したとき（Windows・Linux）：開く .matsuko を覚えておく
+            package::take_args();
             // 開発版だけ：MATSUKO_DEVTOOLS=1 で開発者ツールを開く（画面の不具合を調べるため）
             #[cfg(debug_assertions)]
             if std::env::var_os("MATSUKO_DEVTOOLS").is_some() {
@@ -88,6 +91,9 @@ pub fn run() {
             project::project_recent,
             project::project_open_recent,
             project::project_save,
+            package::project_pack,
+            package::project_unpack,
+            package::project_take_pending,
             media::media_pick,
             media::media_probe,
             media::media_process,
@@ -124,6 +130,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Matsuko Editor を起動できませんでした");
     app.run(|app, e| {
+        // Mac：.matsuko をダブルクリック・「このアプリで開く」
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Opened { urls } = &e {
+            if let Some(p) = urls.iter().filter_map(|u| u.to_file_path().ok()).find(|p| package::is_package(p)) {
+                package::request_open(app, p);
+            }
+        }
         if let RunEvent::Exit = e {
             // 作りかけのプロキシなどの FFmpeg を止める
             app.state::<state::AppState>().cancel_all();

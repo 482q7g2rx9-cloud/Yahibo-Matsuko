@@ -32,7 +32,7 @@ fn err<E: std::fmt::Display>(what: &str) -> impl FnOnce(E) -> String + '_ {
 }
 
 /// 新しいプロジェクトを置く既定の場所（書類／Matsuko Editor）
-fn default_parent(app: &AppHandle) -> PathBuf {
+pub(crate) fn default_parent(app: &AppHandle) -> PathBuf {
     app.path()
         .document_dir()
         .or_else(|_| app.path().home_dir())
@@ -65,7 +65,7 @@ pub async fn project_pick_location(app: AppHandle) -> Option<String> {
 }
 
 /// 同じ名前のフォルダーがあれば「名前 2」「名前 3」…にする
-fn unique_dir(parent: &Path, name: &str) -> PathBuf {
+pub(crate) fn unique_dir(parent: &Path, name: &str) -> PathBuf {
     let base = paths::safe_name(name);
     let mut p = parent.join(&base);
     let mut n = 2;
@@ -177,7 +177,7 @@ pub async fn project_save(app: AppHandle, project: Value) -> Result<(), String> 
 }
 
 /// プロジェクトの名前：project.json の name（画面で名前を変えたとき）、なければフォルダーの名前
-fn project_name(dir: &Path, project: Option<&Value>) -> String {
+pub(crate) fn project_name(dir: &Path, project: Option<&Value>) -> String {
     let from = |v: &Value| {
         v.get("name")
             .and_then(Value::as_str)
@@ -233,7 +233,7 @@ pub fn for_disk(dir: &Path, mut project: Value) -> Value {
 }
 
 /// 途中で止まっても壊れないよう、別のファイルに書いてから入れ替える。前の版は project.json.bak に残す
-fn write_project(dir: &Path, project: &Value) -> Result<(), String> {
+pub(crate) fn write_project(dir: &Path, project: &Value) -> Result<(), String> {
     let data = serde_json::to_vec(&for_disk(dir, project.clone()))
         .map_err(err("保存する内容を作れませんでした"))?;
     let file = dir.join(PROJECT_FILE);

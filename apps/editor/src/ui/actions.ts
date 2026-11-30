@@ -14,7 +14,7 @@ import { S } from './state';
 import { h, mmss, tc } from './util';
 import { IDB, changed, mark, redo, saveP, undo } from './store';
 import { openPicker } from './importWeb';
-import { HOST, JOBS, createProject, ensureProject, newProjectDlg, openProject, projName, relink, saveNow } from './desktop';
+import { HOST, JOBS, createProject, ensureProject, newProjectDlg, openProject, packProject, projName, relink, saveNow, unpackProject } from './desktop';
 import { E, heads, progPlay, progStop, setProg } from './engine';
 import { REC, fxPlay, rec, setREC, srcPlay, srcSeek, stopAll } from './source';
 import { addTitle, addToTimeline, addTrack, carve, closeRange, copySel, delClips, delTrack, fitZoom, insPoint, insertSegs, linked, locked, pasteAt, primary, rm, selIds, splitAt, toggleLink, zoomTo } from './editOps';
@@ -143,7 +143,7 @@ ACT={
   scrLink:function(v){linkClips(v,S.sel.slice());},scrUnlink:function(v){unlink(v);},scrOk:function(v){confirmLink(v);},scrClip:function(v){gotoClip(v);},scrRow:function(v){gotoRow(v);},
   impNo:function(){closeImport();},impGo:function(){applyImport();},
   psScriptPick:function(){pickScriptFile();},psScriptOff:function(){setScriptSetting('path');setScriptSetting('name');syncScriptWatch(true);renderProjectSettings();},
-  projSaveFile:function(){saveProjectFile();},projOpenFile:function(){openProjectFile();},
+  projSaveFile:function(){if(HOST)return packProject();saveProjectFile();},projOpenFile:function(){if(HOST)return unpackProject();openProjectFile();},
   save:function(){if(HOST){if(!HOST.project.current)return ensureProject().then(saveNow);saveNow().then(function(ok){if(ok)toast('保存しました');});return;}saveP();toast('保存しました');},
   open:function(){if(HOST)openProject(function(){return HOST.project.openDialog();});},
   npLoc:function(){newProjectDlg.pick();},npOk:function(){createProject();},relink:function(v){var m=M(v);if(m&&HOST)relink(m);},

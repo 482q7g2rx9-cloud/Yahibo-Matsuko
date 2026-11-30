@@ -75,7 +75,18 @@
           "gstreamer1.0-libav"
         ]
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "matsuko"
+        ],
+        "name": "Matsuko Editor プロジェクト",
+        "description": "Matsuko Editor のプロジェクト（素材入り）",
+        "role": "Editor",
+        "mimeType": "application/x-matsuko-project"
+      }
+    ]
   },
   "plugins": {
     "updater": {

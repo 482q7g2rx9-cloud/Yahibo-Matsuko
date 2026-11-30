@@ -5255,31 +5255,65 @@ function makeZip(entries) {
   return new Blob(parts.concat(cen, [end]), { type: "application/zip" });
 }
 function readU(dv2, o, n) {
-  return n === 2 ? dv2.getUint16(o, true) : dv2.getUint32(o, true);
+  return n === 2 ? dv2.getUint16(o, true) : n === 8 ? dv2.getUint32(o, true) + dv2.getUint32(o + 4, true) * 4294967296 : dv2.getUint32(o, true);
 }
+var FF = 4294967295;
 function unzip(file) {
-  var tail = Math.min(file.size, 65557);
-  return file.slice(file.size - tail).arrayBuffer().then(function(ab) {
+  var tail = Math.min(file.size, 65557 + 76), base = file.size - tail;
+  return file.slice(base).arrayBuffer().then(function(ab) {
     var dv2 = new DataView(ab), e = -1;
     for (var i = ab.byteLength - 22; i >= 0; i--) if (dv2.getUint32(i, true) === 101010256) {
       e = i;
       break;
     }
-    if (e < 0) throw new Error("zip ではありません");
+    if (e < 0) throw new Error("Matsuko Editor のプロジェクトファイルではありません");
     var n = readU(dv2, e + 10, 2), cs = readU(dv2, e + 12, 4), co = readU(dv2, e + 16, 4);
-    return file.slice(co, co + cs).arrayBuffer().then(function(cb) {
+    var z64 = e - 20 >= 0 && dv2.getUint32(e - 20, true) === 117853008 ? Promise.resolve(readU(dv2, e - 12, 8)) : null;
+    return (z64 || Promise.resolve(null)).then(function(zo) {
+      if (zo == null) return;
+      return file.slice(zo, zo + 56).arrayBuffer().then(function(b) {
+        var d = new DataView(b);
+        if (d.getUint32(0, true) !== 101075792) return;
+        n = readU(d, 32, 8);
+        cs = readU(d, 40, 8);
+        co = readU(d, 48, 8);
+      });
+    }).then(function() {
+      return file.slice(co, co + cs).arrayBuffer();
+    }).then(function(cb) {
       var c = new DataView(cb), p = 0, out = [], dec = new TextDecoder();
       for (var k = 0; k < n; k++) {
-        if (c.getUint32(p, true) !== 33639248) throw new Error("壊れた zip です");
-        var method = readU(c, p + 10, 2), size = readU(c, p + 20, 4), nl = readU(c, p + 28, 2), xl = readU(c, p + 30, 2), cl = readU(c, p + 32, 2), lo = readU(c, p + 42, 4);
+        if (c.getUint32(p, true) !== 33639248) throw new Error("ファイルが壊れています");
+        var method = readU(c, p + 10, 2), size = readU(c, p + 20, 4), usize = readU(c, p + 24, 4), nl = readU(c, p + 28, 2), xl = readU(c, p + 30, 2), cl = readU(c, p + 32, 2), lo = readU(c, p + 42, 4);
+        if (size === FF || usize === FF || lo === FF) {
+          var x = p + 46 + nl, xe = x + xl;
+          while (x + 4 <= xe) {
+            var id = readU(c, x, 2), len = readU(c, x + 2, 2), q = x + 4;
+            if (id === 1) {
+              if (usize === FF) {
+                usize = readU(c, q, 8);
+                q += 8;
+              }
+              if (size === FF) {
+                size = readU(c, q, 8);
+                q += 8;
+              }
+              if (lo === FF) {
+                lo = readU(c, q, 8);
+              }
+              break;
+            }
+            x += 4 + len;
+          }
+        }
         out.push({ name: dec.decode(new Uint8Array(cb, p + 46, nl)), method, size, lo });
         p += 46 + nl + xl + cl;
       }
-      return Promise.all(out.map(function(x) {
-        return file.slice(x.lo, x.lo + 30).arrayBuffer().then(function(h2) {
+      return Promise.all(out.map(function(x2) {
+        return file.slice(x2.lo, x2.lo + 30).arrayBuffer().then(function(h2) {
           var d = new DataView(h2);
-          x.data = x.lo + 30 + d.getUint16(26, true) + d.getUint16(28, true);
-          return x;
+          x2.data = x2.lo + 30 + d.getUint16(26, true) + d.getUint16(28, true);
+          return x2;
         });
       }));
     });
@@ -5289,7 +5323,7 @@ function unzip(file) {
       map[x.name] = x;
     });
     return { list, map, blob: function(x) {
-      if (x.method !== 0) throw new Error("圧縮された zip は開けません（Matsuko Editor で保存したファイルを選んでください）");
+      if (x.method !== 0) throw new Error("圧縮されたファイルは開けません（Matsuko Editor で保存したファイルを選んでください）");
       return file.slice(x.data, x.data + x.size);
     } };
   });
@@ -5332,17 +5366,35 @@ function saveProjectFile() {
       var json = new Blob([JSON.stringify({ meta, project: proj })], { type: "application/json" });
       return crcBlob(json).then(function(crc) {
         var zip = makeZip([{ name: "project.json", blob: json, crc }].concat(entries));
-        saveJob({ n: name + ".matsuko.zip", blob: zip, url: URL.createObjectURL(zip) });
+        save$1(name, zip);
       });
     });
   }).catch(function(e) {
     toast("保存できませんでした：" + (e && e.message || e));
   });
 }
+function save$1(name, blob) {
+  if (DL) {
+    DL.save({ filename: name + ".matsuko", data: blob }).then(function(r) {
+      if (r && r.status === "saved") toast("保存しました");
+    }).catch(function(e) {
+      var c = e && e.code;
+      if (c === "declined") return;
+      if (c === "rejected_extension") return DL.save({ filename: name + ".matsuko.zip", data: blob }).then(function(r) {
+        if (r && r.status === "saved") toast("保存しました（このページでは .matsuko.zip になります。そのまま開けます）");
+      }).catch(function() {
+        toast("このページでは保存できませんでした");
+      });
+      toast(c === "rate_limited" ? "少し待ってからもう一度押してください" : "このページでは保存できませんでした");
+    });
+    return;
+  }
+  saveJob({ n: name + ".matsuko", blob, url: URL.createObjectURL(blob) });
+}
 function openProjectFile() {
   var i = document.createElement("input");
   i.type = "file";
-  if (!IOS) i.accept = ".zip,application/zip";
+  if (!IOS) i.accept = ".matsuko,.zip";
   i.style.display = "none";
   document.body.appendChild(i);
   i.addEventListener("change", function() {
@@ -5370,18 +5422,23 @@ function loadFile(f) {
 function apply(o, z) {
   var np = migrate(o.project), files = o.meta.files || {}, put2 = [];
   np.media.forEach(function(m) {
-    if (!m.file) return;
-    var x = z.map[files[m.id]];
-    if (!x) return;
+    var x = files[m.id] && z.map[files[m.id]];
+    if (x && !m.file) {
+      m.file = 1;
+      ["path", "rel", "proxyPath", "missing", "job"].forEach(function(k) {
+        delete m[k];
+      });
+    }
+    if (!m.file || !x) return;
     var b = z.blob(x), file = new File([b], m.f || m.n || "media", { type: b.type || "" });
     m.url = URL.createObjectURL(file);
     put2.push([m.id, file]);
   });
   var lost = np.media.filter(function(m) {
-    return m.file && !m.url;
+    return (m.file || m.path) && !m.url;
   }).length;
   np.media = np.media.filter(function(m) {
-    return !m.file || m.url;
+    return m.url || !m.file && !m.path;
   });
   var ids = {};
   np.media.forEach(function(m) {
@@ -8356,9 +8413,11 @@ function init$l() {
       renderProjectSettings();
     },
     projSaveFile: function() {
+      if (HOST) return packProject();
       saveProjectFile();
     },
     projOpenFile: function() {
+      if (HOST) return unpackProject();
       openProjectFile();
     },
     save: function() {
@@ -8413,7 +8472,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:12"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:20"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11061,7 +11120,7 @@ function fileItems() {
       });
     }
   } else o = [["新規プロジェクト…", "new"]];
-  var pf = HOST ? [] : ["-", ["プロジェクトをファイルに保存…", "projSaveFile"], ["プロジェクトファイルを開く…", "projOpenFile"]];
+  var pf = ["-", ["プロジェクトをファイルに保存…", "projSaveFile"], ["プロジェクトファイルを開く…", "projOpenFile"]];
   return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], ["保存", "save"]], pf, ["-", ["書き出し…", "go:export"], ["現在のフレームを画像で書き出す…", "frameOut"], "-", ["環境設定…", "prefs"]]);
 }
 function setJOBS(v) {
@@ -11104,6 +11163,53 @@ function init$f() {
     });
   } else queryLocalFontsIfGranted().then(function(ok) {
     if (ok && S.page === "edit") draw();
+  });
+}
+function packProject() {
+  if (!HOST.project.current) return toast("プロジェクトを開いてから保存してください");
+  if (P.media.some(function(m) {
+    return m.loading;
+  })) return toast("素材の読み込みが終わってから保存してください");
+  saveNow().then(function() {
+    var t = setTimeout(function() {
+      toast("保存しています…（素材が大きいと時間がかかります）");
+    }, 400);
+    return HOST.project.pack(forDisk()).then(function(p) {
+      clearTimeout(t);
+      if (p) toast("「" + p.split(/[\\/]/).pop() + "」に保存しました");
+    });
+  }).catch(function(e) {
+    toast("保存できませんでした：" + e);
+  });
+}
+function unpackProject(path) {
+  var t = setTimeout(function() {
+    toast("プロジェクトを開いています…");
+  }, 400);
+  saveNow().catch(function() {
+  }).then(function() {
+    return HOST.project.unpack(path || null);
+  }).then(function(o) {
+    clearTimeout(t);
+    if (o) {
+      loadOpened(o);
+      refreshRecent();
+      toast("「" + o.name + "」を開きました（" + o.dir + "）");
+    }
+  }).catch(function(e) {
+    clearTimeout(t);
+    toast("開けませんでした：" + e);
+  });
+}
+function openPending() {
+  return HOST.project.takePending().then(function(p) {
+    if (p) {
+      unpackProject(p);
+      return true;
+    }
+    return false;
+  }).catch(function() {
+    return false;
   });
 }
 var BUF = {};
@@ -14353,10 +14459,16 @@ function init$5() {
   }, setP, changed, setProg };
   if (HOST) {
     refreshRecent();
-    HOST.project.openLast().then(function(o) {
-      if (o) loadOpened(o);
+    openPending().then(function(done) {
+      if (done) return;
+      return HOST.project.openLast().then(function(o) {
+        if (o) loadOpened(o);
+      });
     }).catch(function(e) {
       toast("前回のプロジェクトを開けませんでした：" + e);
+    });
+    HOST.project.onOpenPackage(function() {
+      openPending();
     });
   } else IDB.open().then(function(ok) {
     if (!ok) return;

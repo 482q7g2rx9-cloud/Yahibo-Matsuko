@@ -90,6 +90,14 @@ export interface Host {
     recent(): Promise<{ dir: string; name: string }[]>;
     openRecent(dir: string): Promise<Opened>;
     save(project: unknown): Promise<void>;
+    /** 開いているプロジェクトを、素材ごと 1 つのファイル（.matsuko）に保存する（保存先はダイアログ）。保存した場所、やめたら null */
+    pack(project: unknown): Promise<string | null>;
+    /** .matsuko を新しいプロジェクトフォルダーに取り出して開く（path がなければダイアログ）。やめたら null */
+    unpack(path: string | null): Promise<Opened | null>;
+    /** OS から開くように頼まれた .matsuko（なければ null） */
+    takePending(): Promise<string | null>;
+    /** OS から .matsuko を開くように頼まれたとき（アプリを開いている間） */
+    onOpenPackage(fn: () => void): Promise<UnlistenFn>;
   };
   media: {
     pick(multiple: boolean): Promise<string[]>;
@@ -200,6 +208,10 @@ const host: Host = {
     recent: () => invoke('project_recent'),
     openRecent: (dir) => invoke<Opened>('project_open_recent', { dir }).then(keep),
     save: (project) => invoke('project_save', { project }),
+    pack: (project) => invoke<string | null>('project_pack', { project }),
+    unpack: (path) => invoke<Opened | null>('project_unpack', { path }).then((o) => (o ? keep(o) : null)),
+    takePending: () => invoke<string | null>('project_take_pending'),
+    onOpenPackage: (fn) => listen('open-package', () => fn()),
   },
   media: {
     pick: (multiple) => invoke('media_pick', { multiple }),

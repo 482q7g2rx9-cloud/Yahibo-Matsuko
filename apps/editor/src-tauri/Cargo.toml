@@ -30,3 +30,4 @@ fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap
 tauri-plugin-updater = "2"
 tauri-plugin-log = "2"
 log = "0.4"
+zip = { version = "9", default-features = false }
