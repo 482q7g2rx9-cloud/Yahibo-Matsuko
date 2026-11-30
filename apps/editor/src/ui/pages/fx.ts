@@ -118,7 +118,7 @@ function kfTimeline(c) {
     }
     L.forEach(function (k, j) {
       var T0 = ca + (k.t - c.in), at = Math.abs(T0 - S.t.edit) < 0.02;
-      ar += '<div class="kd" data-kfd="' + p + '|' + j + '" title="' + h(KF_LABEL[p]) + '　' + tc(T0) + '　' + (+k.v.toFixed(2)) + '" style="left:' + pct(T0) + '%;top:' + (y + hgt / 2 - 6) + 'px;cursor:ew-resize">' + diamond(at) + '</div>';
+      ar += '<div class="kd' + (kfIsSel(c, p, k.t) ? ' sel' : '') + '" data-kfd="' + p + '|' + j + '" title="' + h(KF_LABEL[p]) + '　' + tc(T0) + '　' + (+k.v.toFixed(2)) + '" style="left:' + pct(T0) + '%;top:' + (y + hgt / 2 - 6) + 'px;cursor:ew-resize">' + diamond(at) + '</div>';
     });
     y += hgt + 4;
   });
@@ -258,8 +258,31 @@ function onDown(e) {
       setProg(c.start + (k.t - c.in));
     };
     var up = function () { removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
-      if (moved) changed(); else { S.kfProp = p; setProg(c.start + (k.t - c.in)); draw(); } };
+      if (moved) changed(); else { S.kfProp = p; kfSelect(c, [[p, k.t]], e.shiftKey || e.ctrlKey || e.metaKey); setProg(c.start + (k.t - c.in)); draw(); } };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
+    return;
+  }
+  /* 行（キーフレームの並ぶ所）でドラッグすると、範囲で選ぶ。動かさずに離したら、その位置へ再生ヘッドを動かす */
+  var lane = e.target.closest('[data-kfarea]');
+  if (lane) {
+    var add = e.shiftKey || e.ctrlKey || e.metaKey, y0 = e.clientY, box = null;
+    var mvm = function (ev) {
+      if (!box) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return; box = document.createElement('div'); box.className = 'kfmq'; ar.appendChild(box); noSel(true); }
+      var x1 = Math.min(x0, ev.clientX), x2 = Math.max(x0, ev.clientX), y1 = Math.min(y0, ev.clientY), y2 = Math.max(y0, ev.clientY);
+      box.style.cssText = 'left:' + (x1 - r.left) + 'px;top:' + (y1 - r.top) + 'px;width:' + (x2 - x1) + 'px;height:' + (y2 - y1) + 'px';
+      box._r = [x1, y1, x2, y2];
+    };
+    var upm = function () {
+      removeEventListener('pointermove', mvm); removeEventListener('pointerup', upm); noSel(false);
+      if (!box) { if (!add) S.kfSel = []; setProg(tAt(x0)); draw(); return; }
+      var R0 = box._r || [0, 0, 0, 0], hits = []; box.remove();
+      [].forEach.call(ar.querySelectorAll('[data-kfd]'), function (el) {
+        var rb = el.getBoundingClientRect(), cx0 = rb.left + rb.width / 2, cy0 = rb.top + rb.height / 2;
+        if (cx0 >= R0[0] && cx0 <= R0[2] && cy0 >= R0[1] && cy0 <= R0[3]) { var q2 = el.dataset.kfd.split('|'), L2 = c.kf && c.kf[q2[0]], k2 = L2 && L2[+q2[1]]; if (k2) hits.push([q2[0], k2.t]); }
+      });
+      kfSelect(c, hits, add); draw();
+    };
+    addEventListener('pointermove', mvm); addEventListener('pointerup', upm);
     return;
   }
   setProg(tAt(e.clientX));
@@ -268,6 +291,24 @@ function onDown(e) {
   addEventListener('pointermove', mv2); addEventListener('pointerup', up2);
 }
 
+/* ---------- キーフレームの選択（S.kfSel：[プロパティ, 素材の秒] の並び。S.kfSelC はそのクリップ） ---------- */
+function kfIsSel(c, p, t) { return S.kfSelC === c.id && (S.kfSel || []).some(function (x) { return x[0] === p && Math.abs(x[1] - t) < 1e-4; }); }
+function kfSelect(c, list, add) {
+  if (S.kfSelC !== c.id || !add) { S.kfSel = []; S.kfSelC = c.id; }
+  list.forEach(function (x) { var i = S.kfSel.findIndex(function (y) { return y[0] === x[0] && Math.abs(y[1] - x[1]) < 1e-4; }); if (i >= 0) { if (add && list.length === 1) S.kfSel.splice(i, 1); } else S.kfSel.push(x); });
+}
+/** 選んだキーフレームを消す（1 つも残らなくなったプロパティは、その時点の値で止める） */
+function kfDeleteSel() {
+  var c = C(S.kfSelC); if (!c || !c.kf || !(S.kfSel || []).length) return false;
+  mark();
+  S.kfSel.forEach(function (x) {
+    var L = c.kf[x[0]]; if (!L) return;
+    var i = L.findIndex(function (k) { return Math.abs(k.t - x[1]) < 1e-4; }); if (i < 0) return;
+    if (L.length === 1) { c[x[0]] = L[0].v; delete c.kf[x[0]]; } else L.splice(i, 1);
+  });
+  if (!Object.keys(c.kf).length) delete c.kf;
+  S.kfSel = []; changed(); return true;
+}
 /* ドラッグ中は文字を選べないようにする（選んで青くなるのを防ぐ） */
 function noSel(on) { document.body.classList.toggle('nosel', on); if (on) try { getSelection().removeAllRanges(); } catch (e) {} }
 /* 一覧のエフェクトを、エフェクトコントロール（右のパネル）かプレビューへドラッグして付ける */
@@ -315,6 +356,13 @@ function onSecDown(e) {
 export function init() {
   document.addEventListener('pointerdown', onBarDown, true);
   document.addEventListener('pointerdown', onDown);
+  /* エフェクトページ：Delete・Backspace で、選んだキーフレームを消す（文字の欄に入力中は除く） */
+  addEventListener('keydown', function (e) {
+    if (S.page !== 'fx' || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
+    var t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    if (!(S.kfSel || []).length) return;
+    e.preventDefault(); e.stopPropagation(); kfDeleteSel();
+  }, true);
   document.addEventListener('wheel', onWheel, { passive: false });
   document.addEventListener('pointerdown', onSecDown);
   document.addEventListener('pointerdown', onLibDown);

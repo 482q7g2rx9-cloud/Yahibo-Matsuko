@@ -595,3 +595,7 @@ input[type=checkbox]:checked::after{content:"";width:8px;height:6px;border-left:
 input[type=radio]{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:2px solid var(--tx2);border-radius:50%;background:transparent;cursor:pointer;transition:border-width .12s,border-color .12s}
 input[type=radio]:checked{border:4px solid var(--ac)}
 input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
+
+/* キーフレームの選択（fx.ts） */
+.kd.sel svg polygon{fill:#ffd21f;stroke:#fff}
+.kfmq{position:absolute;z-index:5;border:1px solid var(--ac);background:rgba(74,163,255,.15);pointer-events:none}
