@@ -1,11 +1,12 @@
-# .matsuko（プロジェクトファイル）の書類アイコンを作る：書類の形（グレー）＋アプリのアイコン＋「MATSUKO」の帯
+# .matsuko（プロジェクトファイル）の書類アイコンを作る：書類の形（黒）＋アプリのアイコン＋「MATSUKO」の帯
 # 使い方：python3 icon-src/make-document.py [アプリのアイコン（角が透明な PNG）] [出力]
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 app_path = sys.argv[1] if len(sys.argv) > 1 else 'icon-src/icon-rounded.png'
 out_path = sys.argv[2] if len(sys.argv) > 2 else 'icon-src/document.png'
-PAGE, FOLD, LINE, BAND = (214, 219, 227, 255), (184, 191, 202, 255), (160, 168, 180, 255), (0, 88, 255, 255)
+# 書類の地は黒、折り返した角と縁は少し明るいグレー（暗い背景でも形が分かるように）
+PAGE, FOLD, LINE, BAND = (24, 24, 28, 255), (72, 74, 82, 255), (96, 99, 108, 255), (0, 88, 255, 255)
 S = 1024
 im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
 L, T, R, B = 170, 60, 854, 964
