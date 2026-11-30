@@ -103,7 +103,7 @@ body.fit{overflow:hidden}
 .grow{flex:1}
 .row{display:flex;align-items:center}
 /* アクションボタン */
-.b{height:30px;padding:0 14px;border:var(--bw,1px) solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:500;transition:background-color .12s,border-color .12s}
+.b{height:30px;padding:0 14px;border:1px solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:500;transition:background-color .12s,border-color .12s}
 .b:hover{background:var(--bg4);border-color:var(--bdh)}
 .b:active{background:var(--bg3)}
 .b.s{height:26px;padding:0 10px}
@@ -112,10 +112,10 @@ body.fit{overflow:hidden}
 /* 主ボタン（丸型） */
 .b.pri{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:500;border-radius:16px;padding:0 18px}
 .b.pri:hover{background:var(--ach);border-color:var(--ach)}
-.b.sec{border-radius:16px;padding:0 18px;border-width:var(--bw,2px);background:none;color:var(--tx2);border-color:var(--bd);font-weight:500}
+.b.sec{border-radius:16px;padding:0 18px;border-width:2px;background:none;color:var(--tx2);border-color:var(--bd);font-weight:500}
 .b.sec:hover{background:var(--bg3);color:var(--tx)}
 .b.dash{border-style:dashed;background:none;color:var(--mu)}
-.seg{display:flex}.seg>.b{border-radius:0}.seg>.b+.b{margin-left:calc(-1 * var(--bw,1px))}
+.seg{display:flex}.seg>.b{border-radius:0}.seg>.b+.b{margin-left:-1px}
 .seg>.b:first-child{border-radius:6px 0 0 6px}.seg>.b:last-child{border-radius:0 6px 6px 0}
 .seg>.b.on{position:relative;z-index:1}
 /* タブ */
@@ -565,7 +565,7 @@ body.cvmove,body.cvmove *{cursor:move!important}
 /* ---------- Adobe Spectrum 風の部品（spectrum.ts と合わせて） ----------
    Picker：ボタンと一覧。ボタン：アクションボタン（角丸 4px）と、強調・次点のボタン（丸い端）。文字の欄・チェックボックス */
 select[data-spk]{display:none!important}
-.spk{height:30px;min-width:0;display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 11px;border:var(--bw,1px) solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,background-color .12s}
+.spk{height:30px;min-width:0;display:inline-flex;align-items:center;gap:8px;padding:0 10px 0 11px;border:1px solid var(--bd);border-radius:4px;background:var(--bg2);color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:border-color .12s,background-color .12s}
 .spk:hover{border-color:var(--bdh);background:var(--bg3)}
 .spk[aria-expanded="true"]{border-color:var(--tx2);background:var(--bg3)}
 .spk:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
@@ -608,17 +608,10 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 .tb .tbw>*{width:100%;height:100%}
 .asg .tb>span:not(.tbw){position:relative;z-index:1;text-shadow:0 0 3px rgba(0,0,0,.7)}
 
-/* ボタン・選ぶ欄の縁：太さは fit.ts の setBw（画面上で 1.5 ピクセル分）。ブラウザ版は内側の影で足りない分を足すので、縁の色を --bc にまとめる。角の丸みは 6px */
-.b,.spk{--bc:var(--bd);border-color:var(--bc);box-shadow:inset 0 0 0 var(--bwx,0px) var(--bc)}
+/* ボタン・選ぶ欄・文字の欄の角の丸みは 6px */
 .b,.spk,.inp{border-radius:6px}
-.b:hover,.spk:hover{--bc:var(--bdh)}
-.spk[aria-expanded="true"]{--bc:var(--tx2)}
-.b.on,.b.pri{--bc:var(--ac)}
-.b.on:hover,.b.pri:hover{--bc:var(--ach)}
 .b.pri,.b.sec{border-radius:16px}
 .seg>.b{border-radius:0}
-.b.dash{box-shadow:none;border-width:max(var(--bw,1px),1.5px)}
-.b:focus-visible,.spk:focus-visible,.b.pri:focus-visible,.b.sec:focus-visible{box-shadow:inset 0 0 0 var(--bwx,0px) var(--bc),0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
 
 </style>
 <div id="app">
@@ -2963,7 +2956,6 @@ function fit() {
     a0.style.height = h0 / s0 + "px";
     a0.style.setProperty("--xh", Math.max(0, Math.round(h0 / s0 - BASE_H)) + "px");
     a0.style.setProperty("--xw", Math.max(0, Math.round(w0 / s0 - BASE_W)) + "px");
-    setBw(s0, true);
     if (Math.abs(s0 - Z) > 1e-3) {
       NZ = s0;
       Promise.resolve(HOST.zoom(s0)).catch(function() {
@@ -2991,23 +2983,12 @@ function fit() {
     a.style.width = w / s + "px";
     document.documentElement.dataset.scale = ZOOM ? "zoom" : "transform";
   }
-  setBw(s, false);
   if (ZOOM) {
     a.style.transform = "none";
     a.style.zoom = String(s);
   } else {
     a.style.zoom = "";
     a.style.transform = "scale(" + s + ")";
-  }
-}
-function setBw(s, native) {
-  var r = document.documentElement.style;
-  if (native) {
-    r.setProperty("--bw", Math.round(150 / s) / 100 + "px");
-    r.setProperty("--bwx", "0px");
-  } else {
-    r.setProperty("--bw", "1px");
-    r.setProperty("--bwx", Math.round(50 / s) / 100 + "px");
   }
 }
 var ZOOM;
