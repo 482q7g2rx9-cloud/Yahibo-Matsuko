@@ -15,6 +15,7 @@ import { DL, saveJob } from './exporter';
 import { projName } from './desktop';
 import { D } from './data';
 import { IOS } from './engine';
+import { bytes, progressHide, progressSet, progressShow } from './progressDlg';
 
 var FORMAT = 1;
 
@@ -22,12 +23,12 @@ var FORMAT = 1;
 var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crcBytes(crc, b) { for (var i = 0; i < b.length; i++) crc = CRC[(crc ^ b[i]) & 255] ^ (crc >>> 8); return crc; }
 /** ファイルを少しずつ読みながら CRC を求める */
-function crcBlob(blob) {
+function crcBlob(blob, onBytes) {
   if (blob.stream) {
     var r = blob.stream().getReader(), crc = 0xffffffff;
-    return (function next() { return r.read().then(function (x) { if (x.done) return (crc ^ 0xffffffff) >>> 0; crc = crcBytes(crc, x.value); return next(); }); })();
+    return (function next() { return r.read().then(function (x) { if (x.done) return (crc ^ 0xffffffff) >>> 0; crc = crcBytes(crc, x.value); if (onBytes) onBytes(x.value.length); return next(); }); })();
   }
-  return blob.arrayBuffer().then(function (a) { return (crcBytes(0xffffffff, new Uint8Array(a)) ^ 0xffffffff) >>> 0; });
+  return blob.arrayBuffer().then(function (a) { if (onBytes) onBytes(a.byteLength); return (crcBytes(0xffffffff, new Uint8Array(a)) ^ 0xffffffff) >>> 0; });
 }
 
 /* ---------- zip を作る（圧縮なし） ---------- */
@@ -100,9 +101,11 @@ function buildFile() {
   var files = P.media.filter(function (m) { return m.file; });
   return Promise.all(files.map(function (m) { return IDB.get('files', m.id).then(function (b) { return b ? { m: m, b: b } : null; }); })).then(function (L) {
     L = L.filter(Boolean);
+    /* 進み具合：素材を読み終えたバイト数 */
+    var total = L.reduce(function (a, x) { return a + x.b.size; }, 0), done = 0;
     var entries = [], seq = Promise.resolve();
     L.forEach(function (x, i) {
-      seq = seq.then(function () { if (L.length > 1) toast('保存の準備をしています…（' + (i + 1) + '／' + L.length + '）'); return crcBlob(x.b); })
+      seq = seq.then(function () { progressSet(total ? done / total : 0, '素材 ' + (i + 1) + '／' + L.length + '：' + (x.m.f || x.m.n) + '（' + bytes(x.b.size) + '）'); return crcBlob(x.b, function (n) { done += n; progressSet(total ? done / total : 1); }); })
         .then(function (crc) { entries.push({ name: 'media/' + x.m.id + '_' + safe(x.m.f || x.m.n), blob: x.b, crc: crc, id: x.m.id }); });
     });
     return seq.then(function () {
@@ -130,7 +133,7 @@ var FILE_TYPES = [{ description: 'Matsuko Editor のプロジェクト', accept:
 export function saveProjectFile(asNew) {
   if (P.media.some(function (m) { return m.loading; })) return toast('素材の読み込みが終わってから保存してください');
   saveP();
-  if (!canPick()) { toast('保存の準備をしています…'); return buildFile().then(function (r) { download(r.name, r.blob); }).catch(fail); }
+  if (!canPick()) { progressShow('プロジェクトを保存しています'); return buildFile().then(function (r) { progressHide(); download(r.name, r.blob); }).catch(fail); }
   /* 保存先は、押した直後（ブラウザの許可が要るため）に決めてから、中身を作る */
   var name = safe(projName() || (P.sample ? D.title : '無題のプロジェクト')) || 'project';
   (asNew ? Promise.resolve(null) : target()).then(function (h) {
@@ -139,12 +142,12 @@ export function saveProjectFile(asNew) {
   }).then(function (h) {
     return h || window.showSaveFilePicker({ suggestedName: name + '.matsuko', types: FILE_TYPES }).then(function (nh) { remember(nh); saveP(); return nh; });
   }).then(function (h) {
-    toast('保存しています…');
-    return buildFile().then(function (r) { return h.createWritable().then(function (w) { return w.write(r.blob).then(function () { return w.close(); }); }); })
-      .then(function () { toast('「' + h.name + '」に保存しました'); });
+    progressShow('プロジェクトを保存しています', h.name);
+    return buildFile().then(function (r) { progressSet(1, 'ファイルに書き込んでいます…'); return h.createWritable().then(function (w) { return w.write(r.blob).then(function () { return w.close(); }); }); })
+      .then(function () { progressHide(); toast('「' + h.name + '」に保存しました'); });
   }).catch(function (e) { if (e && e.name === 'AbortError') return; fail(e); });
 }
-function fail(e) { toast('保存できませんでした：' + (e && e.message || e)); }
+function fail(e) { progressHide(); toast('保存できませんでした：' + (e && e.message || e)); }
 
 /* 保存：Claude の Artifact の中では、独自の拡張子（.matsuko）が断られることがあるので、そのときは .matsuko.zip にして保存し直す */
 function download(name, blob) {
@@ -176,13 +179,15 @@ export function openProjectFile() {
   i.click();
 }
 function loadFile(f, handle) {
+  progressShow('プロジェクトファイルを読んでいます', f.name); progressSet(null);
   unzip(f).then(function (z) {
+    progressHide();
     var pj = z.map['project.json']; if (!pj) throw new Error('Matsuko Editor のプロジェクトファイルではありません');
     return z.blob(pj).text().then(function (t) {
       var o = JSON.parse(t); if (!o || !o.project || !o.meta || o.meta.app !== 'Matsuko Editor') throw new Error('Matsuko Editor のプロジェクトファイルではありません');
       ask('プロジェクトを開く', '「' + f.name + '」を開きます。いまのプロジェクト（読み込んだ素材とタイムライン）は、このブラウザから消えます。', '開く', function () { apply(o, z); if (handle) { remember(handle); saveP(); } });
     });
-  }).catch(function (e) { toast('開けませんでした：' + (e && e.message || e)); });
+  }).catch(function (e) { progressHide(); toast('開けませんでした：' + (e && e.message || e)); });
 }
 function apply(o, z) {
   var np = migrate(o.project), files = o.meta.files || {}, put = [];
@@ -200,7 +205,14 @@ function apply(o, z) {
   var ids = {}; np.media.forEach(function (m) { ids[m.id] = 1; });
   np.clips = (np.clips || []).filter(function (c) { return !c.m || ids[c.m]; });
   resetProject(np);
-  put.forEach(function (p) { IDB.put('files', p[0], p[1]); });
   S.sel = [];
-  toast('プロジェクトを開きました' + (lost ? '（' + lost + ' 件の素材が見つかりませんでした）' : ''));
+  /* 素材をこのブラウザに入れる（大きな動画は時間がかかるので、1 つずつ入れて進み具合を出す） */
+  var total = put.reduce(function (a, p) { return a + p[1].size; }, 0), done = 0, seq = Promise.resolve();
+  if (put.length) progressShow('プロジェクトを開いています');
+  put.forEach(function (p, i) {
+    seq = seq.then(function () { progressSet(total ? done / total : 0, '素材 ' + (i + 1) + '／' + put.length + '：' + p[1].name + '（' + bytes(p[1].size) + '）'); return IDB.put('files', p[0], p[1]); })
+      .then(function () { done += p[1].size; progressSet(total ? done / total : 1); });
+  });
+  seq.then(function () { progressHide(); toast('プロジェクトを開きました' + (lost ? '（' + lost + ' 件の素材が見つかりませんでした）' : '')); })
+    .catch(function (e) { progressHide(); toast('素材をこのブラウザに保存できませんでした：' + (e && e.message || e)); });
 }

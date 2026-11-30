@@ -98,6 +98,8 @@ export interface Host {
     takePending(): Promise<string | null>;
     /** OS から .matsuko を開くように頼まれたとき（アプリを開いている間） */
     onOpenPackage(fn: () => void): Promise<UnlistenFn>;
+    /** プロジェクトファイルを保存する・開くときの進み具合（phase：save・open、done・total：バイト数、name：いまのファイル） */
+    onPackageProgress(fn: (p: { phase: string; done: number; total: number; name: string }) => void): Promise<UnlistenFn>;
   };
   media: {
     pick(multiple: boolean): Promise<string[]>;
@@ -212,6 +214,7 @@ const host: Host = {
     unpack: (path) => invoke<Opened | null>('project_unpack', { path }).then((o) => (o ? keep(o) : null)),
     takePending: () => invoke<string | null>('project_take_pending'),
     onOpenPackage: (fn) => listen('open-package', () => fn()),
+    onPackageProgress: (fn) => listen<{ phase: string; done: number; total: number; name: string }>('package-progress', (e) => fn(e.payload)),
   },
   media: {
     pick: (multiple) => invoke('media_pick', { multiple }),

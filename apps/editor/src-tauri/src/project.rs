@@ -123,7 +123,8 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
     let is_zip = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
     if crate::package::is_package(&p) || is_zip {
         let parent = default_parent(&app);
-        let dir = tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&p, &parent))
+        let mut pr = crate::package::progress_to(&app, "open");
+        let dir = tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&p, &parent, &mut pr))
             .await
             .map_err(err("開けませんでした"))??;
         return open_at(&app, &dir).map(Some);
