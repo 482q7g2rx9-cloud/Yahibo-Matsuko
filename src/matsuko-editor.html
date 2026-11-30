@@ -2033,6 +2033,7 @@ function redo() {
   toast("やり直しました");
 }
 function changed() {
+  S.dirty = true;
   clampProg();
   saveP();
   draw();
@@ -8770,11 +8771,14 @@ function init$l() {
       });
       openProjectFile();
     },
-    npLoc: function() {
-      newProjectDlg.pick();
-    },
     npOk: function() {
       createProject();
+    },
+    closeSave: function() {
+      closeSave();
+    },
+    closeNoSave: function() {
+      closeNoSave();
     },
     relink: function(v) {
       var m = M(v);
@@ -8806,7 +8810,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.15.1（ブラウザ版）"], ["更新日時", "2026/11/30 21:18"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.15.1（ブラウザ版）"], ["更新日時", "2026/11/30 21:40"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11115,7 +11119,7 @@ function ensureProject() {
     S.savedAt = hm();
     head();
     refreshRecent();
-    toast("プロジェクト「" + o.name + "」を作成しました（書類 › Matsuko Editor）");
+    toast("プロジェクト「" + o.name + "」を作成しました");
     return o;
   });
 }
@@ -11173,6 +11177,7 @@ function loadOpened(o) {
   SRC.el = null;
   clampProg();
   S.savedAt = null;
+  S.dirty = false;
   refreshRecent();
   draw();
   historyReset();
@@ -11393,42 +11398,25 @@ function relink(m) {
   });
 }
 function newProjectDlg() {
-  var d = document.getElementById("dlg"), loc = null;
-  function render2(def) {
-    d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:480px"><h2 id="dlgT">新規プロジェクト</h2><div class="fg" style="grid-template-columns:72px 1fr"><span class="t2">名前</span><input class="inp" id="npName" value="無題のプロジェクト" aria-label="プロジェクトの名前"></div><div class="fg" style="grid-template-columns:72px 1fr auto"><span class="t2">場所</span><span class="mu" id="npLoc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + h(loc || def) + '">' + h(loc || def) + "</span>" + btn("変更…", "npLoc", "", "s") + '</div><div class="row" style="gap:8px;justify-content:flex-end">' + btn("キャンセル", "dlgNo", "", "sec") + btn("作成", "npOk", "", "pri") + "</div></div>";
-    d.hidden = false;
-    var i = d.querySelector("#npName");
-    i.focus();
-    i.select();
-    i.addEventListener("keydown", function(e) {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        ACT.npOk();
-      }
-    });
-  }
-  HOST.project.defaultLocation().then(function(def) {
-    newProjectDlg.def = def;
-    render2(def);
+  var d = document.getElementById("dlg");
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:420px"><h2 id="dlgT">新規プロジェクト</h2><div class="fg" style="grid-template-columns:72px 1fr"><span class="t2">名前</span><input class="inp" id="npName" value="無題のプロジェクト" aria-label="プロジェクトの名前"></div><div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">' + btn("キャンセル", "dlgNo", "", "sec") + btn("作成", "npOk", "", "pri") + "</div></div>";
+  d.hidden = false;
+  var i = d.querySelector("#npName");
+  i.focus();
+  i.select();
+  i.addEventListener("keydown", function(e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      ACT.npOk();
+    }
   });
-  newProjectDlg.pick = function() {
-    var name = d.querySelector("#npName").value;
-    HOST.project.pickLocation().then(function(p) {
-      if (p) {
-        loc = p;
-        newProjectDlg.loc = p;
-        render2(newProjectDlg.def);
-        d.querySelector("#npName").value = name;
-      }
-    });
-  };
-  newProjectDlg.loc = null;
 }
 function createProject() {
   var d = document.getElementById("dlg"), name = (d.querySelector("#npName").value || "").trim() || "無題のプロジェクト";
   saveNow().then(function() {
     var np = emptyProject();
-    return HOST.project.create(name, newProjectDlg.loc, np);
+    np.name = name;
+    return HOST.project.create(name, null, np);
   }).then(function(o) {
     d.hidden = true;
     loadOpened(o);
@@ -11519,19 +11507,22 @@ function packProject(asNew) {
   PKG = 1;
   progressShow("プロジェクトを保存しています");
   progressSet(null);
-  saveNow().then(function() {
+  return saveNow().then(function() {
     return HOST.project.pack(forDisk(), dest).then(function(p) {
       pkgEnd();
-      if (!p) return;
+      if (!p) return null;
       if (P.saveFile !== p) {
         P.saveFile = p;
         saveP();
       }
+      S.dirty = false;
       toast("「" + p.split(/[\\/]/).pop() + "」に保存しました");
+      return p;
     });
   }).catch(function(e) {
     pkgEnd();
     toast("保存できませんでした：" + e);
+    return null;
   });
 }
 function unpackProject(path) {
@@ -11575,6 +11566,31 @@ function openPending() {
     return false;
   }).catch(function() {
     return false;
+  });
+}
+function watchClose() {
+  if (!HOST || !HOST.window) return;
+  HOST.window.onCloseRequested(function() {
+    if (!S.dirty || !HOST.project.current || !(P.media.length || P.clips.length)) return false;
+    var d = document.getElementById("dlg"), name = projName() || "無題のプロジェクト";
+    d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:460px"><h2 id="dlgT">保存しますか</h2><p>「' + h(name) + '」には、プロジェクトファイル（.matsuko）に保存していない変更があります。</p><div class="row" style="gap:8px;justify-content:flex-end">' + btn("キャンセル", "dlgNo", "", "sec") + btn("保存しないで閉じる", "closeNoSave", "", "sec") + btn("保存して閉じる", "closeSave", "", "pri") + "</div></div>";
+    d.hidden = false;
+    var b = d.querySelector('[data-a="closeSave"]');
+    if (b) b.focus();
+    return true;
+  });
+}
+function closeSave() {
+  document.getElementById("dlg").hidden = true;
+  packProject(false).then(function(p) {
+    if (p) HOST.window.close();
+  });
+}
+function closeNoSave() {
+  document.getElementById("dlg").hidden = true;
+  saveNow().catch(function() {
+  }).then(function() {
+    HOST.window.close();
   });
 }
 var E;
@@ -14748,6 +14764,7 @@ function init$5() {
       openPending();
     });
     watchPackageProgress();
+    watchClose();
   } else IDB.open().then(function(ok) {
     if (!ok) return;
     return IDB.get("kv", "project").then(function(o) {

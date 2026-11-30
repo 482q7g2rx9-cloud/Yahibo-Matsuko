@@ -16,7 +16,7 @@ use tauri_plugin_dialog::DialogExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::project::{default_parent, for_disk, open_at, project_name, unique_dir, write_project, Opened};
+use crate::project::{for_disk, new_work_dir, open_at, project_name, work_root, write_project, Opened};
 use crate::state::state;
 
 pub const EXT: &str = "matsuko";
@@ -99,6 +99,54 @@ fn emitter(app: &AppHandle, phase: &'static str) -> Progress<'static> {
     })
 }
 
+/* ---------- 作業用のフォルダーと、プロジェクトファイル（.matsuko）の結び付き ----------
+   作業用のフォルダーには、どの .matsuko から開いた（・に保存した）かと、そのときの .matsuko の更新時刻を覚えておく（LINK_FILE）。
+   同じ .matsuko をもう一度開いたときは、新しいフォルダーを作らずに同じ作業用のフォルダーを開く。
+   .matsuko がそのあとほかで書き換えられていたら（更新時刻が違えば）、同じフォルダーに取り出し直す */
+const LINK_FILE: &str = "matsuko-file.json";
+
+fn mtime(p: &Path) -> u64 {
+    std::fs::metadata(p)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+fn read_link(dir: &Path) -> Option<(PathBuf, u64)> {
+    let v: Value = serde_json::from_slice(&std::fs::read(dir.join(LINK_FILE)).ok()?).ok()?;
+    Some((PathBuf::from(v.get("file")?.as_str()?), v.get("mtime").and_then(Value::as_u64).unwrap_or(0)))
+}
+/// 作業用のフォルダーと結び付いた .matsuko（なければ None）
+pub fn linked_file(dir: &Path) -> Option<PathBuf> {
+    read_link(dir).map(|(f, _)| f)
+}
+pub fn file_stem(p: &Path) -> Option<String> {
+    let n = p.file_name()?.to_string_lossy().into_owned();
+    let n = n.strip_suffix(".zip").unwrap_or(&n);
+    let n = n.strip_suffix(&format!(".{EXT}")).unwrap_or(n);
+    Some(n.to_string()).filter(|s| !s.is_empty())
+}
+/// 作業用のフォルダーに、.matsuko との結び付きを書く（開いたとき・保存したとき）
+pub fn write_link(dir: &Path, file: &Path) {
+    let v = json!({"file": file.to_string_lossy(), "mtime": mtime(file)});
+    let _ = std::fs::write(dir.join(LINK_FILE), serde_json::to_vec(&v).unwrap_or_default());
+}
+/// その .matsuko と結び付いた作業用のフォルダー（あれば）と、.matsuko がそのあと書き換えられていないか
+fn find_linked(root: &Path, file: &Path) -> Option<(PathBuf, bool)> {
+    let now = mtime(file);
+    std::fs::read_dir(root).ok()?.flatten().map(|e| e.path()).filter(|d| d.is_dir()).find_map(|d| {
+        let (f, t) = read_link(&d)?;
+        same_file(&f, file).then(|| (d.clone(), t == now && d.join(crate::project::PROJECT_FILE).is_file()))
+    })
+}
+
 fn safe(s: &str) -> String {
     let t: String = s
         .chars()
@@ -125,6 +173,7 @@ pub async fn project_pack(app: AppHandle, project: Value, dest: Option<String>) 
         tauri::async_runtime::spawn_blocking(move || pack(&dir, project, &out, &mut pr))
             .await
             .map_err(err("保存できませんでした"))??;
+        write_link(&cur.dir, &d);
         return Ok(Some(d.to_string_lossy().into_owned()));
     }
     let name = safe(&project_name(&cur.dir, Some(&project)));
@@ -154,6 +203,7 @@ pub async fn project_pack(app: AppHandle, project: Value, dest: Option<String>) 
     tauri::async_runtime::spawn_blocking(move || pack(&dir, project, &out, &mut pr))
         .await
         .map_err(err("保存できませんでした"))??;
+    write_link(&cur.dir, &dest);
     Ok(Some(dest.to_string_lossy().into_owned()))
 }
 
@@ -234,7 +284,7 @@ pub async fn project_unpack(app: AppHandle, path: Option<String>) -> Result<Opti
             }
         }
     };
-    let parent = default_parent(&app);
+    let parent = work_root(&app);
     let mut pr = emitter(&app, "open");
     let dir = tauri::async_runtime::spawn_blocking(move || unpack(&file, &parent, &mut pr))
         .await
@@ -260,15 +310,18 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let stem = stem.trim_end_matches(".zip").trim_end_matches(".matsuko").to_string();
-    let name = project
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(stem);
+    let _ = stem;
     std::fs::create_dir_all(parent).map_err(err("フォルダーを作れませんでした"))?;
-    let dir = unique_dir(parent, &safe(&name));
+    // 同じ .matsuko を前に開いていれば、その作業用のフォルダーを使う（書き換えられていなければ、取り出さずにそのまま開く）
+    let (dir, fresh) = match find_linked(parent, file) {
+        Some((d, true)) => return Ok(d),
+        Some((d, false)) => (d, false),
+        None => (new_work_dir(parent), true),
+    };
     let media_dir = dir.join("media");
+    if !fresh {
+        let _ = std::fs::remove_dir_all(&media_dir);
+    }
     std::fs::create_dir_all(&media_dir).map_err(err("フォルダーを作れませんでした"))?;
     // 進み具合：取り出す素材の大きさの合計
     let total: u64 = files
@@ -306,9 +359,12 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
         write_project(&dir, &project)
     })();
     if let Err(e) = res {
-        let _ = std::fs::remove_dir_all(&dir);
+        if fresh {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
         return Err(e);
     }
+    write_link(&dir, file);
     Ok(dir)
 }
 
@@ -328,7 +384,10 @@ mod tests {
         let pkg = base.join("out.matsuko");
         pack(&src, project, &pkg, &mut Progress::none()).unwrap();
         let dir = unpack(&pkg, &base.join("projects"), &mut Progress::none()).unwrap();
-        assert!(dir.ends_with("テスト"));
+        // 2 回目は同じ作業用のフォルダーを開く（新しいフォルダーを作らない）
+        let again = unpack(&pkg, &base.join("projects"), &mut Progress::none()).unwrap();
+        assert_eq!(dir, again);
+        assert_eq!(std::fs::read_dir(base.join("projects")).unwrap().count(), 1);
         let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
         let m1 = &saved["media"][0];
         let p = PathBuf::from(m1["path"].as_str().unwrap());

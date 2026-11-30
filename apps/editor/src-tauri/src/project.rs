@@ -32,6 +32,32 @@ fn err<E: std::fmt::Display>(what: &str) -> impl FnOnce(E) -> String + '_ {
 }
 
 /// 新しいプロジェクトを置く既定の場所（書類／Matsuko Editor）
+/// 作業用のフォルダーを置く場所：アプリのデータの中（利用者が見るのはプロジェクトファイル .matsuko だけ）。
+/// 開いているプロジェクトの自動保存・サムネイル・波形・プロキシ・変更履歴は、ここのフォルダーに置く
+pub(crate) fn work_root(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_local_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("matsuko-editor"))
+        .join("projects")
+}
+
+/// 作業用の新しいフォルダー（名前は作った時刻。利用者には見せないので、プロジェクトの名前は使わない）
+pub(crate) fn new_work_dir(root: &Path) -> PathBuf {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let mut n = 0;
+    loop {
+        let p = root.join(if n == 0 { format!("p{t}") } else { format!("p{t}-{n}") });
+        if !p.exists() {
+            return p;
+        }
+        n += 1;
+    }
+}
+
+/// 書類フォルダーの中の Matsuko Editor（ダイアログで最初に開く場所）
 pub(crate) fn default_parent(app: &AppHandle) -> PathBuf {
     app.path()
         .document_dir()
@@ -90,7 +116,20 @@ pub async fn project_create(
             state(&app).check(&p)?;
             p
         }
-        None => default_parent(&app),
+        None => {
+            // 作業用のフォルダー（アプリのデータの中）に作る。名前はプロジェクトに持たせる
+            let dir = new_work_dir(&work_root(&app));
+            std::fs::create_dir_all(&dir).map_err(err("フォルダーを作れませんでした"))?;
+            let mut project = project;
+            if let Some(o) = project.as_object_mut() {
+                let has = o.get("name").and_then(Value::as_str).map(|s| !s.trim().is_empty()).unwrap_or(false);
+                if !has {
+                    o.insert("name".into(), Value::String(name.clone()));
+                }
+            }
+            write_project(&dir, &project)?;
+            return open_at(&app, &dir);
+        }
     };
     let dir = unique_dir(&parent, &name);
     std::fs::create_dir_all(&dir).map_err(err("フォルダーを作れませんでした"))?;
@@ -122,7 +161,7 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
     // プロジェクトファイル（.matsuko）：新しいプロジェクトフォルダーに取り出して開く。project.json：そのフォルダーを開く
     let is_zip = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
     if crate::package::is_package(&p) || is_zip {
-        let parent = default_parent(&app);
+        let parent = work_root(&app);
         let mut pr = crate::package::progress_to(&app, "open");
         let dir = tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&p, &parent, &mut pr))
             .await
@@ -138,7 +177,7 @@ pub async fn project_last(app: AppHandle) -> Option<Opened> {
     let arg = std::env::args_os()
         .skip(1)
         .map(PathBuf::from)
-        .find(|p| p.exists());
+        .find(|p| p.exists() && !crate::package::is_package(p));
     if let Some(p) = arg {
         if let Ok(o) = open_at(&app, &p) {
             return Some(o);
@@ -202,6 +241,7 @@ pub(crate) fn project_name(dir: &Path, project: Option<&Value>) -> String {
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|v| from(&v)),
     }
+    .or_else(|| crate::package::linked_file(dir).and_then(|f| crate::package::file_stem(&f)))
     .unwrap_or_else(|| dir_name(dir))
 }
 

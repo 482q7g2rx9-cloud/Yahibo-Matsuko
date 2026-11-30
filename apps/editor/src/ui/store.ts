@@ -25,7 +25,7 @@ export function mark(){HIST.push(snap());if(HIST.length>100)HIST.shift();REDO=[]
 export function restore(s){var o=JSON.parse(s);P.tracks=o.tracks;P.clips=o.clips;P.pin=o.pin;P.pout=o.pout;P.bins=o.bins||[];o.media.forEach(function(a){var m=M(a[0]);if(m){/* 記録のときになかった値は null になっているので、消す（null のまま保存すると、デスクトップ版の書き出しが読めない） */['inP','outP','rate','r','marks'].forEach(function(k,i){var v=a[i+1];if(v==null)delete m[k];else m[k]=v;});if(a[6])m.bin=a[6];else delete m.bin;}});S.sel=S.sel.filter(function(id){return !!C(id);});}
 export function undo(){if(!HIST.length)return toast('元に戻せる操作はありません');REDO.push(snap());restore(HIST.pop());changed();toast('元に戻しました');}
 export function redo(){if(!REDO.length)return toast('やり直せる操作はありません');HIST.push(snap());restore(REDO.pop());changed();toast('やり直しました');}
-export function changed(){clampProg();saveP();draw();}
+export function changed(){S.dirty=true;clampProg();saveP();draw();}
 /* ほかのモジュールから置き換えるための関数 */
 export function setHIST(v){HIST=v;}
 export function setREDO(v){REDO=v;}

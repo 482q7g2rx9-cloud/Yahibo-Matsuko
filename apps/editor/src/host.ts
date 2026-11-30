@@ -3,6 +3,7 @@
 // この窓口があるときだけデスクトップ版の動き（プロジェクトフォルダー・FFmpeg）になる。
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 
 export interface EnvInfo {
@@ -79,6 +80,11 @@ export interface Host {
   envInfo(): Promise<EnvInfo>;
   /** PC に入っているフォント（テロップで使う） */
   systemFonts(): Promise<SysFont[]>;
+  /** メインのウインドウ：閉じようとしたとき（fn が true を返したら閉じない）・閉じる */
+  window: {
+    onCloseRequested(fn: () => boolean): Promise<UnlistenFn>;
+    close(): Promise<void>;
+  };
   project: {
     /** 開いているプロジェクト（なければ null） */
     current: Opened | null;
@@ -200,6 +206,10 @@ const host: Host = {
   desktop: true,
   envInfo: () => invoke<EnvInfo>('env_info'),
   systemFonts: () => invoke<SysFont[]>('system_fonts'),
+  window: {
+    onCloseRequested: (fn) => getCurrentWindow().onCloseRequested((e) => { if (fn()) e.preventDefault(); }),
+    close: () => getCurrentWindow().destroy(),
+  },
   project: {
     current: null,
     defaultLocation: () => invoke('project_default_location'),

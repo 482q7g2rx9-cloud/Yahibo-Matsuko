@@ -31,7 +31,7 @@ export function forDisk(){return JSON.parse(JSON.stringify(P,function(k,v){retur
 /* プロジェクトがまだなければ「無題のプロジェクト」を書類フォルダーに作る（素材を読み込んだときなど） */
 export function ensureProject(){if(!HOST)return Promise.resolve();if(HOST.project.current)return Promise.resolve(HOST.project.current);
   if(P.sample)resetProject(emptyProject());
-  return HOST.project.create('無題のプロジェクト',null,forDisk()).then(function(o){historyReset();historyTick('open');S.savedAt=hm();head();refreshRecent();toast('プロジェクト「'+o.name+'」を作成しました（書類 › Matsuko Editor）');return o;});}
+  return HOST.project.create('無題のプロジェクト',null,forDisk()).then(function(o){historyReset();historyTick('open');S.savedAt=hm();head();refreshRecent();toast('プロジェクト「'+o.name+'」を作成しました');return o;});}
 export function saveNow(){if(!HOST||!HOST.project.current)return Promise.resolve(false);clearTimeout(saveTimer);
   return HOST.project.save(forDisk()).then(function(){S.savedAt=hm();var e=document.querySelector('[data-saved]');if(e)e.textContent='● 自動保存済み '+S.savedAt;return true;}).catch(function(e){toast('保存できませんでした：'+e);return false;});}
 export function refreshRecent(){if(HOST)HOST.project.recent().then(function(r){RECENT=r||[];syncNativeMenu();}).catch(function(){});}
@@ -41,7 +41,7 @@ export function mediaUrl(m){if(!HOST||!m.file)return null;if(m.proxyPath)return 
 export function loadOpened(o){stopAll();Object.keys(E.els).forEach(dropEl);E.imgs={};JOBS={};
   var np=migrate(o.project);np.media.forEach(function(m){if(!m.file)return;m.px=m.np?(m.proxyPath?1:0):-1;m.url=mediaUrl(m);});
   setP(np);setHIST([]);setREDO([]);S.media=P.media[0]?P.media[0].id:null;S.src=(P.media.filter(function(m){return m.k==='映像';})[0]||{}).id||null;S.sel=[];S.t.edit=0;S.t.cut=0;S.bin='all';S.pps=null;S.tlx=S.tly=0;SRC.id=null;SRC.el=null;
-  clampProg();S.savedAt=null;refreshRecent();draw();historyReset();historyTick('open');
+  clampProg();S.savedAt=null;S.dirty=false;refreshRecent();draw();historyReset();historyTick('open');
   if(o.missing&&o.missing.length)toast(o.missing.length+'件の素材ファイルが見つかりません。メディアで「リンクし直す」を押してください');
   P.media.forEach(function(m){queueJobs(m);});}
 /* 足りないもの（サムネイル・波形・プロキシ）を作ってもらう */
@@ -92,17 +92,14 @@ export function relink(m){HOST.media.pick(false).then(function(p){if(!p||!p.leng
     Object.keys(E.els).forEach(function(id){var c=C(id);if(c&&c.m===m.id)dropEl(id);});delete E.imgs[m.id];
     saveP();draw();queueJobs(m,true);toast(warn?'リンクし直しました。長さが元の素材と違うため、タイムラインのクリップを確かめてください':'リンクし直しました');});}).catch(function(e){toast(String(e));});}
 /* 新規プロジェクト：名前と場所を決める */
-export function newProjectDlg(){var d=document.getElementById('dlg'),loc=null;
-  function render(def){d.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:480px"><h2 id="dlgT">新規プロジェクト</h2>'+
+/* 新規プロジェクト：名前だけ決める（作業用のフォルダーはアプリのデータの中に作る。保存するとプロジェクトファイル .matsuko になる） */
+export function newProjectDlg(){var d=document.getElementById('dlg');
+  d.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:420px"><h2 id="dlgT">新規プロジェクト</h2>'+
     '<div class="fg" style="grid-template-columns:72px 1fr"><span class="t2">名前</span><input class="inp" id="npName" value="無題のプロジェクト" aria-label="プロジェクトの名前"></div>'+
-    '<div class="fg" style="grid-template-columns:72px 1fr auto"><span class="t2">場所</span><span class="mu" id="npLoc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+h(loc||def)+'">'+h(loc||def)+'</span>'+btn('変更…','npLoc','','s')+'</div>'+
-    '<div class="row" style="gap:8px;justify-content:flex-end">'+btn('キャンセル','dlgNo','','sec')+btn('作成','npOk','','pri')+'</div></div>';d.hidden=false;var i=d.querySelector('#npName');i.focus();i.select();
-    i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();ACT.npOk();}});}
-  HOST.project.defaultLocation().then(function(def){newProjectDlg.def=def;render(def);});
-  newProjectDlg.pick=function(){var name=d.querySelector('#npName').value;HOST.project.pickLocation().then(function(p){if(p){loc=p;newProjectDlg.loc=p;render(newProjectDlg.def);d.querySelector('#npName').value=name;}});};
-  newProjectDlg.loc=null;}
+    '<div class="row" style="gap:8px;justify-content:flex-end;margin-top:12px">'+btn('キャンセル','dlgNo','','sec')+btn('作成','npOk','','pri')+'</div></div>';d.hidden=false;var i=d.querySelector('#npName');i.focus();i.select();
+  i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();ACT.npOk();}});}
 export function createProject(){var d=document.getElementById('dlg'),name=(d.querySelector('#npName').value||'').trim()||'無題のプロジェクト';
-  saveNow().then(function(){var np=emptyProject();return HOST.project.create(name,newProjectDlg.loc,np);}).then(function(o){d.hidden=true;loadOpened(o);go('media');toast('プロジェクト「'+o.name+'」を作成しました');}).catch(function(e){toast(String(e));});}
+  saveNow().then(function(){var np=emptyProject();np.name=name;return HOST.project.create(name,null,np);}).then(function(o){d.hidden=true;loadOpened(o);go('media');toast('プロジェクト「'+o.name+'」を作成しました');}).catch(function(e){toast(String(e));});}
 export function openProject(fn){PKG=1;saveNow().then(fn).then(function(o){pkgEnd();if(o){loadOpened(o);toast('「'+o.name+'」を開きました');}}).catch(function(e){pkgEnd();toast(String(e));});}
 export function fileItems(){var o=[['新規プロジェクト…','new'],['プロジェクトを開く…','open']];
   if(HOST){var r=RECENT.filter(function(x){return !HOST.project.current||x.dir!==HOST.project.current.dir;}).slice(0,5);if(r.length){o.push('-',{h:'最近使ったプロジェクト'});r.forEach(function(x,i){o.push([h(x.name),'orec:'+i]);});}}
@@ -135,9 +132,9 @@ else queryLocalFontsIfGranted().then(function(ok){if(ok&&S.page==='edit')draw();
 export function packProject(asNew){if(!HOST.project.current)return ensureProject().then(function(){if(HOST.project.current)packProject(true);});
   if(P.media.some(function(m){return m.loading;}))return toast('素材の読み込みが終わってから保存してください');
   var dest=asNew?null:(P.saveFile||null);
-  PKG=1;progressShow('プロジェクトを保存しています');progressSet(null);saveNow().then(function(){
-    return HOST.project.pack(forDisk(),dest).then(function(p){pkgEnd();if(!p)return;if(P.saveFile!==p){P.saveFile=p;saveP();}toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');});})
-    .catch(function(e){pkgEnd();toast('保存できませんでした：'+e);});}
+  PKG=1;progressShow('プロジェクトを保存しています');progressSet(null);return saveNow().then(function(){
+    return HOST.project.pack(forDisk(),dest).then(function(p){pkgEnd();if(!p)return null;if(P.saveFile!==p){P.saveFile=p;saveP();}S.dirty=false;toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');return p;});})
+    .catch(function(e){pkgEnd();toast('保存できませんでした：'+e);return null;});}
 export function unpackProject(path){PKG=1;progressShow('プロジェクトを開いています');progressSet(null);
   saveNow().catch(function(){}).then(function(){return HOST.project.unpack(path||null);}).then(function(o){pkgEnd();if(o){loadOpened(o);refreshRecent();toast('「'+o.name+'」を開きました（'+o.dir+'）');}})
     .catch(function(e){pkgEnd();toast('開けませんでした：'+e);});}
@@ -149,3 +146,14 @@ export function watchPackageProgress(){if(!HOST||!HOST.project.onPackageProgress
   progressSet(p.total?p.done/p.total:1,p.name?p.name+'（'+bytes(p.done)+'／'+bytes(p.total)+'）':'仕上げています…');});}
 /** OS から開くように頼まれた .matsuko があれば開く（あれば true） */
 export function openPending(){return HOST.project.takePending().then(function(p){if(p){unpackProject(p);return true;}return false;}).catch(function(){return false;});}
+
+/* ---------- 閉じるとき：プロジェクトファイルに保存していない変更があれば聞く ----------
+   変更は作業用のフォルダーに自動で残っている（最近使ったプロジェクトから開ける）が、.matsuko には「保存」するまで入らない */
+export function watchClose(){if(!HOST||!HOST.window)return;HOST.window.onCloseRequested(function(){
+  if(!S.dirty||!HOST.project.current||!(P.media.length||P.clips.length))return false;
+  var d=document.getElementById('dlg'),name=projName()||'無題のプロジェクト';
+  d.innerHTML='<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT" style="width:460px"><h2 id="dlgT">保存しますか</h2><p>「'+h(name)+'」には、プロジェクトファイル（.matsuko）に保存していない変更があります。</p>'+
+    '<div class="row" style="gap:8px;justify-content:flex-end">'+btn('キャンセル','dlgNo','','sec')+btn('保存しないで閉じる','closeNoSave','','sec')+btn('保存して閉じる','closeSave','','pri')+'</div></div>';
+  d.hidden=false;var b=d.querySelector('[data-a="closeSave"]');if(b)b.focus();return true;});}
+export function closeSave(){document.getElementById('dlg').hidden=true;packProject(false).then(function(p){if(p)HOST.window.close();});}
+export function closeNoSave(){document.getElementById('dlg').hidden=true;saveNow().catch(function(){}).then(function(){HOST.window.close();});}
