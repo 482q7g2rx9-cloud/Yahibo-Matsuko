@@ -403,6 +403,102 @@ mod tests {
 }
 
 #[cfg(test)]
+mod lifecycle {
+    use super::*;
+
+    fn setup(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let base = std::env::temp_dir().join(format!("matsuko-life-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let src = base.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let media = src.join("音声.wav");
+        std::fs::write(&media, b"RIFF-one").unwrap();
+        (base, src, media)
+    }
+    fn proj(media: &Path) -> Value {
+        json!({"v":2,"media":[{"id":"m1","k":"音声","file":1,"f":"音声.wav","path":media.to_string_lossy()}],"clips":[]})
+    }
+    fn read(dir: &Path) -> Value {
+        serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap()
+    }
+
+    /// 同じファイルを開き直すと、保存していない変更が残る。ファイルがほかで書き換えられたら、同じフォルダーに取り出し直す
+    #[test]
+    fn reopen_keeps_edits_and_refreshes_changed_files() {
+        let (base, src, media) = setup("reopen");
+        let root = base.join("work");
+        let pkg = base.join("作品.matsuko");
+        pack(&src, proj(&media), &pkg, &mut Progress::none()).unwrap();
+        let dir = unpack(&pkg, &root, &mut Progress::none()).unwrap();
+        // 名前は付いていないので、ファイルの名前（番号なし）
+        assert_eq!(crate::project::project_name(&dir, None), "作品");
+        // 編集（自動保存）してから、もう一度開く：同じフォルダー・編集が残る
+        let mut v = read(&dir);
+        v["edited"] = json!(1);
+        std::fs::write(dir.join("project.json"), serde_json::to_vec(&v).unwrap()).unwrap();
+        let again = unpack(&pkg, &root, &mut Progress::none()).unwrap();
+        assert_eq!(again, dir);
+        assert_eq!(read(&again)["edited"], 1);
+        // ほかで書き換えられた（更新時刻が変わった）ファイル：同じフォルダーに取り出し直す（編集は消え、ファイルの中身になる）
+        std::fs::write(&media, b"RIFF-two-changed").unwrap();
+        let mut p2 = proj(&media);
+        p2["name"] = json!("新しい名前");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        pack(&src, p2, &pkg, &mut Progress::none()).unwrap();
+        let third = unpack(&pkg, &root, &mut Progress::none()).unwrap();
+        assert_eq!(third, dir);
+        let v3 = read(&third);
+        assert!(v3.get("edited").is_none());
+        assert_eq!(v3["name"], "新しい名前");
+        let mp = PathBuf::from(v3["media"][0]["path"].as_str().unwrap());
+        assert_eq!(std::fs::read(&mp).unwrap(), b"RIFF-two-changed");
+        assert_eq!(v3["media"][0]["file"], 1);
+        assert_eq!(v3["saveFile"], pkg.to_string_lossy().as_ref());
+        // フォルダーは 1 つだけ
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 名前を付けて保存したら、作業用のフォルダーは新しいファイルと結び付く。前のファイルを開くと、別のフォルダーになる
+    #[test]
+    fn save_as_moves_the_link() {
+        let (base, src, media) = setup("saveas");
+        let root = base.join("work");
+        let a = base.join("A.matsuko");
+        let b = base.join("B.matsuko");
+        pack(&src, proj(&media), &a, &mut Progress::none()).unwrap();
+        let dir = unpack(&a, &root, &mut Progress::none()).unwrap();
+        // 開いたフォルダーから B に保存（project_pack と同じく、保存のあとに結び付ける）
+        pack(&dir, read(&dir), &b, &mut Progress::none()).unwrap();
+        write_link(&dir, &b);
+        assert_eq!(crate::project::project_name(&dir, None), "B");
+        assert_eq!(unpack(&b, &root, &mut Progress::none()).unwrap(), dir);
+        let other = unpack(&a, &root, &mut Progress::none()).unwrap();
+        assert_ne!(other, dir);
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 2);
+        // B から開いたフォルダーから保存し直したファイルにも、素材が入っている（作業用のフォルダーの中の素材から）
+        let c = base.join("C.matsuko");
+        pack(&dir, read(&dir), &c, &mut Progress::none()).unwrap();
+        let dc = unpack(&c, &root, &mut Progress::none()).unwrap();
+        let mp = PathBuf::from(read(&dc)["media"][0]["path"].as_str().unwrap());
+        assert_eq!(std::fs::read(mp).unwrap(), b"RIFF-one");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 壊れたファイル・違うファイルを開いても、作業用のフォルダーを残さない
+    #[test]
+    fn bad_files_leave_nothing() {
+        let (base, _src, _media) = setup("bad");
+        let root = base.join("work");
+        let junk = base.join("junk.matsuko");
+        std::fs::write(&junk, b"not a zip").unwrap();
+        assert!(unpack(&junk, &root, &mut Progress::none()).is_err());
+        assert_eq!(std::fs::read_dir(&root).map(|r| r.count()).unwrap_or(0), 0);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
 mod compat {
     /// ブラウザ版で保存したファイルを、デスクトップ版で開けるか（MATSUKO_BROWSER_PKG にファイルの場所を入れたときだけ）
     #[test]

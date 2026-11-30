@@ -43,7 +43,11 @@ export function loadOpened(o){stopAll();Object.keys(E.els).forEach(dropEl);E.img
   setP(np);setHIST([]);setREDO([]);S.media=P.media[0]?P.media[0].id:null;S.src=(P.media.filter(function(m){return m.k==='映像';})[0]||{}).id||null;S.sel=[];S.t.edit=0;S.t.cut=0;S.bin='all';S.pps=null;S.tlx=S.tly=0;SRC.id=null;SRC.el=null;
   clampProg();S.savedAt=null;S.dirty=false;refreshRecent();draw();historyReset();historyTick('open');
   if(o.missing&&o.missing.length)toast(o.missing.length+'件の素材ファイルが見つかりません。メディアで「リンクし直す」を押してください');
-  P.media.forEach(function(m){queueJobs(m);});}
+  P.media.forEach(function(m){queueJobs(m);});
+  /* ブラウザ版で保存したプロジェクトファイルの素材には、そのまま再生できるか（pl）・プロキシが要るか（np）の情報がない。調べて足す */
+  var unk=P.media.filter(function(m){return m.file&&m.path&&!m.missing&&m.pl==null&&(m.k==='映像'||m.k==='音声');});
+  if(unk.length)HOST.media.probe(unk.map(function(m){return m.path;})).then(function(list){list.forEach(function(x,i){var m=unk[i],inf=x&&x.info;if(!m||!inf||P.media.indexOf(m)<0)return;
+    m.pl=inf.playable?1:0;m.np=inf.needsProxy?1:0;m.px=m.np?(m.proxyPath?1:0):-1;m.url=mediaUrl(m);if(m.np)queueJobs(m);});saveP();draw();}).catch(function(){});}
 /* 足りないもの（サムネイル・波形・プロキシ）を作ってもらう */
 export function queueJobs(m,force){if(!HOST||!m.file||m.missing||!m.path||!HOST.project.current)return;
   var r={id:m.id,path:m.path,kind:m.k==='テイク'?'音声':m.k,duration:m.d||0,thumb:(m.k==='映像'||m.k==='画像')&&(force||!m.thumb),peaks:m.k!=='画像'&&!m.noAudio&&(force||!m.peaks||!m.wf),proxy:!!m.np&&(force||!m.proxyPath),proxyHeight:ps().proxy};
