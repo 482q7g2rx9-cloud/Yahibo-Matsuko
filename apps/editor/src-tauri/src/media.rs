@@ -99,15 +99,36 @@ pub struct Probed {
 /// ffprobe で素材を解析する
 #[tauri::command]
 pub async fn media_probe(app: AppHandle, paths: Vec<String>) -> Vec<Probed> {
+    // いくつも選んだときは、同時にいくつか解析する（順番は選んだとおりに返す）
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(crate::state::cores().clamp(2, 8)));
+    let tasks: Vec<_> = paths
+        .into_iter()
+        .map(|p| {
+            let (app, sem) = (app.clone(), sem.clone());
+            tauri::async_runtime::spawn(async move {
+                let _permit = sem.acquire().await;
+                probe_path(&app, p).await
+            })
+        })
+        .collect();
     let mut out = Vec::new();
-    for p in paths {
+    for t in tasks {
+        if let Ok(p) = t.await {
+            out.push(p);
+        }
+    }
+    out
+}
+
+async fn probe_path(app: &AppHandle, p: String) -> Probed {
+    {
         let path = PathBuf::from(&p);
         let file = path
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let r = match state(&app).check(&path) {
+        let r = match state(app).check(&path) {
             Err(e) => Err(e),
             Ok(()) => probe_one(&path).await,
         };
@@ -115,15 +136,14 @@ pub async fn media_probe(app: AppHandle, paths: Vec<String>) -> Vec<Probed> {
             Ok(i) => (Some(i), None),
             Err(e) => (None, Some(e)),
         };
-        out.push(Probed {
+        Probed {
             path: p,
             file,
             size,
             info,
             error,
-        });
+        }
     }
-    out
 }
 
 async fn probe_one(path: &Path) -> Result<MediaInfo, String> {
@@ -398,7 +418,12 @@ async fn make_peaks(
         .args(["-hide_banner", "-nostdin", "-v", "error", "-i"])
         .arg(src)
         .args([
+            // 音声だけを読む（映像・字幕は読まない）
+            "-map",
+            "0:a:0",
             "-vn",
+            "-sn",
+            "-dn",
             "-ac",
             &ch.to_string(),
             "-ar",

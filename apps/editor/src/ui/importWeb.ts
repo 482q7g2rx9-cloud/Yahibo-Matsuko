@@ -9,6 +9,7 @@ import { HOST, importPaths } from './desktop';
 import { draw, go } from './render';
 import { toast } from './menus';
 import { IOS } from './engine';
+import { decodeForImport } from './audioBuf';
 
 /* ================================================================
    素材の読み込み
@@ -29,7 +30,7 @@ export function thumbOf(src,w,hh){try{var c=document.createElement('canvas'),tw=
 export function probe(m,f){
   if(m.k==='画像'){var im=new Image();im.onload=function(){m.res=im.naturalWidth+'×'+im.naturalHeight;m.thumb=thumbOf(im,im.naturalWidth,im.naturalHeight);m.col=grabColor(im)||m.col;probeDone(m,true);};im.onerror=function(){probeDone(m,false);};im.src=m.url;return;}
   /* 音声は、まず中身をデコードして長さと波形を求める（iPad・iPhone の Safari は、再生するまで audio 要素が長さを読み込まないことがあるため） */
-  if(m.k==='音声'&&!m.viaEl){IMP.cur=m.f;decodeFile(f).then(function(ab){m.d=ab.duration;m.res='音声';wfFrom(m,ab);probeDone(m,m.d>0);}).catch(function(){m.viaEl=1;probe(m,f);});return;}
+  if(m.k==='音声'&&!m.viaEl){IMP.cur=m.f;decodeForImport(m,f).then(function(ab){m.d=ab.duration;m.res='音声';wfFrom(m,ab);probeDone(m,m.d>0);}).catch(function(){m.viaEl=1;probe(m,f);});return;}
   var el=document.createElement(m.k==='映像'?'video':'audio');el.preload='auto';el.muted=true;el.playsInline=true;el.src=m.url;IMP.cur=m.f;try{el.load();}catch(x){}
   var to=setTimeout(function(){probeDone(m,false);},20000);
   el.onerror=function(){clearTimeout(to);probeDone(m,false);};
@@ -45,7 +46,7 @@ export function decodeFile(f){var AC=window.OfflineAudioContext||window.webkitOf
 /* 映像の音声が「ない」と決めるのは、音声がないことが確かなときだけ（デコードできなかった・大きすぎて読まなかっただけで「ない」にすると、
    タイムラインに置いたときに音声のクリップが作られず、音が出なくなる。iCloud の大きな動画・iPhone の .mov など） */
 export function peaksOf(m,f,el){var tracks=el&&el.audioTracks?el.audioTracks.length:null,dec=el&&el.webkitAudioDecodedByteCount;
-  decodeFile(f).then(function(ab){wfFrom(m,ab);}).catch(function(err){if(m.k!=='映像'||(err&&err.message==='skip'))return;
+  decodeForImport(m,f).then(function(ab){wfFrom(m,ab);}).catch(function(err){if(m.k!=='映像'||(err&&err.message==='skip'))return;
     /* Safari は audioTracks で音声の有無が分かる。分からないブラウザ（Chrome など）は、デコードできなかったら音声なしとする（これまでどおり） */
     if(tracks===0||tracks==null&&!dec){m.noAudio=1;saveP();draw();}});}
 function wfFrom(m,ab){{

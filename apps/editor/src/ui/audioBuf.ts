@@ -27,13 +27,28 @@ function pump() {
   if (busy || !Q.length) return;
   busy = true;
   var q = Q.shift(), k = q[0], m = q[1];
+  decodeNow(q[2] || m.url).then(function (ab) { BUF[k] = { st: 'ok', ab: ab }; if (q[3]) q[3](ab); })
+    .catch(function (e) { BUF[k] = { st: 'fail' }; if (q[4]) q[4](e); })
+    .then(function () { busy = false; pump(); });
+}
+/** ファイル（Blob）か URL の音声を、再生する速さ（音の時計と同じ）の 2ch にデコードする */
+function decodeNow(src) {
   var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AC) { BUF[k] = { st: 'fail' }; busy = false; return; }
-  fetch(m.url).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+  if (!AC) return Promise.reject(new Error('skip'));
+  return (typeof src === 'string' ? fetch(src).then(function (r) { return r.arrayBuffer(); }) : src.arrayBuffer()).then(function (buf) {
     var ac = new AC(2, 1, E.ctx ? E.ctx.sampleRate : 48000);
     return new Promise(function (res, rej) { var p = ac.decodeAudioData(buf, res, rej); if (p && p.then) p.then(res, rej); });
-  }).then(function (ab) { BUF[k] = { st: 'ok', ab: ab }; }).catch(function () { BUF[k] = { st: 'fail' }; })
-    .then(function () { busy = false; pump(); });
+  });
+}
+/** 素材を読み込んだとき：デコードを 1 回だけにする（波形もここから作り、再生にもそのまま使う）。ほかのデコードと順番に 1 つずつ */
+export function decodeForImport(m, file) {
+  return new Promise(function (res, rej) {
+    if ((file.size || 0) > (IOS ? 150e6 : 400e6)) return rej(new Error('skip'));
+    var k = m.id + '|' + m.url;
+    BUF[k] = { st: 'wait' };
+    Q.unshift([k, m, file, res, rej]);
+    pump();
+  });
 }
 
 /** 再生中、時刻に合う位置でクリップの音を鳴らす（鳴っていればそのまま、音量だけ変える）。lt は素材の中の位置、lin は音量 */

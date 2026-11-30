@@ -29,11 +29,16 @@ pub struct AppState {
     pub save_target: Mutex<Option<PathBuf>>,
     /// 動いている作業（「素材id:種類」→ 中止の合図）
     pub jobs: Mutex<HashMap<String, watch::Sender<bool>>>,
-    /// プロキシは重いので1つずつ、サムネイル・波形は2つまで同時に
+    /// 同時に動かす作業の数：プロキシは重いので 1 つ（コアが 8 つ以上なら 2 つ）、サムネイル・波形はコアの半分（2〜6）
     pub heavy: Semaphore,
     pub light: Semaphore,
     /// 使えるプロキシのエンコーダー（初回に調べる）
     pub encoders: tokio::sync::OnceCell<Vec<String>>,
+}
+
+/// 使える CPU のコアの数
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2)
 }
 
 impl Default for AppState {
@@ -44,8 +49,8 @@ impl Default for AppState {
             dirs: Mutex::new(HashSet::new()),
             save_target: Mutex::new(None),
             jobs: Mutex::new(HashMap::new()),
-            heavy: Semaphore::new(1),
-            light: Semaphore::new(2),
+            heavy: Semaphore::new(if cores() >= 8 { 2 } else { 1 }),
+            light: Semaphore::new((cores() / 2).clamp(2, 6)),
             encoders: tokio::sync::OnceCell::new(),
         }
     }

@@ -2517,6 +2517,107 @@ function waveColumns(w, a, b, n, gain = 1) {
   }
   return { ch, n: cols, max, min, rms };
 }
+var BUF = {};
+var Q = [], busy = false;
+function bufOn() {
+  return !HOST;
+}
+function bufFor(m) {
+  if (!bufOn() || !m || !m.url || m.loading) return null;
+  var k = m.id + "|" + m.url, b = BUF[k];
+  if (b) return b.st === "ok" ? b.ab : null;
+  if ((m.size || 0) > (IOS ? 15e7 : 4e8) || (m.d || 0) > (IOS ? 20 * 60 : 60 * 60) || m.k === "映像" && m.noAudio) {
+    BUF[k] = { st: "fail" };
+    return null;
+  }
+  BUF[k] = { st: "wait" };
+  Q.push([k, m]);
+  pump();
+  return null;
+}
+function pump() {
+  if (busy || !Q.length) return;
+  busy = true;
+  var q = Q.shift(), k = q[0], m = q[1];
+  decodeNow(q[2] || m.url).then(function(ab) {
+    BUF[k] = { st: "ok", ab };
+    if (q[3]) q[3](ab);
+  }).catch(function(e) {
+    BUF[k] = { st: "fail" };
+    if (q[4]) q[4](e);
+  }).then(function() {
+    busy = false;
+    pump();
+  });
+}
+function decodeNow(src) {
+  var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC2) return Promise.reject(new Error("skip"));
+  return (typeof src === "string" ? fetch(src).then(function(r) {
+    return r.arrayBuffer();
+  }) : src.arrayBuffer()).then(function(buf) {
+    var ac = new AC2(2, 1, E.ctx ? E.ctx.sampleRate : 48e3);
+    return new Promise(function(res, rej) {
+      var p = ac.decodeAudioData(buf, res, rej);
+      if (p && p.then) p.then(res, rej);
+    });
+  });
+}
+function decodeForImport(m, file) {
+  return new Promise(function(res, rej) {
+    if ((file.size || 0) > (IOS ? 15e7 : 4e8)) return rej(new Error("skip"));
+    var k = m.id + "|" + m.url;
+    BUF[k] = { st: "wait" };
+    Q.unshift([k, m, file, res, rej]);
+    pump();
+  });
+}
+function bufPlay(c, ab, lt, lin2) {
+  var ctx2 = E.ctx;
+  E.src = E.src || {};
+  var s = E.src[c.id];
+  if (s && (s.ab !== ab || Math.abs(s.off + (ctx2.currentTime - s.c0) - lt) > 0.12)) {
+    stopSrc(c.id);
+    s = null;
+  }
+  if (!s) {
+    if (lt >= ab.duration - 0.01) return;
+    var n = ctx2.createBufferSource(), g = ctx2.createGain();
+    n.buffer = ab;
+    g.gain.value = lin2;
+    n.connect(g);
+    g.connect(E.master);
+    var off = Math.max(0, lt);
+    n.start(0, off);
+    E.src[c.id] = { n, g, ab, c0: ctx2.currentTime, off };
+    return;
+  }
+  try {
+    s.g.gain.setTargetAtTime(lin2, ctx2.currentTime, 0.015);
+  } catch (x) {
+    s.g.gain.value = lin2;
+  }
+}
+function stopSrc(id) {
+  var s = E.src && E.src[id];
+  if (!s) return;
+  try {
+    s.n.stop();
+  } catch (x) {
+  }
+  try {
+    s.n.disconnect();
+    s.g.disconnect();
+  } catch (x) {
+  }
+  delete E.src[id];
+}
+function stopOtherSrc(keep) {
+  if (!E.src) return;
+  Object.keys(E.src).forEach(function(id) {
+    if (!keep[id]) stopSrc(id);
+  });
+}
 var IMP;
 function kindOf(f) {
   var t = f.type || "", n = f.name.toLowerCase();
@@ -2628,7 +2729,7 @@ function probe(m, f) {
   }
   if (m.k === "音声" && !m.viaEl) {
     IMP.cur = m.f;
-    decodeFile(f).then(function(ab) {
+    decodeForImport(m, f).then(function(ab) {
       m.d = ab.duration;
       m.res = "音声";
       wfFrom(m, ab);
@@ -2686,20 +2787,9 @@ function probe(m, f) {
     el.load();
   };
 }
-function decodeFile(f) {
-  var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AC2 || f.size > (IOS ? 15e7 : 4e8)) return Promise.reject(new Error("skip"));
-  return f.arrayBuffer().then(function(buf) {
-    var ac = new AC2(1, 22050, 22050);
-    return new Promise(function(res, rej) {
-      var p = ac.decodeAudioData(buf, res, rej);
-      if (p && p.then) p.then(res, rej);
-    });
-  });
-}
 function peaksOf(m, f, el) {
   var tracks = el && el.audioTracks ? el.audioTracks.length : null, dec = el && el.webkitAudioDecodedByteCount;
-  decodeFile(f).then(function(ab) {
+  decodeForImport(m, f).then(function(ab) {
     wfFrom(m, ab);
   }).catch(function(err) {
     if (m.k !== "映像" || err && err.message === "skip") return;
@@ -8716,7 +8806,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.14.1（ブラウザ版）"], ["更新日時", "2026/11/30 20:19"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.14.1（ブラウザ版）"], ["更新日時", "2026/11/30 20:22"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11481,97 +11571,6 @@ function openPending() {
     return false;
   }).catch(function() {
     return false;
-  });
-}
-var BUF = {};
-var Q = [], busy = false;
-function bufOn() {
-  return !HOST;
-}
-function bufFor(m) {
-  if (!bufOn() || !m || !m.url || m.loading) return null;
-  var k = m.id + "|" + m.url, b = BUF[k];
-  if (b) return b.st === "ok" ? b.ab : null;
-  if ((m.size || 0) > (IOS ? 15e7 : 4e8) || (m.d || 0) > (IOS ? 20 * 60 : 60 * 60) || m.k === "映像" && m.noAudio) {
-    BUF[k] = { st: "fail" };
-    return null;
-  }
-  BUF[k] = { st: "wait" };
-  Q.push([k, m]);
-  pump();
-  return null;
-}
-function pump() {
-  if (busy || !Q.length) return;
-  busy = true;
-  var q = Q.shift(), k = q[0], m = q[1];
-  var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AC2) {
-    BUF[k] = { st: "fail" };
-    busy = false;
-    return;
-  }
-  fetch(m.url).then(function(r) {
-    return r.arrayBuffer();
-  }).then(function(buf) {
-    var ac = new AC2(2, 1, E.ctx ? E.ctx.sampleRate : 48e3);
-    return new Promise(function(res, rej) {
-      var p = ac.decodeAudioData(buf, res, rej);
-      if (p && p.then) p.then(res, rej);
-    });
-  }).then(function(ab) {
-    BUF[k] = { st: "ok", ab };
-  }).catch(function() {
-    BUF[k] = { st: "fail" };
-  }).then(function() {
-    busy = false;
-    pump();
-  });
-}
-function bufPlay(c, ab, lt, lin2) {
-  var ctx2 = E.ctx;
-  E.src = E.src || {};
-  var s = E.src[c.id];
-  if (s && (s.ab !== ab || Math.abs(s.off + (ctx2.currentTime - s.c0) - lt) > 0.12)) {
-    stopSrc(c.id);
-    s = null;
-  }
-  if (!s) {
-    if (lt >= ab.duration - 0.01) return;
-    var n = ctx2.createBufferSource(), g = ctx2.createGain();
-    n.buffer = ab;
-    g.gain.value = lin2;
-    n.connect(g);
-    g.connect(E.master);
-    var off = Math.max(0, lt);
-    n.start(0, off);
-    E.src[c.id] = { n, g, ab, c0: ctx2.currentTime, off };
-    return;
-  }
-  try {
-    s.g.gain.setTargetAtTime(lin2, ctx2.currentTime, 0.015);
-  } catch (x) {
-    s.g.gain.value = lin2;
-  }
-}
-function stopSrc(id) {
-  var s = E.src && E.src[id];
-  if (!s) return;
-  try {
-    s.n.stop();
-  } catch (x) {
-  }
-  try {
-    s.n.disconnect();
-    s.g.disconnect();
-  } catch (x) {
-  }
-  delete E.src[id];
-}
-function stopOtherSrc(keep) {
-  if (!E.src) return;
-  Object.keys(E.src).forEach(function(id) {
-    if (!keep[id]) stopSrc(id);
   });
 }
 var E;
