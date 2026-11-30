@@ -1,0 +1,144 @@
+// @ts-nocheck
+/* ================================================================
+   ブラウザ版：プロジェクトをファイルに保存する・ファイルから開く
+   1 つの zip ファイル（プロジェクト名.matsuko.zip）に、プロジェクト（project.json）と、読み込んだ素材のファイル（media/）をそのまま入れる。
+   ほかの PC・タブレットのブラウザで開くと、素材ごと元どおりになる。
+   - zip は圧縮しない形（素材の動画・音声はもともと圧縮されているため）。素材は読み出しながら CRC だけ計算し、中身はコピーしない（大きな動画でもメモリを使いすぎない）
+   - 4GB を超える zip は作れない（ZIP64 は使わない）
+   ================================================================ */
+import { P, migrate } from './project';
+import { S } from './state';
+import { IDB } from './store';
+import { ask, resetProject, toast } from './menus';
+import { saveJob } from './exporter';
+import { projName } from './desktop';
+import { D } from './data';
+import { IOS } from './engine';
+
+var FORMAT = 1;
+
+/* ---------- CRC-32 ---------- */
+var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crcBytes(crc, b) { for (var i = 0; i < b.length; i++) crc = CRC[(crc ^ b[i]) & 255] ^ (crc >>> 8); return crc; }
+/** ファイルを少しずつ読みながら CRC を求める */
+function crcBlob(blob) {
+  if (blob.stream) {
+    var r = blob.stream().getReader(), crc = 0xffffffff;
+    return (function next() { return r.read().then(function (x) { if (x.done) return (crc ^ 0xffffffff) >>> 0; crc = crcBytes(crc, x.value); return next(); }); })();
+  }
+  return blob.arrayBuffer().then(function (a) { return (crcBytes(0xffffffff, new Uint8Array(a)) ^ 0xffffffff) >>> 0; });
+}
+
+/* ---------- zip を作る（圧縮なし） ---------- */
+function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+function dosTime(d) { return [((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xffff, (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xffff]; }
+function makeZip(entries) {
+  var enc = new TextEncoder(), parts = [], cen = [], off = 0, now = dosTime(new Date());
+  entries.forEach(function (e) {
+    var name = enc.encode(e.name), size = e.blob.size;
+    var common = [].concat(u16(20), u16(0x0800), u16(0), u16(now[0]), u16(now[1]), u32(e.crc), u32(size), u32(size), u16(name.length), u16(0));
+    var local = new Uint8Array([].concat(u32(0x04034b50), common));
+    parts.push(local, name, e.blob);
+    cen.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), common, u16(0), u16(0), u16(0), u32(0), u32(off))), name);
+    off += local.length + name.length + size;
+  });
+  var cenSize = cen.reduce(function (a, b) { return a + b.length; }, 0);
+  if (off + cenSize > 0xfffffff0) throw new Error('4GB を超えるため保存できません');
+  var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(entries.length), u16(entries.length), u32(cenSize), u32(off), u16(0)));
+  return new Blob(parts.concat(cen, [end]), { type: 'application/zip' });
+}
+
+/* ---------- zip を読む ---------- */
+function readU(dv, o, n) { return n === 2 ? dv.getUint16(o, true) : dv.getUint32(o, true); }
+function unzip(file) {
+  var tail = Math.min(file.size, 65557);
+  return file.slice(file.size - tail).arrayBuffer().then(function (ab) {
+    var dv = new DataView(ab), e = -1;
+    for (var i = ab.byteLength - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('zip ではありません');
+    var n = readU(dv, e + 10, 2), cs = readU(dv, e + 12, 4), co = readU(dv, e + 16, 4);
+    return file.slice(co, co + cs).arrayBuffer().then(function (cb) {
+      var c = new DataView(cb), p = 0, out = [], dec = new TextDecoder();
+      for (var k = 0; k < n; k++) {
+        if (c.getUint32(p, true) !== 0x02014b50) throw new Error('壊れた zip です');
+        var method = readU(c, p + 10, 2), size = readU(c, p + 20, 4), nl = readU(c, p + 28, 2), xl = readU(c, p + 30, 2), cl = readU(c, p + 32, 2), lo = readU(c, p + 42, 4);
+        out.push({ name: dec.decode(new Uint8Array(cb, p + 46, nl)), method: method, size: size, lo: lo });
+        p += 46 + nl + xl + cl;
+      }
+      /* 中身の場所：それぞれのローカルヘッダーの長さを読む */
+      return Promise.all(out.map(function (x) {
+        return file.slice(x.lo, x.lo + 30).arrayBuffer().then(function (h) { var d = new DataView(h); x.data = x.lo + 30 + d.getUint16(26, true) + d.getUint16(28, true); return x; });
+      }));
+    });
+  }).then(function (list) {
+    var map = {}; list.forEach(function (x) { map[x.name] = x; });
+    return { list: list, map: map, blob: function (x) { if (x.method !== 0) throw new Error('圧縮された zip は開けません（Matsuko Editor で保存したファイルを選んでください）'); return file.slice(x.data, x.data + x.size); } };
+  });
+}
+
+function safe(s) { return String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80); }
+
+/** いまのプロジェクトを、素材ごと 1 つのファイルに保存する */
+export function saveProjectFile() {
+  var name = safe(projName() || (P.sample ? D.title : '無題のプロジェクト')) || 'project';
+  var proj = JSON.parse(JSON.stringify(P, function (k, v) { return k === 'url' || k === 'loading' ? undefined : v; }));
+  if (P.media.some(function (m) { return m.loading; })) return toast('素材の読み込みが終わってから保存してください');
+  toast('保存の準備をしています…');
+  var files = P.media.filter(function (m) { return m.file; });
+  Promise.all(files.map(function (m) { return IDB.get('files', m.id).then(function (b) { return b ? { m: m, b: b } : null; }); })).then(function (L) {
+    L = L.filter(Boolean);
+    var entries = [], seq = Promise.resolve();
+    L.forEach(function (x, i) {
+      seq = seq.then(function () { if (L.length > 1) toast('保存の準備をしています…（' + (i + 1) + '／' + L.length + '）'); return crcBlob(x.b); })
+        .then(function (crc) { entries.push({ name: 'media/' + x.m.id + '_' + safe(x.m.f || x.m.n), blob: x.b, crc: crc, id: x.m.id }); });
+    });
+    return seq.then(function () {
+      var meta = { app: 'Matsuko Editor', format: FORMAT, saved: new Date().toISOString(), files: {} };
+      entries.forEach(function (e) { meta.files[e.id] = e.name; });
+      var json = new Blob([JSON.stringify({ meta: meta, project: proj })], { type: 'application/json' });
+      return crcBlob(json).then(function (crc) {
+        var zip = makeZip([{ name: 'project.json', blob: json, crc: crc }].concat(entries));
+        saveJob({ n: name + '.matsuko.zip', blob: zip, url: URL.createObjectURL(zip) });
+      });
+    });
+  }).catch(function (e) { toast('保存できませんでした：' + (e && e.message || e)); });
+}
+
+/** ファイルを選んで、プロジェクトを開く（いまのプロジェクトと置き換える） */
+export function openProjectFile() {
+  var i = document.createElement('input'); i.type = 'file';
+  /* iPad・iPhone は種類を付けると選べなくなることがあるので付けない */
+  if (!IOS) i.accept = '.zip,application/zip';
+  i.style.display = 'none'; document.body.appendChild(i);
+  i.addEventListener('change', function () { var f = i.files && i.files[0]; i.remove(); if (f) loadFile(f); });
+  i.click();
+}
+function loadFile(f) {
+  unzip(f).then(function (z) {
+    var pj = z.map['project.json']; if (!pj) throw new Error('Matsuko Editor のプロジェクトファイルではありません');
+    return z.blob(pj).text().then(function (t) {
+      var o = JSON.parse(t); if (!o || !o.project || !o.meta || o.meta.app !== 'Matsuko Editor') throw new Error('Matsuko Editor のプロジェクトファイルではありません');
+      ask('プロジェクトを開く', '「' + f.name + '」を開きます。いまのプロジェクト（読み込んだ素材とタイムライン）は、このブラウザから消えます。', '開く', function () { apply(o, z); });
+    });
+  }).catch(function (e) { toast('開けませんでした：' + (e && e.message || e)); });
+}
+function apply(o, z) {
+  var np = migrate(o.project), files = o.meta.files || {}, put = [];
+  np.media.forEach(function (m) {
+    if (!m.file) return;
+    var x = z.map[files[m.id]];
+    if (!x) return;
+    var b = z.blob(x), file = new File([b], m.f || m.n || 'media', { type: b.type || '' });
+    m.url = URL.createObjectURL(file); put.push([m.id, file]);
+  });
+  /* ファイルが見つからなかった素材は外す（タイムラインのクリップも） */
+  var lost = np.media.filter(function (m) { return m.file && !m.url; }).length;
+  np.media = np.media.filter(function (m) { return !m.file || m.url; });
+  var ids = {}; np.media.forEach(function (m) { ids[m.id] = 1; });
+  np.clips = (np.clips || []).filter(function (c) { return !c.m || ids[c.m]; });
+  resetProject(np);
+  put.forEach(function (p) { IDB.put('files', p[0], p[1]); });
+  S.sel = [];
+  toast('プロジェクトを開きました' + (lost ? '（' + lost + ' 件の素材が見つかりませんでした）' : ''));
+}

@@ -8,6 +8,7 @@ import { frameSec, openProjectSettings, rebuildProxies, renderProjectSettings, s
 import { openHistory, restoreHistory } from './history';
 // 画面本体（ブラウザ版から機械的に分けたもの）。型は少しずつ付けていく（docs/tauri-plan.md の M2）
 import { D } from './data';
+import { openProjectFile, saveProjectFile } from './projectFile';
 import { C, M, P, T, cEnd, cLen, emptyProject, isUsed, progDur, sampleProject } from './project';
 import { S } from './state';
 import { h, mmss, tc } from './util';
@@ -142,6 +143,7 @@ ACT={
   scrLink:function(v){linkClips(v,S.sel.slice());},scrUnlink:function(v){unlink(v);},scrOk:function(v){confirmLink(v);},scrClip:function(v){gotoClip(v);},scrRow:function(v){gotoRow(v);},
   impNo:function(){closeImport();},impGo:function(){applyImport();},
   psScriptPick:function(){pickScriptFile();},psScriptOff:function(){setScriptSetting('path');setScriptSetting('name');syncScriptWatch(true);renderProjectSettings();},
+  projSaveFile:function(){saveProjectFile();},projOpenFile:function(){openProjectFile();},
   save:function(){if(HOST){if(!HOST.project.current)return ensureProject().then(saveNow);saveNow().then(function(ok){if(ok)toast('保存しました');});return;}saveP();toast('保存しました');},
   open:function(){if(HOST)openProject(function(){return HOST.project.openDialog();});},
   npLoc:function(){newProjectDlg.pick();},npOk:function(){createProject();},relink:function(v){var m=M(v);if(m&&HOST)relink(m);},

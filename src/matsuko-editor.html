@@ -5199,6 +5199,204 @@ function exportFrame() {
     toast("画像にできませんでした：" + (e && e.message || e));
   }
 }
+var FORMAT = 1;
+var CRC = (function() {
+  var t = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crcBytes(crc, b) {
+  for (var i = 0; i < b.length; i++) crc = CRC[(crc ^ b[i]) & 255] ^ crc >>> 8;
+  return crc;
+}
+function crcBlob(blob) {
+  if (blob.stream) {
+    var r = blob.stream().getReader(), crc = 4294967295;
+    return (function next() {
+      return r.read().then(function(x) {
+        if (x.done) return (crc ^ 4294967295) >>> 0;
+        crc = crcBytes(crc, x.value);
+        return next();
+      });
+    })();
+  }
+  return blob.arrayBuffer().then(function(a) {
+    return (crcBytes(4294967295, new Uint8Array(a)) ^ 4294967295) >>> 0;
+  });
+}
+function u16(v) {
+  return [v & 255, v >>> 8 & 255];
+}
+function u32(v) {
+  return [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];
+}
+function dosTime(d) {
+  return [(d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1) & 65535, (d.getFullYear() - 1980 << 9 | d.getMonth() + 1 << 5 | d.getDate()) & 65535];
+}
+function makeZip(entries) {
+  var enc = new TextEncoder(), parts = [], cen = [], off = 0, now = dosTime(/* @__PURE__ */ new Date());
+  entries.forEach(function(e) {
+    var name = enc.encode(e.name), size = e.blob.size;
+    var common = [].concat(u16(20), u16(2048), u16(0), u16(now[0]), u16(now[1]), u32(e.crc), u32(size), u32(size), u16(name.length), u16(0));
+    var local = new Uint8Array([].concat(u32(67324752), common));
+    parts.push(local, name, e.blob);
+    cen.push(new Uint8Array([].concat(u32(33639248), u16(20), common, u16(0), u16(0), u16(0), u32(0), u32(off))), name);
+    off += local.length + name.length + size;
+  });
+  var cenSize = cen.reduce(function(a, b) {
+    return a + b.length;
+  }, 0);
+  if (off + cenSize > 4294967280) throw new Error("4GB を超えるため保存できません");
+  var end = new Uint8Array([].concat(u32(101010256), u16(0), u16(0), u16(entries.length), u16(entries.length), u32(cenSize), u32(off), u16(0)));
+  return new Blob(parts.concat(cen, [end]), { type: "application/zip" });
+}
+function readU(dv2, o, n) {
+  return n === 2 ? dv2.getUint16(o, true) : dv2.getUint32(o, true);
+}
+function unzip(file) {
+  var tail = Math.min(file.size, 65557);
+  return file.slice(file.size - tail).arrayBuffer().then(function(ab) {
+    var dv2 = new DataView(ab), e = -1;
+    for (var i = ab.byteLength - 22; i >= 0; i--) if (dv2.getUint32(i, true) === 101010256) {
+      e = i;
+      break;
+    }
+    if (e < 0) throw new Error("zip ではありません");
+    var n = readU(dv2, e + 10, 2), cs = readU(dv2, e + 12, 4), co = readU(dv2, e + 16, 4);
+    return file.slice(co, co + cs).arrayBuffer().then(function(cb) {
+      var c = new DataView(cb), p = 0, out = [], dec = new TextDecoder();
+      for (var k = 0; k < n; k++) {
+        if (c.getUint32(p, true) !== 33639248) throw new Error("壊れた zip です");
+        var method = readU(c, p + 10, 2), size = readU(c, p + 20, 4), nl = readU(c, p + 28, 2), xl = readU(c, p + 30, 2), cl = readU(c, p + 32, 2), lo = readU(c, p + 42, 4);
+        out.push({ name: dec.decode(new Uint8Array(cb, p + 46, nl)), method, size, lo });
+        p += 46 + nl + xl + cl;
+      }
+      return Promise.all(out.map(function(x) {
+        return file.slice(x.lo, x.lo + 30).arrayBuffer().then(function(h2) {
+          var d = new DataView(h2);
+          x.data = x.lo + 30 + d.getUint16(26, true) + d.getUint16(28, true);
+          return x;
+        });
+      }));
+    });
+  }).then(function(list) {
+    var map = {};
+    list.forEach(function(x) {
+      map[x.name] = x;
+    });
+    return { list, map, blob: function(x) {
+      if (x.method !== 0) throw new Error("圧縮された zip は開けません（Matsuko Editor で保存したファイルを選んでください）");
+      return file.slice(x.data, x.data + x.size);
+    } };
+  });
+}
+function safe(s) {
+  return String(s || "").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80);
+}
+function saveProjectFile() {
+  var name = safe(projName() || (P.sample ? D.title : "無題のプロジェクト")) || "project";
+  var proj = JSON.parse(JSON.stringify(P, function(k, v) {
+    return k === "url" || k === "loading" ? void 0 : v;
+  }));
+  if (P.media.some(function(m) {
+    return m.loading;
+  })) return toast("素材の読み込みが終わってから保存してください");
+  toast("保存の準備をしています…");
+  var files = P.media.filter(function(m) {
+    return m.file;
+  });
+  Promise.all(files.map(function(m) {
+    return IDB.get("files", m.id).then(function(b) {
+      return b ? { m, b } : null;
+    });
+  })).then(function(L) {
+    L = L.filter(Boolean);
+    var entries = [], seq = Promise.resolve();
+    L.forEach(function(x, i) {
+      seq = seq.then(function() {
+        if (L.length > 1) toast("保存の準備をしています…（" + (i + 1) + "／" + L.length + "）");
+        return crcBlob(x.b);
+      }).then(function(crc) {
+        entries.push({ name: "media/" + x.m.id + "_" + safe(x.m.f || x.m.n), blob: x.b, crc, id: x.m.id });
+      });
+    });
+    return seq.then(function() {
+      var meta = { app: "Matsuko Editor", format: FORMAT, saved: (/* @__PURE__ */ new Date()).toISOString(), files: {} };
+      entries.forEach(function(e) {
+        meta.files[e.id] = e.name;
+      });
+      var json = new Blob([JSON.stringify({ meta, project: proj })], { type: "application/json" });
+      return crcBlob(json).then(function(crc) {
+        var zip = makeZip([{ name: "project.json", blob: json, crc }].concat(entries));
+        saveJob({ n: name + ".matsuko.zip", blob: zip, url: URL.createObjectURL(zip) });
+      });
+    });
+  }).catch(function(e) {
+    toast("保存できませんでした：" + (e && e.message || e));
+  });
+}
+function openProjectFile() {
+  var i = document.createElement("input");
+  i.type = "file";
+  if (!IOS) i.accept = ".zip,application/zip";
+  i.style.display = "none";
+  document.body.appendChild(i);
+  i.addEventListener("change", function() {
+    var f = i.files && i.files[0];
+    i.remove();
+    if (f) loadFile(f);
+  });
+  i.click();
+}
+function loadFile(f) {
+  unzip(f).then(function(z) {
+    var pj = z.map["project.json"];
+    if (!pj) throw new Error("Matsuko Editor のプロジェクトファイルではありません");
+    return z.blob(pj).text().then(function(t) {
+      var o = JSON.parse(t);
+      if (!o || !o.project || !o.meta || o.meta.app !== "Matsuko Editor") throw new Error("Matsuko Editor のプロジェクトファイルではありません");
+      ask("プロジェクトを開く", "「" + f.name + "」を開きます。いまのプロジェクト（読み込んだ素材とタイムライン）は、このブラウザから消えます。", "開く", function() {
+        apply(o, z);
+      });
+    });
+  }).catch(function(e) {
+    toast("開けませんでした：" + (e && e.message || e));
+  });
+}
+function apply(o, z) {
+  var np = migrate(o.project), files = o.meta.files || {}, put2 = [];
+  np.media.forEach(function(m) {
+    if (!m.file) return;
+    var x = z.map[files[m.id]];
+    if (!x) return;
+    var b = z.blob(x), file = new File([b], m.f || m.n || "media", { type: b.type || "" });
+    m.url = URL.createObjectURL(file);
+    put2.push([m.id, file]);
+  });
+  var lost = np.media.filter(function(m) {
+    return m.file && !m.url;
+  }).length;
+  np.media = np.media.filter(function(m) {
+    return !m.file || m.url;
+  });
+  var ids = {};
+  np.media.forEach(function(m) {
+    ids[m.id] = 1;
+  });
+  np.clips = (np.clips || []).filter(function(c) {
+    return !c.m || ids[c.m];
+  });
+  resetProject(np);
+  put2.forEach(function(p) {
+    IDB.put("files", p[0], p[1]);
+  });
+  S.sel = [];
+  toast("プロジェクトを開きました" + (lost ? "（" + lost + " 件の素材が見つかりませんでした）" : ""));
+}
 var R;
 function mediaList() {
   var q = S.mq.trim(), L = P.media.filter(function(m) {
@@ -6346,7 +6544,7 @@ function openPicker(btn2) {
       i.value = f === "hex" ? p.hex : rgb2["rgb".indexOf(f)];
     });
   }
-  function apply(h2, keepHsv) {
+  function apply2(h2, keepHsv) {
     h2 = h2.toLowerCase();
     if (!keepHsv) hsv = hexToHsv(h2);
     if (h2 !== p.hex || !p.dirty) {
@@ -6385,11 +6583,11 @@ function openPicker(btn2) {
   drag(area, ah, function(x, y) {
     hsv[1] = x;
     hsv[2] = 1 - y;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+    apply2(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
   });
   drag(slider, sh, function(x) {
     hsv[0] = x * 359.9;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+    apply2(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
   });
   area.addEventListener("keydown", function(e) {
     var d = e.shiftKey ? 0.1 : 0.01, m = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, d], ArrowDown: [0, -d] }[e.key];
@@ -6397,28 +6595,28 @@ function openPicker(btn2) {
     e.preventDefault();
     hsv[1] = Math.max(0, Math.min(1, hsv[1] + m[0]));
     hsv[2] = Math.max(0, Math.min(1, hsv[2] + m[1]));
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+    apply2(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
   });
   slider.addEventListener("keydown", function(e) {
     var d = e.shiftKey ? 10 : 1, m = { ArrowLeft: -d, ArrowRight: d, ArrowDown: -d, ArrowUp: d }[e.key];
     if (m == null) return;
     e.preventDefault();
     hsv[0] = (hsv[0] + m + 360) % 360;
-    apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
+    apply2(hsvToHex(hsv[0], hsv[1], hsv[2]), true);
   });
   el.addEventListener("click", function(e) {
     var b = e.target.closest(".cpksw");
-    if (b) return apply(b.dataset.c);
+    if (b) return apply2(b.dataset.c);
     if (e.target.closest(".cpkdrop")) {
       if (window.EyeDropper) {
         new EyeDropper().open().then(function(res) {
-          if (POP === p && res && res.sRGBHex) apply(res.sRGBHex.slice(0, 7));
+          if (POP === p && res && res.sRGBHex) apply2(res.sRGBHex.slice(0, 7));
         }).catch(function() {
         });
       } else {
         toast("プレビューの上を押すと、その色を取ります");
         previewPick(function(c) {
-          if (POP === p) apply(c);
+          if (POP === p) apply2(c);
         });
       }
     }
@@ -6429,13 +6627,13 @@ function openPicker(btn2) {
       if (f === "hex") {
         var v = i.value.trim();
         if (v[0] !== "#") v = "#" + v;
-        if (/^#[0-9a-f]{6}$/i.test(v)) apply(v);
+        if (/^#[0-9a-f]{6}$/i.test(v)) apply2(v);
         return;
       }
       var rgb2 = hexToRgb(p.hex), n = parseInt(i.value, 10);
       if (isNaN(n)) return;
       rgb2["rgb".indexOf(f)] = Math.max(0, Math.min(255, n));
-      apply(rgbToHex(rgb2[0], rgb2[1], rgb2[2]));
+      apply2(rgbToHex(rgb2[0], rgb2[1], rgb2[2]));
     });
     i.addEventListener("blur", paint);
   });
@@ -8157,6 +8355,12 @@ function init$l() {
       syncScriptWatch(true);
       renderProjectSettings();
     },
+    projSaveFile: function() {
+      saveProjectFile();
+    },
+    projOpenFile: function() {
+      openProjectFile();
+    },
     save: function() {
       if (HOST) {
         if (!HOST.project.current) return ensureProject().then(saveNow);
@@ -8209,7 +8413,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:09"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:12"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10857,7 +11061,8 @@ function fileItems() {
       });
     }
   } else o = [["新規プロジェクト…", "new"]];
-  return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], ["保存", "save"], "-", ["書き出し…", "go:export"], ["現在のフレームを画像で書き出す…", "frameOut"], "-", ["環境設定…", "prefs"]]);
+  var pf = HOST ? [] : ["-", ["プロジェクトをファイルに保存…", "projSaveFile"], ["プロジェクトファイルを開く…", "projOpenFile"]];
+  return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], ["保存", "save"]], pf, ["-", ["書き出し…", "go:export"], ["現在のフレームを画像で書き出す…", "frameOut"], "-", ["環境設定…", "prefs"]]);
 }
 function setJOBS(v) {
   JOBS = v;
