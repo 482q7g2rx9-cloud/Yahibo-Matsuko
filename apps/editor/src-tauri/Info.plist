@@ -4,5 +4,43 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>ナレーションの録音にマイクを使います。</string>
+  <!-- .matsuko（プロジェクトファイル）：種類の宣言と書類のアイコン（Contents/Resources/document.icns。tauri.conf.json の bundle.resources） -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Matsuko Editor Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>document.icns</string>
+      <key>CFBundleTypeExtensions</key>
+      <array><string>matsuko</string></array>
+      <key>LSItemContentTypes</key>
+      <array><string>jp.yahibo.matsuko-editor.project</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>jp.yahibo.matsuko-editor.project</string>
+      <key>UTTypeDescription</key>
+      <string>Matsuko Editor プロジェクト</string>
+      <key>UTTypeConformsTo</key>
+      <array><string>public.data</string></array>
+      <key>UTTypeIconFile</key>
+      <string>document.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array><string>matsuko</string></array>
+        <key>public.mime-type</key>
+        <string>application/x-matsuko-project</string>
+      </dict>
+    </dict>
+  </array>
 </dict>
 </plist>

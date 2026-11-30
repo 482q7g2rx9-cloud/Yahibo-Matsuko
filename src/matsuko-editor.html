@@ -8512,10 +8512,12 @@ function init$l() {
       if (HOST) return packProject(true);
       saveProjectFile(true);
     },
+    /* プロジェクトを開く：デスクトップ版はプロジェクトファイル（.matsuko）とプロジェクトフォルダー（project.json）のどちらでも。ブラウザ版はプロジェクトファイル */
     open: function() {
-      if (HOST) openProject(function() {
+      if (HOST) return openProject(function() {
         return HOST.project.openDialog();
       });
+      openProjectFile();
     },
     npLoc: function() {
       newProjectDlg.pick();
@@ -8553,7 +8555,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.13.0（ブラウザ版）"], ["更新日時", "2026/11/30 16:48"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.13.0（ブラウザ版）"], ["更新日時", "2026/11/30 16:54"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10559,6 +10561,7 @@ function init$h() {
     ["zfit", "表示", "タイムライン全体を表示", ["\\", "¥"]],
     ["thUp", "表示", "トラックを高くする（選んだクリップのトラック、なければすべて）", ["Alt+ArrowUp"]],
     ["thDn", "表示", "トラックを低くする（同じ）", ["Alt+ArrowDown"]],
+    ["open", "ファイル", "プロジェクトを開く", ["Ctrl+O"]],
     ["save", "ファイル", "保存", ["Ctrl+S"]],
     ["saveAs", "ファイル", "名前を付けて保存", ["Ctrl+Shift+S"]],
     ["imp", "ファイル", "素材を読み込む", ["Ctrl+I"]],
@@ -11190,7 +11193,7 @@ function openProject(fn) {
   });
 }
 function fileItems() {
-  var o = [["新規プロジェクト…", "new"], ["開く…", "open"], ["プロジェクトファイルを開く…", "projOpenFile"]];
+  var o = [["新規プロジェクト…", "new"], ["プロジェクトを開く…", "open"]];
   if (HOST) {
     var r = RECENT.filter(function(x) {
       return !HOST.project.current || x.dir !== HOST.project.current.dir;
@@ -11201,7 +11204,7 @@ function fileItems() {
         o.push([h(x.name), "orec:" + i]);
       });
     }
-  } else o = [["新規プロジェクト…", "new"], ["プロジェクトファイルを開く…", "projOpenFile"]];
+  } else o = [["新規プロジェクト…", "new"], ["プロジェクトを開く…", "open"]];
   return o.concat(["-", ["見本プロジェクトを開く…", "sample"], "-", ["素材を読み込む…", "imp"], "-", ["保存", "save"], ["名前を付けて保存…", "saveAs"], "-", ["書き出し…", "go:export"], ["現在のフレームを画像で書き出す…", "frameOut"], "-", ["環境設定…", "prefs"]]);
 }
 function setJOBS(v) {

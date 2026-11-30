@@ -103,9 +103,9 @@ export function newProjectDlg(){var d=document.getElementById('dlg'),loc=null;
 export function createProject(){var d=document.getElementById('dlg'),name=(d.querySelector('#npName').value||'').trim()||'無題のプロジェクト';
   saveNow().then(function(){var np=emptyProject();return HOST.project.create(name,newProjectDlg.loc,np);}).then(function(o){d.hidden=true;loadOpened(o);go('media');toast('プロジェクト「'+o.name+'」を作成しました');}).catch(function(e){toast(String(e));});}
 export function openProject(fn){saveNow().then(fn).then(function(o){if(o){loadOpened(o);toast('「'+o.name+'」を開きました');}}).catch(function(e){toast(String(e));});}
-export function fileItems(){var o=[['新規プロジェクト…','new'],['開く…','open'],['プロジェクトファイルを開く…','projOpenFile']];
+export function fileItems(){var o=[['新規プロジェクト…','new'],['プロジェクトを開く…','open']];
   if(HOST){var r=RECENT.filter(function(x){return !HOST.project.current||x.dir!==HOST.project.current.dir;}).slice(0,5);if(r.length){o.push('-',{h:'最近使ったプロジェクト'});r.forEach(function(x,i){o.push([h(x.name),'orec:'+i]);});}}
-  else o=[['新規プロジェクト…','new'],['プロジェクトファイルを開く…','projOpenFile']];
+  else o=[['新規プロジェクト…','new'],['プロジェクトを開く…','open']];
   /* 保存：プロジェクトを素材ごと 1 つのファイル（.matsuko）に保存する（ブラウザ版は projectFile.ts、デスクトップ版は package.rs） */
   return o.concat(['-',['見本プロジェクトを開く…','sample'],'-',['素材を読み込む…','imp'],'-',['保存','save'],['名前を付けて保存…','saveAs'],'-',['書き出し…','go:export'],['現在のフレームを画像で書き出す…','frameOut'],'-',['環境設定…','prefs']]);}
 /* ほかのモジュールから置き換えるための関数 */

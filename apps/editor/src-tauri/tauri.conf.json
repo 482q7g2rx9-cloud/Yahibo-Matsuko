@@ -61,7 +61,8 @@
         "languages": [
           "Japanese"
         ],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerHooks": "./windows/hooks.nsh"
       }
     },
     "macOS": {
@@ -81,12 +82,16 @@
         "ext": [
           "matsuko"
         ],
-        "name": "Matsuko Editor プロジェクト",
+        "name": "Matsuko Editor Project",
         "description": "Matsuko Editor のプロジェクト（素材入り）",
         "role": "Editor",
         "mimeType": "application/x-matsuko-project"
       }
-    ]
+    ],
+    "resources": {
+      "icons/document.ico": "document.ico",
+      "icons/document.icns": "document.icns"
+    }
   },
   "plugins": {
     "updater": {

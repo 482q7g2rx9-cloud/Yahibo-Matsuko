@@ -108,7 +108,7 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
             .dialog()
             .file()
             .set_title("プロジェクトを開く")
-            .add_filter("Matsuko Editor のプロジェクト", &["json"]);
+            .add_filter("Matsuko Editor のプロジェクト", &[crate::package::EXT, "json", "zip"]);
         if start.is_dir() {
             d = d.set_directory(start);
         }
@@ -119,6 +119,15 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
     let Some(p) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(None);
     };
+    // プロジェクトファイル（.matsuko）：新しいプロジェクトフォルダーに取り出して開く。project.json：そのフォルダーを開く
+    let is_zip = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
+    if crate::package::is_package(&p) || is_zip {
+        let parent = default_parent(&app);
+        let dir = tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&p, &parent))
+            .await
+            .map_err(err("開けませんでした"))??;
+        return open_at(&app, &dir).map(Some);
+    }
     open_at(&app, &p).map(Some)
 }
 
