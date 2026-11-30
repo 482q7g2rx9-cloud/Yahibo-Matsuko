@@ -6,7 +6,7 @@ import { M, P, progDur, uid } from '../project';
 import { S } from '../state';
 import { A, btn, h, ibtn, mb, mmss, ph, playBtn, sel, tc } from '../util';
 import { E, audible } from '../engine';
-import { AM, VM, X, num, presetX, supported, xBits, xFmt } from '../exporter';
+import { AM, VM, X, defFile, num, presetX, supported, xBits, xFmt } from '../exporter';
 import { R } from './media';
 import { xRange } from './edit';
 import { toast } from '../menus';
@@ -38,7 +38,9 @@ export function newJob(){var f=xFmt(),rg=xRange();if(S.x.range==='イン点〜�
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
 export function init(){
 R.export=function(){
-  if(!S.x)S.x=presetX(S.preset);var x=S.x,f=xFmt(),bits=xBits(),dur=progDur(),rg=xRange(),est=(bits.v+bits.a)*(rg[1]-rg[0])/8,ck=checks(),nw=ck.filter(function(c){return c[0]!=='ok';}).length,
+  if(!S.x)S.x=presetX(S.preset);
+  /* ファイル名を直していなければ、今のプロジェクト名に合わせる（プロジェクトを開き直したときなど） */
+  if(S.x.fileAuto!==false)S.x.file=defFile(D.presets[S.preset]);var x=S.x,f=xFmt(),bits=xBits(),dur=progDur(),rg=xRange(),est=(bits.v+bits.a)*(rg[1]-rg[0])/8,ck=checks(),nw=ck.filter(function(c){return c[0]!=='ok';}).length,
     ext=f?f[2]:'mp4',fmts=supported(x.audio?AM:VM).map(function(z){return z[0];});
   var pl=S.queue.filter(function(q){return q.id===S.xplay;})[0];
   var mon=pl?'<video src="'+pl.url+'" controls autoplay style="height:calc(225px + var(--xh,0px)*.5);width:auto;aspect-ratio:16/9;max-width:100%;object-fit:contain;background:#000"></video><button class="b s" style="position:absolute;right:8px;top:8px"'+A('xback')+'>プレビューに戻る</button>'

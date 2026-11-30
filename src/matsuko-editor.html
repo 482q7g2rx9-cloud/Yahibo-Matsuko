@@ -4621,9 +4621,13 @@ function supported(list) {
   });
   return o;
 }
+function defFile(p) {
+  var base = P.sample ? "地元商店街" : projName() || "無題のプロジェクト";
+  return String(p.file || "").replace(/^地元商店街/, base) || base;
+}
 function presetX(i) {
   var p = D.presets[i], fm = supported(p.audio ? AM : VM);
-  return { file: p.file, res: p.res, fps: p.fps, br: p.br, au: p.au, audio: !!p.audio, fmt: fm.length ? fm[0][0] : "—" };
+  return { fileAuto: true, file: defFile(p), res: p.res, fps: p.fps, br: p.br, au: p.au, audio: !!p.audio, fmt: fm.length ? fm[0][0] : "—" };
 }
 function xFmt() {
   var L = supported(S.x.audio ? AM : VM);
@@ -5136,6 +5140,7 @@ function newJob() {
 function init$o() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
+    if (S.x.fileAuto !== false) S.x.file = defFile(D.presets[S.preset]);
     var x = S.x, f = xFmt(), bits = xBits(), dur = progDur(), rg = xRange(), est = (bits.v + bits.a) * (rg[1] - rg[0]) / 8, ck = checks(), nw = ck.filter(function(c) {
       return c[0] !== "ok";
     }).length, ext = f ? f[2] : "mp4", fmts = supported(x.audio ? AM : VM).map(function(z) {
@@ -13272,6 +13277,7 @@ function init$4() {
       }
     } else if (k === "xfile") {
       S.x.file = e.target.value;
+      S.x.fileAuto = false;
     } else if (k === "zoom") {
       var v = +e.target.value;
       zoomTo(2 * Math.pow(200, v / 100));
