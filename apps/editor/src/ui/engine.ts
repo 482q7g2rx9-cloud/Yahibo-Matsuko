@@ -66,6 +66,14 @@ export function trPairs(){var out=[],pv=E.prevTr;
 export function pairAt(t,trid){var L=trPairs();for(var i=0;i<L.length;i++){var q=L[i];if((!trid||q.tr===trid)&&t>=q.w0-1e-9&&t<q.w1)return q;}return null;}
 /* 素材の中の位置（素材の長さの中に収める） */
 function srcClamp(m,lt){return Math.max(0,Math.min((m.d||1e9)-0.04,lt));}
+/* 再生中のずれ直し。位置を合わせ直す（currentTime を変える）と、そのたびに音が途切れるので、
+   - 合わせ直した直後・再生を始めた直後（読み込み中）は待つ
+   - 少しのずれ（0.5 秒まで）は、再生の速さを少しだけ変えて追いつかせる（音は途切れない）
+   - 大きくずれたときだけ合わせ直す */
+function driftFix(e,lt){var now=performance.now();if(e.seeking||e._grace&&now<e._grace){return;}
+  var d=lt-e.currentTime,ad=Math.abs(d);
+  if(ad>0.5){try{e.currentTime=lt;}catch(x){}e._grace=now+800;if(e.playbackRate!==1)e.playbackRate=1;return;}
+  var r=ad<0.03?1:d>0?1.04:0.96;if(e.playbackRate!==r){try{e.playbackRate=r;}catch(x){}}}
 export function sync(t,play){var want={},near=[];
   P.clips.forEach(function(c){if(c.type!=='media')return;var m=M(c.m),tr=T(c.tr);if(!m||!m.url||m.loading||m.k==='画像'||!tr)return;
     var s=c.start,e=cEnd(c),a=tr.kind==='a';if(a?!audible(tr):(m.k!=='映像'||tr.hide))return;
@@ -82,8 +90,8 @@ export function sync(t,play){var want={},near=[];
     /* 音量（dB）とフェード。再生中は少しなめらかに変える */
     if(w.a){var lin=dbLin(w.c.vol)*(w.pre?0:fadeAt(w.c,t-w.c.start));if(e._g){var gg=e._g.gain;if(play&&E.ctx){try{gg.setTargetAtTime(lin,E.ctx.currentTime,0.015);}catch(x){gg.value=lin;}}else{if(gg.cancelScheduledValues&&E.ctx)gg.cancelScheduledValues(E.ctx.currentTime);gg.value=lin;}e.volume=1;}else e.volume=Math.min(1,lin);}
     if(w.pre){if(!e.paused)e.pause();if(Math.abs(e.currentTime-w.lt)>0.05&&!e.seeking){try{e.currentTime=w.lt;}catch(x){}}return;}
-    if(!play)seekTo(e,w.lt);else{e._want=null;if(Math.abs(e.currentTime-w.lt)>0.3){try{e.currentTime=w.lt;}catch(x){}}}
-    if(play&&e.paused){var pr=e.play();if(pr&&pr.catch)pr.catch(function(){});}if(!play&&!e.paused)e.pause();});
+    if(!play){seekTo(e,w.lt);if(e.playbackRate!==1)e.playbackRate=1;}else{e._want=null;driftFix(e,w.lt);}
+    if(play&&e.paused){e._grace=performance.now()+800;var pr=e.play();if(pr&&pr.catch)pr.catch(function(){});}if(!play&&!e.paused)e.pause();});
   Object.keys(E.els).forEach(function(id){if(id in want)return;var e=E.els[id],c=C(id);if(!e.paused)e.pause();if(!c||Math.min(Math.abs(c.start-t),Math.abs(cEnd(c)-t))>30)dropEl(id);});}
 /* E.idle：止まっているとき（トラックバーを動かしているときなど）に映像を描いた回数と、絵がなく「読み込み中」を出した回数（fb は代わりに前の絵・サムネイルを出した回数） */
 /* 再生の様子（テストで途切れを数える）：frames 描いた回数、vframes 映像を描いた回数、blank 間に合わず描けなかった回数、
@@ -303,12 +311,14 @@ export function progPlay(){if(X&&X.run&&!X.desk)return toast('書き出し中は
   E.playing=true;syncPlayBtn();
   /* 再生を始める位置の映像が描ける状態になってから、時計を進め始める（最長 1.5 秒待つ） */
   sync(S.t.edit,false);var w0=performance.now();
-  (function ready(){if(!E.playing)return;var wait=activeVideos(S.t.edit).some(function(e){return e.readyState<2||e.seeking;});
+  (function ready(){if(!E.playing)return;var wait=activeVideos(S.t.edit).concat(activeAudio(S.t.edit)).some(function(e){return e.readyState<2||e.seeking;});
     if(wait&&performance.now()-w0<1500){E.raf=requestAnimationFrame(ready);return;}start();})();
   function start(){E.base=S.t.edit;E.t0=performance.now();
   E.stats={frames:0,vframes:0,blank:0,stale:0,late:0,maxGap:0,slow:0,last:0,at:[]};
   (function loop(){if(!E.playing)return;var now=performance.now(),st=E.stats;if(st.last){var gap=now-st.last;st.maxGap=Math.max(st.maxGap,gap);if(gap>50){st.slow++;if(st.at.length<40)st.at.push('gap@'+S.t.edit.toFixed(2)+'('+Math.round(gap)+')');}}st.last=now;st.frames++;var t=E.base+(now-E.t0)/1000;if(t>=progDur()){S.t.edit=progDur();progStop();return;}S.t.edit=t;sync(t,true);heads(true);redrawProg();E.raf=requestAnimationFrame(loop);})();}}
 /* 時刻 t に映っている映像のクリップの要素 */
+/* 時刻 t に鳴っている音声のクリップの audio 要素（再生を始める前に、読み込みを待つ） */
+export function activeAudio(t){return P.clips.filter(function(c){var m=c.type==='media'&&M(c.m),tr=T(c.tr);return m&&m.url&&tr&&tr.kind==='a'&&audible(tr)&&t>=c.start-1e-6&&t<cEnd(c);}).map(function(c){return E.els[c.id];}).filter(Boolean);}
 export function activeVideos(t){return P.clips.filter(function(c){var m=c.type==='media'&&M(c.m),tr=T(c.tr);return m&&m.url&&m.k==='映像'&&tr&&tr.kind==='v'&&!tr.hide&&t>=c.start-1e-6&&t<cEnd(c);}).map(function(c){return E.els[c.id];}).filter(Boolean);}
 export function progStop(){E.playing=false;cancelAnimationFrame(E.raf);sync(S.t.edit,false);heads();redrawProg();syncPlayBtn();}
 

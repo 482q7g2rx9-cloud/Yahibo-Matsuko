@@ -37,12 +37,17 @@ export function probe(m,f){
     if(m.k==='音声'||m.k==='テイク'){clearTimeout(to);m.res=m.k==='テイク'?'録音':'音声';peaksOf(m,f);probeDone(m,m.d>0);return;}
     m.res=el.videoWidth+'×'+el.videoHeight;if(!el.videoWidth){clearTimeout(to);probeDone(m,false);return;}
     el.currentTime=Math.min(1,m.d/3);};
-  el.onseeked=function(){if(m.k!=='映像'||!m.loading)return;clearTimeout(to);m.thumb=thumbOf(el,el.videoWidth,el.videoHeight);m.col=grabColor(el)||m.col;m.inP=0;m.outP=m.d;peaksOf(m,f);probeDone(m,true);el.removeAttribute('src');el.load();};}
+  el.onseeked=function(){if(m.k!=='映像'||!m.loading)return;clearTimeout(to);m.thumb=thumbOf(el,el.videoWidth,el.videoHeight);m.col=grabColor(el)||m.col;m.inP=0;m.outP=m.d;peaksOf(m,f,el);probeDone(m,true);el.removeAttribute('src');el.load();};}
 /* 音声の波形（音量のピーク）を求める。大きすぎるファイルは省略 */
 /** ファイルの音声をデコードする（大きすぎるファイルは省く）。古い Safari の、コールバックで返す decodeAudioData にも対応 */
-export function decodeFile(f){var AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC||f.size>400e6)return Promise.reject(new Error('skip'));
+export function decodeFile(f){var AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC||f.size>(IOS?150e6:400e6))return Promise.reject(new Error('skip')); /* iPad・iPhone はメモリが少ないので、大きなファイルは波形を省く */
   return f.arrayBuffer().then(function(buf){var ac=new AC(1,22050,22050);return new Promise(function(res,rej){var p=ac.decodeAudioData(buf,res,rej);if(p&&p.then)p.then(res,rej);});});}
-export function peaksOf(m,f){decodeFile(f).then(function(ab){wfFrom(m,ab);}).catch(function(){if(m.k==='映像'){m.noAudio=1;saveP();draw();}});}
+/* 映像の音声が「ない」と決めるのは、音声がないことが確かなときだけ（デコードできなかった・大きすぎて読まなかっただけで「ない」にすると、
+   タイムラインに置いたときに音声のクリップが作られず、音が出なくなる。iCloud の大きな動画・iPhone の .mov など） */
+export function peaksOf(m,f,el){var tracks=el&&el.audioTracks?el.audioTracks.length:null,dec=el&&el.webkitAudioDecodedByteCount;
+  decodeFile(f).then(function(ab){wfFrom(m,ab);}).catch(function(err){if(m.k!=='映像'||(err&&err.message==='skip'))return;
+    /* Safari は audioTracks で音声の有無が分かる。分からないブラウザ（Chrome など）は、デコードできなかったら音声なしとする（これまでどおり） */
+    if(tracks===0||tracks==null&&!dec){m.noAudio=1;saveP();draw();}});}
 function wfFrom(m,ab){{
     var nc=Math.min(2,ab.numberOfChannels),chs=[];for(var c=0;c<nc;c++)chs.push(ab.getChannelData(c));
     /* 詳しい波形（左右別・ピークと実効値。core/waveform.ts） */

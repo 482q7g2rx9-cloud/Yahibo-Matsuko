@@ -2668,7 +2668,7 @@ function probe(m, f) {
     m.col = grabColor(el) || m.col;
     m.inP = 0;
     m.outP = m.d;
-    peaksOf(m, f);
+    peaksOf(m, f, el);
     probeDone(m, true);
     el.removeAttribute("src");
     el.load();
@@ -2676,7 +2676,7 @@ function probe(m, f) {
 }
 function decodeFile(f) {
   var AC2 = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  if (!AC2 || f.size > 4e8) return Promise.reject(new Error("skip"));
+  if (!AC2 || f.size > (IOS ? 15e7 : 4e8)) return Promise.reject(new Error("skip"));
   return f.arrayBuffer().then(function(buf) {
     var ac = new AC2(1, 22050, 22050);
     return new Promise(function(res, rej) {
@@ -2685,11 +2685,13 @@ function decodeFile(f) {
     });
   });
 }
-function peaksOf(m, f) {
+function peaksOf(m, f, el) {
+  var tracks = el && el.audioTracks ? el.audioTracks.length : null, dec = el && el.webkitAudioDecodedByteCount;
   decodeFile(f).then(function(ab) {
     wfFrom(m, ab);
-  }).catch(function() {
-    if (m.k === "映像") {
+  }).catch(function(err) {
+    if (m.k !== "映像" || err && err.message === "skip") return;
+    if (tracks === 0 || tracks == null && !dec) {
       m.noAudio = 1;
       saveP();
       draw();
@@ -8203,7 +8205,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 15:19"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 15:21"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11105,6 +11107,29 @@ function pairAt(t, trid) {
 function srcClamp(m, lt) {
   return Math.max(0, Math.min((m.d || 1e9) - 0.04, lt));
 }
+function driftFix(e, lt) {
+  var now = performance.now();
+  if (e.seeking || e._grace && now < e._grace) {
+    return;
+  }
+  var d = lt - e.currentTime, ad = Math.abs(d);
+  if (ad > 0.5) {
+    try {
+      e.currentTime = lt;
+    } catch (x) {
+    }
+    e._grace = now + 800;
+    if (e.playbackRate !== 1) e.playbackRate = 1;
+    return;
+  }
+  var r = ad < 0.03 ? 1 : d > 0 ? 1.04 : 0.96;
+  if (e.playbackRate !== r) {
+    try {
+      e.playbackRate = r;
+    } catch (x) {
+    }
+  }
+}
 function sync$1(t, play) {
   var want = {}, near = [];
   P.clips.forEach(function(c) {
@@ -11162,17 +11187,15 @@ function sync$1(t, play) {
       }
       return;
     }
-    if (!play) seekTo(e, w.lt);
-    else {
+    if (!play) {
+      seekTo(e, w.lt);
+      if (e.playbackRate !== 1) e.playbackRate = 1;
+    } else {
       e._want = null;
-      if (Math.abs(e.currentTime - w.lt) > 0.3) {
-        try {
-          e.currentTime = w.lt;
-        } catch (x) {
-        }
-      }
+      driftFix(e, w.lt);
     }
     if (play && e.paused) {
+      e._grace = performance.now() + 800;
       var pr = e.play();
       if (pr && pr.catch) pr.catch(function() {
       });
@@ -11924,7 +11947,7 @@ function progPlay() {
   var w0 = performance.now();
   (function ready2() {
     if (!E.playing) return;
-    var wait = activeVideos(S.t.edit).some(function(e) {
+    var wait = activeVideos(S.t.edit).concat(activeAudio(S.t.edit)).some(function(e) {
       return e.readyState < 2 || e.seeking;
     });
     if (wait && performance.now() - w0 < 1500) {
@@ -11963,6 +11986,14 @@ function progPlay() {
       E.raf = requestAnimationFrame(loop);
     })();
   }
+}
+function activeAudio(t) {
+  return P.clips.filter(function(c) {
+    var m = c.type === "media" && M(c.m), tr = T(c.tr);
+    return m && m.url && tr && tr.kind === "a" && audible(tr) && t >= c.start - 1e-6 && t < cEnd(c);
+  }).map(function(c) {
+    return E.els[c.id];
+  }).filter(Boolean);
 }
 function activeVideos(t) {
   return P.clips.filter(function(c) {
