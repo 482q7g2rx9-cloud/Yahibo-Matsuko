@@ -6,11 +6,13 @@
    spN 星の先の数・多角形の頂点の数、spIn 星の内側の大きさ（%）
    ================================================================ */
 import { A, h } from './util';
+import { M } from './project';
+import { imgFor } from './engine';
 
 export var SHAPES = [
   ['rect', '四角形'], ['tri', '三角形'], ['pent', '五角形'], ['hex', '六角形'], ['oct', '八角形'], ['star', '星'], ['circle', '円'], ['diamond', 'ひし形'], ['poly', '多角形'],
 ];
-export var SHAPE_DEF = { spK: 'rect', spW: 420, spH: 420, spR: 0, spSW: 0, spFill: '#ffffff', spStroke: '#ffffff', spFillOn: 1, spN: 5, spIn: 45 };
+export var SHAPE_DEF = { spK: 'rect', spW: 420, spH: 420, spR: 0, spSW: 0, spFill: '#ffffff', spStroke: '#ffffff', spFillOn: 1, spN: 5, spIn: 45, spStT: 'color', spStroke2: '#ff8a00', spStAng: 90, spStImg: '' };
 export function sv(c, k) { var v = c && c[k]; return v == null || v === '' ? SHAPE_DEF[k] : v; }
 export function isShape(c) { return !!c && c.type === 'title' && c.st === 'shape'; }
 
@@ -44,6 +46,23 @@ function roundPoly(cx, pts, r) {
   }
   cx.closePath();
 }
+/** ストロークの塗り：単色・グラデーション（2 色と角度）・画像（素材の画像を、線の範囲いっぱいに）。座標は図形の真ん中が 0,0 */
+function strokePaint(cx, c, w, hh, sw) {
+  var t = sv(c, 'spStT'), W2 = w + sw * 2, H2 = hh + sw * 2;
+  if (t === 'grad') {
+    var a = sv(c, 'spStAng') * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(W2 * dx) + Math.abs(H2 * dy);
+    var g = cx.createLinearGradient(-dx * L / 2, -dy * L / 2, dx * L / 2, dy * L / 2); g.addColorStop(0, sv(c, 'spStroke')); g.addColorStop(1, sv(c, 'spStroke2')); return g;
+  }
+  if (t === 'image') {
+    var m = sv(c, 'spStImg') && M(sv(c, 'spStImg')), im = m && m.url ? imgFor(m) : null;
+    if (im && im.complete && im.naturalWidth) {
+      var p = cx.createPattern(im, 'repeat'), k = Math.max(W2 / im.naturalWidth, H2 / im.naturalHeight);
+      if (p && p.setTransform) p.setTransform(new DOMMatrix([k, 0, 0, k, -im.naturalWidth * k / 2, -im.naturalHeight * k / 2]));
+      if (p) return p;
+    }
+  }
+  return sv(c, 'spStroke');
+}
 /** 図形を描く（中心は画面の真ん中。位置・拡大率・回転は、呼ぶ側の変換で） */
 export function drawShape(cx, W, H, c) {
   var k = H / 1080, w = Math.max(1, sv(c, 'spW') * k), hh = Math.max(1, sv(c, 'spH') * k), kind = sv(c, 'spK'), sw = Math.max(0, sv(c, 'spSW') * k);
@@ -57,7 +76,7 @@ export function drawShape(cx, W, H, c) {
   if (sw > 0) {
     cx.save();
     var out = new Path2D(); out.rect(-W, -H, W * 2, H * 2); out.addPath(path); cx.clip(out, 'evenodd');
-    cx.lineWidth = sw * 2; cx.lineJoin = sv(c, 'spR') > 0 || kind === 'circle' ? 'round' : 'miter'; cx.miterLimit = 20; cx.strokeStyle = sv(c, 'spStroke'); cx.stroke(path);
+    cx.lineWidth = sw * 2; cx.lineJoin = sv(c, 'spR') > 0 || kind === 'circle' ? 'round' : 'miter'; cx.miterLimit = 20; cx.strokeStyle = strokePaint(cx, c, w, hh, sw); cx.stroke(path);
     cx.restore();
   }
   cx.restore();

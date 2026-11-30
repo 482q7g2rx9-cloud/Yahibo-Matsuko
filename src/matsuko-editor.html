@@ -8649,7 +8649,7 @@ var SHAPES = [
   ["diamond", "ひし形"],
   ["poly", "多角形"]
 ];
-var SHAPE_DEF = { spK: "rect", spW: 420, spH: 420, spR: 0, spSW: 0, spFill: "#ffffff", spStroke: "#ffffff", spFillOn: 1, spN: 5, spIn: 45 };
+var SHAPE_DEF = { spK: "rect", spW: 420, spH: 420, spR: 0, spSW: 0, spFill: "#ffffff", spStroke: "#ffffff", spFillOn: 1, spN: 5, spIn: 45, spStT: "color", spStroke2: "#ff8a00", spStAng: 90, spStImg: "" };
 function sv(c, k) {
   var v = c && c[k];
   return v == null || v === "" ? SHAPE_DEF[k] : v;
@@ -8695,6 +8695,25 @@ function roundPoly(cx, pts, r) {
   }
   cx.closePath();
 }
+function strokePaint(cx, c, w, hh, sw) {
+  var t = sv(c, "spStT"), W2 = w + sw * 2, H2 = hh + sw * 2;
+  if (t === "grad") {
+    var a = sv(c, "spStAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(W2 * dx) + Math.abs(H2 * dy);
+    var g = cx.createLinearGradient(-dx * L / 2, -dy * L / 2, dx * L / 2, dy * L / 2);
+    g.addColorStop(0, sv(c, "spStroke"));
+    g.addColorStop(1, sv(c, "spStroke2"));
+    return g;
+  }
+  if (t === "image") {
+    var m = sv(c, "spStImg") && M(sv(c, "spStImg")), im = m && m.url ? imgFor(m) : null;
+    if (im && im.complete && im.naturalWidth) {
+      var p = cx.createPattern(im, "repeat"), k = Math.max(W2 / im.naturalWidth, H2 / im.naturalHeight);
+      if (p && p.setTransform) p.setTransform(new DOMMatrix([k, 0, 0, k, -im.naturalWidth * k / 2, -im.naturalHeight * k / 2]));
+      if (p) return p;
+    }
+  }
+  return sv(c, "spStroke");
+}
 function drawShape(cx, W2, H, c) {
   var k = H / 1080, w = Math.max(1, sv(c, "spW") * k), hh = Math.max(1, sv(c, "spH") * k), kind = sv(c, "spK"), sw = Math.max(0, sv(c, "spSW") * k);
   cx.save();
@@ -8715,7 +8734,7 @@ function drawShape(cx, W2, H, c) {
     cx.lineWidth = sw * 2;
     cx.lineJoin = sv(c, "spR") > 0 || kind === "circle" ? "round" : "miter";
     cx.miterLimit = 20;
-    cx.strokeStyle = sv(c, "spStroke");
+    cx.strokeStyle = strokePaint(cx, c, w, hh, sw);
     cx.stroke(path);
     cx.restore();
   }
@@ -9058,7 +9077,17 @@ function shapeForm(c) {
   var k = sv(c, "spK"), chk = '<input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="spFillOn"' + (+sv(c, "spFillOn") ? " checked" : "") + ' aria-label="塗りつぶす" style="justify-self:start">';
   return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spK" aria-label="図形の形">' + SHAPES.map(function(x) {
     return '<option value="' + x[0] + '"' + (k === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + numRow("サイズ", c, "spSz") + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("ストローク", c, "spSW") + colorRow("ストロークの色", c, "spStroke");
+  }).join("") + "</select></div>" + numRow("サイズ", c, "spSz") + numRow("幅", c, "spW") + numRow("高さ", c, "spH") + (k !== "circle" ? numRow("角丸", c, "spR") : "") + (k === "star" ? numRow("先の数", c, "spN") + numRow("内側の大きさ", c, "spIn") : k === "poly" ? numRow("頂点の数", c, "spN") : "") + '<div class="fg"><span>塗りつぶし</span>' + chk + "</div>" + colorRow("塗りの色", c, "spFill") + numRow("ストローク", c, "spSW") + strokeRows(c);
+}
+function strokeRows(c) {
+  var t = sv(c, "spStT"), imgs = P.media.filter(function(m) {
+    return m.k === "画像" && m.url;
+  }), opt = function(v, l, cur) {
+    return '<option value="' + v + '"' + (cur === v ? " selected" : "") + ">" + h(l) + "</option>";
+  };
+  return '<div class="fg"><span>ストロークの塗り</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spStT" aria-label="ストロークの塗り">' + opt("color", "単色", t) + opt("grad", "グラデーション", t) + opt("image", "画像", t) + "</select></div>" + (t === "grad" ? colorRow("始まりの色", c, "spStroke") + colorRow("終わりの色", c, "spStroke2") + numRow("角度", c, "spStAng") : t === "image" ? '<div class="fg"><span>画像</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="spStImg" aria-label="ストロークの画像">' + opt("", "（選ぶ）", sv(c, "spStImg")) + imgs.map(function(m) {
+    return opt(m.id, m.n, sv(c, "spStImg"));
+  }).join("") + "</select></div>" + (imgs.length ? "" : '<div class="mu" style="padding:2px 0 6px">画像の素材がありません</div>') : colorRow("ストロークの色", c, "spStroke"));
 }
 function maskForm(c) {
   return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
@@ -9212,6 +9241,7 @@ function init$h() {
     spSz: { min: 4, max: 3840, step: 2, unit: "px", def: 420, dec: 0 },
     mb: { min: 0, max: 360, step: 1, unit: "°", def: 180, dec: 0 },
     bdAng: { min: 0, max: 360, step: 1, unit: "°", def: 90, dec: 0 },
+    spStAng: { min: 0, max: 360, step: 1, unit: "°", def: 90, dec: 0 },
     bw1: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
     bw2: { min: 0, max: 40, step: 0.5, unit: "px", def: 0, dec: 1 },
     rbA: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
