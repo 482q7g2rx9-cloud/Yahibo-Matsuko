@@ -5044,7 +5044,7 @@ function init$p() {
       var prev = m.thumb ? '<img src="' + m.thumb + '" alt="" style="width:240px;height:135px;object-fit:contain;display:block">' : m.k === "映像" ? '<div class="th" style="width:240px;height:135px;background:' + m.col[0] + '"></div>' : mthumb(m, 240, 135);
       var miss = m.missing ? '<div class="box" style="margin:10px 12px;border-color:var(--wn)"><div class="t-wn" style="margin-bottom:6px">ファイルが見つかりません</div><div class="mu" style="margin-bottom:10px;word-break:break-all">' + h(m.path || m.f) + "</div>" + btn("リンクし直す…", "relink", m.id, "pri") + "</div>" : "";
       var canAdd = (m.url || m.sample || HOST && m.file && !m.missing) && (m.k === "映像" || m.k === "画像" || m.k === "音声" && m.url);
-      right = ph("素材の詳細", '<span class="x">' + h(m.n) + "</span>") + '<div class="scroll"><div class="mon" style="height:150px">' + prev + "</div>" + miss + (canAdd ? '<div class="row" style="gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv)">' + btn(ic("plus", 14) + "タイムラインに追加", "addtl", m.id, "on", "", "flex:1") + (m.file ? btn("削除", "mdel", m.id) : "") + "</div>" : m.file ? '<div class="row" style="padding:10px 12px;border-bottom:1px solid var(--dv)">' + btn("削除", "mdel", m.id) + "</div>" : "") + '<div style="padding:6px 0;border-bottom:1px solid var(--dv)">' + kv("ファイル", h(m.f)) + (HOST && m.path ? kv("場所", '<span title="' + h(m.path) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">' + h(m.path) + "</span>") : "") + kv(m.k === "映像" || m.k === "画像" ? "解像度" : "形式", h(m.res || "—")) + kv("長さ", m.d ? hms(m.d) : "—") + kv("ビン", '<select class="inp" aria-label="ビン" data-in="mbin" data-mid="' + m.id + '" style="height:26px;width:100%"><option value="">なし</option>' + bins().map(function(b) {
+      right = ph("素材の詳細", '<span class="x">' + h(m.n) + "</span>") + '<div class="scroll"><div class="mon" style="height:150px">' + prev + "</div>" + miss + (canAdd ? '<div class="row" style="gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv)">' + btn(ic("plus", 14) + "タイムラインに追加", "addtl", m.id, "on", "", "flex:1") + (m.file ? btn("削除", "mdel", m.id) : "") + "</div>" : m.file ? '<div class="row" style="padding:10px 12px;border-bottom:1px solid var(--dv)">' + btn("削除", "mdel", m.id) + "</div>" : "") + '<div style="padding:6px 0;border-bottom:1px solid var(--dv)">' + kv("ファイル", h(m.f)) + (HOST && m.path ? kv("場所", '<span title="' + h(m.path) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block">' + h(m.path) + "</span>") : "") + kv(m.k === "映像" || m.k === "画像" ? "解像度" : "形式", h(m.res || "—")) + kv("長さ", m.d ? hms(m.d) : "—") + kv("記号", '<input class="inp" aria-label="記号" data-in="mcode" data-mid="' + m.id + '" value="' + h(m.file && !m.cSet ? "" : m.c || "") + '" placeholder="' + h(m.c || "") + '" style="height:26px;width:100%">') + kv("ビン", '<select class="inp" aria-label="ビン" data-in="mbin" data-mid="' + m.id + '" style="height:26px;width:100%"><option value="">なし</option>' + bins().map(function(b) {
         return '<option value="' + b.id + '"' + (m.bin === b.id ? " selected" : "") + ">" + h(b.name) + "</option>";
       }).join("") + "</select>") + (m.size ? kv("サイズ", mb(m.size)) : "") + (m.px !== -1 || m.file ? kv("プロキシ", px) : "") + "</div>" + ph("権利情報", r ? '<span style="font-weight:400">' + stl(r[0], r[1]) + "</span>" : "") + '<div style="padding:6px 0;border-bottom:1px solid var(--dv)">' + kv("状態", '<select class="inp" aria-label="権利の状態" data-in="rights" style="height:26px;width:100%">' + [["ok", "許可済み"], ["wn", "要確認"], ["free", "フリー素材"], ["own", "自社収録"]].map(function(o) {
         return '<option value="' + o[0] + '"' + (m.r === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
@@ -9420,7 +9420,7 @@ function assetItem(m, av) {
   var r = D.rights[m.r] || ["—", ""], can = m.url && !m.loading || m.sample && m.k !== "音声" && m.k !== "テイク";
   var bg = m.thumb ? "#000 url(" + m.thumb + ") center / cover" : m.k === "音声" ? "#2f6b45" : m.k === "テイク" ? "#5a4a8a" : (m.col || ["#555"])[0];
   var add = can ? '<button class="b s" aria-label="「' + h(m.n) + '」をタイムラインに追加" title="タイムラインに追加"' + A("addtl", m.id) + ' style="' + (av === "list" ? "" : "position:absolute;right:4px;top:4px;") + 'width:24px;height:24px;padding:0;border-radius:50%;flex:none">' + ic("plus", 14) + "</button>" : "";
-  var nm = (m.k === "音声" ? h(m.c) + " " : "") + h(m.n);
+  var nm = (m.c && (!m.file || m.cSet) ? h(m.c) + " " : "") + h(m.n);
   var wv = !m.thumb && (m.k === "音声" || m.k === "テイク") && m.d ? '<span class="tbw">' + waveOf(m, 0, m.d, av === "list" ? 64 : 120, m.k === "テイク" ? "#c9b8f2" : "#9fe0b4") + "</span>" : "";
   if (av === "list") return '<div class="ali"' + (can ? ' data-am="' + m.id + '" style="cursor:grab"' : "") + '><div class="tb" style="background:' + bg + '">' + wv + '</div><div class="grow" style="min-width:0"><div class="nm">' + nm + '</div><div class="mu">' + h(m.k) + (m.k === "画像" ? "" : "　" + mmss(m.d)) + '　<span class="' + (m.r === "wn" ? "t-wn" : "t-ok") + '">' + r[0] + "</span></div></div>" + add + "</div>";
   return '<div style="position:relative"' + (can ? ' data-am="' + m.id + '"' : "") + '><div class="tb" style="cursor:' + (can ? "grab" : "default") + ";background:" + bg + '">' + wv + "<span>" + m.k + "</span><span>" + (m.k === "画像" ? "" : mmss(m.d)) + "</span></div>" + add + '<div style="margin-top:4px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + nm + '</div><div class="' + (m.r === "wn" ? "t-wn" : "t-ok") + '">' + r[0] + "</div></div>";
@@ -13333,6 +13333,20 @@ function init$4() {
       if (e.target.value) linkClips(e.target.value, [e.target.dataset.cid]);
     } else if (k === "mbin") {
       moveToBin(e.target.dataset.mid, e.target.value);
+    } else if (k === "mcode") {
+      var mc = M(e.target.dataset.mid);
+      if (mc) {
+        mark();
+        var v = e.target.value.trim();
+        if (v) {
+          mc.c = v;
+          mc.cSet = 1;
+        } else {
+          delete mc.cSet;
+        }
+        saveP();
+        draw();
+      }
     } else if (k === "ebin") {
       S.ebin = e.target.value;
       saveAview();

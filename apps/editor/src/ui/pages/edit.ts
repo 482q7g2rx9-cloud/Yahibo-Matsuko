@@ -287,7 +287,8 @@ R.edit=function(){
 function assetItem(m,av){var r=D.rights[m.r]||['—',''],can=(m.url&&!m.loading)||(m.sample&&m.k!=='音声'&&m.k!=='テイク');
   var bg=m.thumb?'#000 url('+m.thumb+') center / cover':m.k==='音声'?'#2f6b45':m.k==='テイク'?'#5a4a8a':(m.col||['#555'])[0];
   var add=can?'<button class="b s" aria-label="「'+h(m.n)+'」をタイムラインに追加" title="タイムラインに追加"'+A('addtl',m.id)+' style="'+(av==='list'?'':'position:absolute;right:4px;top:4px;')+'width:24px;height:24px;padding:0;border-radius:50%;flex:none">'+ic('plus',14)+'</button>':'';
-  var nm=(m.k==='音声'?h(m.c)+' ':'')+h(m.n);
+  /* 記号は、メディアページで設定したもの（見本の素材の記号を含む）だけ名前の前に出す。読み込んだときに自動で付けた記号は出さない */
+  var nm=(m.c&&(!m.file||m.cSet)?h(m.c)+' ':'')+h(m.n);
   /* 音声・テイクは、見本の絵の代わりに音声波形を出す（背景の色に合わせた薄い色：音声は緑、テイクは紫） */
   var wv=!m.thumb&&(m.k==='音声'||m.k==='テイク')&&m.d?'<span class="tbw">'+waveOf(m,0,m.d,av==='list'?64:120,m.k==='テイク'?'#c9b8f2':'#9fe0b4')+'</span>':'';
   if(av==='list')return '<div class="ali"'+(can?' data-am="'+m.id+'" style="cursor:grab"':'')+'><div class="tb" style="background:'+bg+'">'+wv+'</div><div class="grow" style="min-width:0"><div class="nm">'+nm+'</div><div class="mu">'+h(m.k)+(m.k==='画像'?'':'　'+mmss(m.d))+'　<span class="'+(m.r==='wn'?'t-wn':'t-ok')+'">'+r[0]+'</span></div></div>'+add+'</div>';

@@ -142,6 +142,7 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='scrRelink'){if(e.target.value){var lsr=linksOfRow(e.target.dataset.row);lsr.forEach(function(l){relink(l.id,e.target.value);});}}
   else if(k==='clipLink'){if(e.target.value)linkClips(e.target.value,[e.target.dataset.cid]);}
   else if(k==='mbin'){moveToBin(e.target.dataset.mid,e.target.value);}
+  else if(k==='mcode'){var mc=M(e.target.dataset.mid);if(mc){mark();var v=e.target.value.trim();if(v){mc.c=v;mc.cSet=1;}else{delete mc.cSet;}saveP();draw();}}
   else if(k==='ebin'){S.ebin=e.target.value;saveAview();draw();}
   else if(k==='binname'){renameBin(e.target.dataset.bid,e.target.value);}
   else if(k==='tanimK'||k==='tanimD'){var ta=selTitle();if(ta){mark();var key=e.target.dataset.key,o=ta[key]||{};if(k==='tanimK'){o.k=e.target.value;if(!o.d)o.d=0.6;}else o.d=Math.max(0.1,Math.min(5,parseFloat(e.target.value)||0.6));if(o.k)ta[key]=o;else delete ta[key];changed();}}
