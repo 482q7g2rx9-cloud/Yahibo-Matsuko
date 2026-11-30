@@ -3860,8 +3860,8 @@ var FX_KF = {
   rbX: "放射ブラーの中心 X",
   rbY: "放射ブラーの中心 Y",
   lbR: "レンズブラーの半径",
-  rsW: "リサイズの幅",
-  rsH: "リサイズの高さ",
+  rsW: "リサイズ X",
+  rsH: "リサイズ Y",
   lpX: "画像ループのずらし X",
   lpY: "画像ループのずらし Y",
   mb: "シャッター角",
@@ -6205,9 +6205,13 @@ function unitBody(c, u) {
     case "lblur":
       return numRow("半径", c, "lbR");
     case "rsz":
-      return numRow("幅", c, "rsW") + numRow("高さ", c, "rsH");
+      return numRow("X", c, "rsW") + numRow("Y", c, "rsH");
+    /* 左右・上下のチェックは 1 行に横に並べる */
     case "flip":
-      return '<div class="fg"><span>左右</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="flH"' + (+dv(c, "flH") ? " checked" : "") + ' aria-label="左右に反転" style="justify-self:start"></div><div class="fg"><span>上下</span><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="flV"' + (+dv(c, "flV") ? " checked" : "") + ' aria-label="上下に反転" style="justify-self:start"></div>';
+      var fc = function(k, label, aria) {
+        return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? " checked" : "") + ' aria-label="' + aria + '">' + label + "</label>";
+      };
+      return '<div class="fg"><span>反転</span><div class="row" style="gap:20px">' + fc("flH", "左右", "左右に反転") + fc("flV", "上下", "上下に反転") + "</div></div>";
     case "loop":
       return numRow("枚数", c, "lpN") + numRow("ずらし X", c, "lpX") + numRow("ずらし Y", c, "lpY");
     case "mblur":
@@ -8646,7 +8650,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.13.1（ブラウザ版）"], ["更新日時", "2026/11/30 17:41"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.13.1（ブラウザ版）"], ["更新日時", "2026/11/30 17:47"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
