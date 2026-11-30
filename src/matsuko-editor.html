@@ -645,6 +645,10 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 .pjn{border:0;background:none;padding:2px 6px;margin:0 -6px;border-radius:4px;font-weight:500;color:var(--tx);cursor:pointer}
 .pjn:hover{background:var(--bg3)}
 
+/* ブラウザ版：アプリ名とメニューバーを 1 本の帯に（render.ts の head）。メニューはアプリ名のすぐ右、プロジェクト名は真ん中あたり */
+#top #mb{height:28px;border:0;background:none;padding:0;margin-left:-4px;z-index:auto}
+#top{gap:12px}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -8205,7 +8209,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:02"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.12.1（ブラウザ版）"], ["更新日時", "2026/11/30 16:09"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -12526,9 +12530,12 @@ function head() {
     top.innerHTML = "";
     return;
   }
-  top.innerHTML = '<span class="logo">Matsuko Editor</span>' + (m.bare ? "" : '<span class="mu">/</span><button class="pjn"' + A("projRename") + ">" + h(projName() || (P.sample ? D.title : "新規プロジェクト")) + '</button><span class="grow"></span>' + (P.sample ? '<span class="mu">' + m.role + "</span>" : "") + '<span class="t-ok" data-saved>' + (S.savedAt ? "● 自動保存済み " + S.savedAt : HOST ? projName() ? "● 自動保存" : P.sample ? "見本（保存されません）" : "● 素材を読み込むと自動保存" : "● このブラウザに自動保存") + "</span>" + (m.people && P.sample ? '<span class="av" aria-label="作業中のメンバー">' + D.people.map(function(p) {
+  var mb2 = document.getElementById("mb");
+  if (mb2 && mb2.parentNode === top) top.removeChild(mb2);
+  top.innerHTML = '<span class="logo">Matsuko Editor</span><span class="grow"></span>' + (m.bare ? "" : '<button class="pjn"' + A("projRename") + ">" + h(projName() || (P.sample ? D.title : "新規プロジェクト")) + "</button>") + '<span class="grow"></span>' + (m.bare ? "" : (P.sample ? '<span class="mu">' + m.role + "</span>" : "") + '<span class="t-ok" data-saved>' + (S.savedAt ? "● 自動保存済み " + S.savedAt : "● このブラウザに自動保存") + "</span>" + (m.people && P.sample ? '<span class="av" aria-label="作業中のメンバー">' + D.people.map(function(p) {
     return '<span style="background:' + p[1] + ";color:" + p[2] + '">' + p[0] + "</span>";
   }).join("") + "</span>" : ""));
+  if (mb2) top.insertBefore(mb2, top.children[1]);
 }
 function nav() {
   document.getElementById("pages").innerHTML = D.pages.map(function(p) {

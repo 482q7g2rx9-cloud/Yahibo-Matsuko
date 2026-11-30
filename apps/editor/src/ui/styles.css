@@ -640,3 +640,7 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 /* 上の帯のプロジェクト名（押すと名前を変える） */
 .pjn{border:0;background:none;padding:2px 6px;margin:0 -6px;border-radius:4px;font-weight:500;color:var(--tx);cursor:pointer}
 .pjn:hover{background:var(--bg3)}
+
+/* ブラウザ版：アプリ名とメニューバーを 1 本の帯に（render.ts の head）。メニューはアプリ名のすぐ右、プロジェクト名は真ん中あたり */
+#top #mb{height:28px;border:0;background:none;padding:0;margin-left:-4px;z-index:auto}
+#top{gap:12px}
