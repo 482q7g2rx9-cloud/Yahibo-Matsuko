@@ -181,7 +181,7 @@ function unitBody(c, u) {
     case 'rsz': return numRow('X', c, 'rsW') + numRow('Y', c, 'rsH');
     /* 左右・上下のチェックは 1 行に横に並べる */
     case 'flip': var fc = function (k, label, aria) { return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? ' checked' : '') + ' aria-label="' + aria + '">' + label + '</label>'; };
-      return '<div class="fg"><span>反転</span><div class="row" style="gap:40px">' + fc('flH', '左右', '左右に反転') + fc('flV', '上下', '上下に反転') + '</div></div>';
+      return '<div class="fg"><span>反転</span><div class="row" style="gap:84px">' + fc('flH', '左右', '左右に反転') + fc('flV', '上下', '上下に反転') + '</div></div>';
     case 'loop': return numRow('枚数', c, 'lpN') + numRow('ずらし X', c, 'lpX') + numRow('ずらし Y', c, 'lpY');
     case 'mblur': return numRow('シャッター角', c, 'mb');
     case 'stBorder': var bt = dv(c, 'bdT'), imgs = P.media.filter(function (m) { return m.k === '画像' && m.url; });
