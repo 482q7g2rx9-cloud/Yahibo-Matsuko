@@ -291,7 +291,14 @@ pub fn open_at(app: &AppHandle, path: &Path) -> Result<Opened, String> {
         for m in list {
             let Some(o) = m.as_object_mut() else { continue };
             if o.get("file").and_then(Value::as_u64).unwrap_or(0) != 1 {
-                continue;
+                // 0.13〜0.15 でプロジェクトファイル（.matsuko）から取り出した素材は、この印が抜けていた。
+                // ファイルの場所があれば、読み込んだファイルの素材として直す（見本の素材にはファイルの場所がない）
+                if o.get("path").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false) {
+                    o.insert("file".into(), json!(1));
+                    moved = true;
+                } else {
+                    continue;
+                }
             }
             let id = o
                 .get("id")

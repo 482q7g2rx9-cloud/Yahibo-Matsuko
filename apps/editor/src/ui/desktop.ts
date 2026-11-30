@@ -135,10 +135,10 @@ else queryLocalFontsIfGranted().then(function(ok){if(ok&&S.page==='edit')draw();
 export function packProject(asNew){if(!HOST.project.current)return ensureProject().then(function(){if(HOST.project.current)packProject(true);});
   if(P.media.some(function(m){return m.loading;}))return toast('素材の読み込みが終わってから保存してください');
   var dest=asNew?null:(P.saveFile||null);
-  PKG=1;saveNow().then(function(){
+  PKG=1;progressShow('プロジェクトを保存しています');progressSet(null);saveNow().then(function(){
     return HOST.project.pack(forDisk(),dest).then(function(p){pkgEnd();if(!p)return;if(P.saveFile!==p){P.saveFile=p;saveP();}toast('「'+p.split(/[\\/]/).pop()+'」に保存しました');});})
     .catch(function(e){pkgEnd();toast('保存できませんでした：'+e);});}
-export function unpackProject(path){PKG=1;
+export function unpackProject(path){PKG=1;progressShow('プロジェクトを開いています');progressSet(null);
   saveNow().catch(function(){}).then(function(){return HOST.project.unpack(path||null);}).then(function(o){pkgEnd();if(o){loadOpened(o);refreshRecent();toast('「'+o.name+'」を開きました（'+o.dir+'）');}})
     .catch(function(e){pkgEnd();toast('開けませんでした：'+e);});}
 /* 保存・取り出しの進み具合（package.rs が送る）：進み具合の画面を出して更新する。閉じるのは、保存・開くが終わったとき */

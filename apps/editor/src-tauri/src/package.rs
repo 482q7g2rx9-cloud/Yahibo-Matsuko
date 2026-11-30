@@ -291,9 +291,11 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
                 pr.tell(done, total, &base, true);
                 copy_with(&mut r, &mut w, &mut done, total, &base, pr).map_err(err("素材を書けませんでした"))?;
                 o.insert("path".into(), Value::String(out.to_string_lossy().into_owned()));
-                for k in ["file", "url", "rel", "proxyPath", "loading"] {
+                for k in ["url", "rel", "proxyPath", "loading", "missing"] {
                     o.remove(k);
                 }
+                // 読み込んだファイルの素材として扱う（これがないと、開いたときに素材のファイルを探さない）
+                o.insert("file".into(), json!(1));
             }
         }
         // 開いたファイルを保存先として覚える（「保存」でこのファイルに上書き）
@@ -333,6 +335,8 @@ mod tests {
         assert_eq!(std::fs::read(&p).unwrap(), b"RIFF-test-bytes");
         assert!(p.starts_with(&dir));
         assert!(m1.get("url").is_none());
+        // 読み込んだファイルの素材の印が残っている（ないと、開いたときに素材が「見本」になる）
+        assert_eq!(m1["file"], 1);
         // 見つからなかった素材は、元の場所のまま残る
         assert_eq!(saved["media"][1]["path"], "/nope/missing.mp4");
         let _ = std::fs::remove_dir_all(&base);

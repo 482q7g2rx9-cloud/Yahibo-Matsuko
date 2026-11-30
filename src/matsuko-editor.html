@@ -8806,7 +8806,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.15.0（ブラウザ版）"], ["更新日時", "2026/11/30 20:22"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.15.0（ブラウザ版）"], ["更新日時", "2026/11/30 21:17"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11517,6 +11517,8 @@ function packProject(asNew) {
   })) return toast("素材の読み込みが終わってから保存してください");
   var dest = asNew ? null : P.saveFile || null;
   PKG = 1;
+  progressShow("プロジェクトを保存しています");
+  progressSet(null);
   saveNow().then(function() {
     return HOST.project.pack(forDisk(), dest).then(function(p) {
       pkgEnd();
@@ -11534,6 +11536,8 @@ function packProject(asNew) {
 }
 function unpackProject(path) {
   PKG = 1;
+  progressShow("プロジェクトを開いています");
+  progressSet(null);
   saveNow().catch(function() {
   }).then(function() {
     return HOST.project.unpack(path || null);
