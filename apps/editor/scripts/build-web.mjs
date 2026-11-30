@@ -21,9 +21,12 @@ writeFileSync(join(root, '..', '..', 'src', 'matsuko-editor.html'), out);
 console.log(`build-web: src/matsuko-editor.html（${Math.round(out.length / 1024)} KB）`);
 
 // Cloudflare Pages など、ふつうの Web サイトに置く版（doctype・head・body のそろった 1 枚の HTML）。dist-pages/index.html に出す
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 const pagesDir = join(root, 'dist-pages');
 mkdirSync(pagesDir, { recursive: true });
-const page = `<!doctype html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n${head}\n<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n<script type="module">\n${safeJs}</script>\n</body>\n</html>\n`;
+const pwa = '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">';
+const page = `<!doctype html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n${head.replace(/<link rel="apple-touch-icon"[^>]*>\n?/, '')}\n${pwa}\n<style>\n${css}\n</style>\n</head>\n<body>\n${body}\n<script type="module">\n${safeJs}</script>\n</body>\n</html>\n`;
 writeFileSync(join(pagesDir, 'index.html'), page);
+// ホーム画面のアイコン（iPad・iPhone・Android）と PWA の設定（public-web/）
+for (const f of readdirSync(join(root, 'public-web'))) copyFileSync(join(root, 'public-web', f), join(pagesDir, f));
 console.log(`build-web: dist-pages/index.html（${Math.round(page.length / 1024)} KB）`);
