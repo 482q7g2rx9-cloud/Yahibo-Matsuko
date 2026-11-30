@@ -116,7 +116,7 @@ body.fit{overflow:hidden}
 .b.sec:hover{background:var(--bg3);color:var(--tx)}
 .b.dash{border-style:dashed;background:none;color:var(--mu)}
 .seg{display:flex}.seg>.b{border-radius:0}.seg>.b+.b{margin-left:calc(-1 * var(--bw,1px))}
-.seg>.b:first-child{border-radius:4px 0 0 4px}.seg>.b:last-child{border-radius:0 4px 4px 0}
+.seg>.b:first-child{border-radius:6px 0 0 6px}.seg>.b:last-child{border-radius:0 6px 6px 0}
 .seg>.b.on{position:relative;z-index:1}
 /* タブ */
 .tabs{display:flex;flex:none;background:var(--bg1);border-bottom:1px solid var(--dv);padding:0 2px}
@@ -607,6 +607,18 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:none;
 .tb .tbw{position:absolute;inset:4px 0;pointer-events:none;display:flex}
 .tb .tbw>*{width:100%;height:100%}
 .asg .tb>span:not(.tbw){position:relative;z-index:1;text-shadow:0 0 3px rgba(0,0,0,.7)}
+
+/* ボタン・選ぶ欄の縁：太さは fit.ts の setBw（画面上で 1.5 ピクセル分）。ブラウザ版は内側の影で足りない分を足すので、縁の色を --bc にまとめる。角の丸みは 6px */
+.b,.spk{--bc:var(--bd);border-color:var(--bc);box-shadow:inset 0 0 0 var(--bwx,0px) var(--bc)}
+.b,.spk,.inp{border-radius:6px}
+.b:hover,.spk:hover{--bc:var(--bdh)}
+.spk[aria-expanded="true"]{--bc:var(--tx2)}
+.b.on,.b.pri{--bc:var(--ac)}
+.b.on:hover,.b.pri:hover{--bc:var(--ach)}
+.b.pri,.b.sec{border-radius:16px}
+.seg>.b{border-radius:0}
+.b.dash{box-shadow:none;border-width:max(var(--bw,1px),1.5px)}
+.b:focus-visible,.spk:focus-visible,.b.pri:focus-visible,.b.sec:focus-visible{box-shadow:inset 0 0 0 var(--bwx,0px) var(--bc),0 0 0 2px var(--bg0),0 0 0 4px var(--ac)}
 
 </style>
 <div id="app">
@@ -2951,7 +2963,7 @@ function fit() {
     a0.style.height = h0 / s0 + "px";
     a0.style.setProperty("--xh", Math.max(0, Math.round(h0 / s0 - BASE_H)) + "px");
     a0.style.setProperty("--xw", Math.max(0, Math.round(w0 / s0 - BASE_W)) + "px");
-    setBw(s0);
+    setBw(s0, true);
     if (Math.abs(s0 - Z) > 1e-3) {
       NZ = s0;
       Promise.resolve(HOST.zoom(s0)).catch(function() {
@@ -2979,7 +2991,7 @@ function fit() {
     a.style.width = w / s + "px";
     document.documentElement.dataset.scale = ZOOM ? "zoom" : "transform";
   }
-  setBw(s);
+  setBw(s, false);
   if (ZOOM) {
     a.style.transform = "none";
     a.style.zoom = String(s);
@@ -2988,8 +3000,15 @@ function fit() {
     a.style.transform = "scale(" + s + ")";
   }
 }
-function setBw(s) {
-  document.documentElement.style.setProperty("--bw", (Math.ceil(200 / s) + 1) / 100 + "px");
+function setBw(s, native) {
+  var r = document.documentElement.style;
+  if (native) {
+    r.setProperty("--bw", Math.round(150 / s) / 100 + "px");
+    r.setProperty("--bwx", "0px");
+  } else {
+    r.setProperty("--bw", "1px");
+    r.setProperty("--bwx", Math.round(50 / s) / 100 + "px");
+  }
 }
 var ZOOM;
 var NZ = 1;

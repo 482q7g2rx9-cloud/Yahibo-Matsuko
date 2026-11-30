@@ -20,7 +20,7 @@ export function fit(){
     ['dd','cx','toast','dlg','drop'].forEach(function(id){var el=document.getElementById(id);if(el&&el.parentNode!==a0)a0.appendChild(el);});
     SCALE=1;a0.classList.add('fit');document.body.classList.add('fit');a0.style.zoom='';a0.style.transform='none';document.documentElement.dataset.scale='native';
     a0.style.width=(w0/s0)+'px';a0.style.height=(h0/s0)+'px';a0.style.setProperty('--xh',Math.max(0,Math.round(h0/s0-BASE_H))+'px');a0.style.setProperty('--xw',Math.max(0,Math.round(w0/s0-BASE_W))+'px');
-    setBw(s0);if(Math.abs(s0-Z)>0.001){NZ=s0;Promise.resolve(HOST.zoom(s0)).catch(function(){});}
+    setBw(s0,true);if(Math.abs(s0-Z)>0.001){NZ=s0;Promise.resolve(HOST.zoom(s0)).catch(function(){});}
     return;}
   var a=document.getElementById('app'),w=innerWidth,hh=innerHeight,s=Math.min(typeof PREF!=='undefined'?PREF.ui:1,w/BASE_W,hh/BASE_H);
   ['dd','cx','toast','dlg','drop'].forEach(function(id){var el=document.getElementById(id);if(el&&el.parentNode!==a)a.appendChild(el);});
@@ -29,10 +29,14 @@ export function fit(){
      zoom で位置の値が transform と同じ（画面の座標）になるブラウザでだけ使い、そうでなければ transform に戻す */
   if(ZOOM==null){a.style.transform='none';a.style.width=(w/1.25)+'px';a.style.zoom='1.25';ZOOM=Math.abs(a.getBoundingClientRect().width-w)<2;
     a.style.width=(w/s)+'px';document.documentElement.dataset.scale=ZOOM?'zoom':'transform';}
-  setBw(s);
+  setBw(s,false);
   if(ZOOM){a.style.transform='none';a.style.zoom=String(s);}else{a.style.zoom='';a.style.transform='scale('+s+')';}}
-/* ボタン・選ぶ欄の縁の太さ：画面上で 2 ピクセル分になるようにする（縮小すると線の太さは整数のピクセルに切り捨てられるため、倍率で割る） */
-function setBw(s){document.documentElement.style.setProperty('--bw',((Math.ceil(200/s)+1)/100)+'px');}
+/* ボタン・選ぶ欄の縁の太さ：画面上で 1.5 ピクセル分にする。
+   デスクトップ版（WebView の表示倍率）は縁の太さをそのまま倍率で割る。ブラウザ版（CSS の zoom）は縁の太さが整数のピクセルに切り捨てられるので、
+   縁は 1px のまま、残りの 0.5 ピクセル分を内側の影（--bwx）で足す */
+function setBw(s,native){var r=document.documentElement.style;
+  if(native){r.setProperty('--bw',(Math.round(150/s)/100)+'px');r.setProperty('--bwx','0px');}
+  else{r.setProperty('--bw','1px');r.setProperty('--bwx',(Math.round(50/s)/100)+'px');}}
 /* zoom を使えるか（最初の fit で調べる） */
 export var ZOOM;
 /* デスクトップ版の WebView の表示倍率 */
