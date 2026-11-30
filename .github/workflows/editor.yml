@@ -23,8 +23,9 @@ on:
         required: false
         default: ""
 
+# 同じブランチの新しい push は、前の確認を取り消す。手動の実行（リリース）は別の組にして、あとの push に取り消されないようにする
 concurrency:
-  group: editor-${{ github.ref }}
+  group: editor-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
