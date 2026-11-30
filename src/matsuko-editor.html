@@ -65,9 +65,6 @@ button{cursor:pointer;white-space:nowrap}
 #app{height:100%;min-width:1180px;min-height:720px;display:flex;flex-direction:column;background:var(--ln);gap:0}
 #app.fit{position:fixed;left:0;top:0;min-width:0;min-height:0;transform-origin:0 0}
 body.fit{overflow:hidden}
-@keyframes pgin{from{transform:translateY(6px)}to{transform:none}}
-#page.enter{animation:pgin .2s ease-out}
-@media (prefers-reduced-motion:reduce){#page.enter{animation:none}}
 
 /* ヘッダー */
 #top{height:44px;flex:none;display:flex;align-items:center;gap:16px;padding:0 20px;background:var(--bg1);border-bottom:1px solid var(--ln);white-space:nowrap}
@@ -11990,12 +11987,8 @@ function draw() {
   pg.innerHTML = R[S.page]();
   head();
   nav();
-  if (lastPage !== S.page) {
-    pg.classList.remove("enter");
-    void pg.offsetWidth;
-    pg.classList.add("enter");
-    lastPage = S.page;
-  } else [].forEach.call(pg.querySelectorAll(".scroll"), function(e, i) {
+  if (lastPage !== S.page) lastPage = S.page;
+  else [].forEach.call(pg.querySelectorAll(".scroll"), function(e, i) {
     if (sc[i]) e.scrollTop = sc[i];
   });
   if (fk) {

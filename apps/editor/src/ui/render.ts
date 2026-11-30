@@ -28,7 +28,7 @@ export function nav(){document.getElementById('pages').innerHTML=D.pages.map(fun
 export function draw(){applyProjectSettings();if(S.page!=='fx'&&E)E.noFx=null;var pg=document.getElementById('page'),f=document.activeElement,fk=f&&f.dataset&&f.dataset.in,pos=f&&f.selectionStart;
   var sc=[].map.call(pg.querySelectorAll('.scroll'),function(e){return e.scrollTop;});
   pg.innerHTML=R[S.page]();head();nav();
-  if(lastPage!==S.page){pg.classList.remove('enter');void pg.offsetWidth;pg.classList.add('enter');lastPage=S.page;}
+  if(lastPage!==S.page)lastPage=S.page;
   else [].forEach.call(pg.querySelectorAll('.scroll'),function(e,i){if(sc[i])e.scrollTop=sc[i];});
   if(fk){var n=pg.querySelector('[data-in="'+fk+'"]');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}}
   var box=pg.querySelector('[data-srcbox]');if(box){var m=M(S.src);var el=m&&srcEl(m);if(el)box.appendChild(el);}
