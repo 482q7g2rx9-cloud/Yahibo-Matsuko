@@ -2734,6 +2734,10 @@ function openPicker$1() {
 }
 function init$y() {
   IMP = { total: 0, done: 0, cur: "" };
+  if (IOS) {
+    var fi = document.getElementById("fileIn");
+    if (fi) fi.removeAttribute("accept");
+  }
 }
 var KEY = "matsuko.myTemplates";
 var STRUCT = { id: 1, tr: 1, start: 1, in: 1, out: 1, link: 1, type: 1, m: 1 };

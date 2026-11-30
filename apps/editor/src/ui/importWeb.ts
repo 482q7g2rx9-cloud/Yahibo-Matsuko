@@ -8,6 +8,7 @@ import { IDB, saveP } from './store';
 import { HOST, importPaths } from './desktop';
 import { draw, go } from './render';
 import { toast } from './menus';
+import { IOS } from './engine';
 
 /* ================================================================
    素材の読み込み
@@ -55,4 +56,7 @@ export function openPicker(){if(HOST){HOST.media.pick(true).then(function(p){imp
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
 export function init(){
 IMP={total:0,done:0,cur:''};
+/* iPad・iPhone は、選べる種類（accept）を付けると「ファイル」から音声ファイルが選べなくなる（灰色になる）ことがあるので、付けない。
+   読み込んだあとで、対応していない形式は kindOf ではじく */
+if(IOS){var fi=document.getElementById('fileIn');if(fi)fi.removeAttribute('accept');}
 }
