@@ -1842,16 +1842,80 @@ fn resize_flip_and_loop() {
     let white = |p: [u8; 3]| p[0] > 200 && p[1] > 200 && p[2] > 200;
     let black = |p: [u8; 3]| p[0] < 40 && p[1] < 40 && p[2] < 40;
     // 左右反転：左が白、右が赤
-    let f = run("flip", Clip { fl_on: Some(1.0), fl_h: Some(1.0), ..Default::default() }, "flip.mp4");
-    assert!(white(px(&f, 100, 180)) && red(px(&f, 540, 180)), "左右反転：{:?} {:?}", px(&f, 100, 180), px(&f, 540, 180));
+    let f = run(
+        "flip",
+        Clip {
+            fl_on: Some(1.0),
+            fl_h: Some(1.0),
+            ..Default::default()
+        },
+        "flip.mp4",
+    );
+    assert!(
+        white(px(&f, 100, 180)) && red(px(&f, 540, 180)),
+        "左右反転：{:?} {:?}",
+        px(&f, 100, 180),
+        px(&f, 540, 180)
+    );
     // 画像ループ 2 枚：幅 320 の絵が 2 つ並ぶ（赤 160・白 160・赤・白）
-    let l = run("loop", Clip { lp_on: Some(1.0), lp_n: Some(2.0), ..Default::default() }, "loop.mp4");
-    assert!(red(px(&l, 80, 180)) && white(px(&l, 240, 180)) && red(px(&l, 400, 180)) && white(px(&l, 560, 180)), "画像ループ：{:?} {:?} {:?} {:?}", px(&l, 80, 180), px(&l, 240, 180), px(&l, 400, 180), px(&l, 560, 180));
+    let l = run(
+        "loop",
+        Clip {
+            lp_on: Some(1.0),
+            lp_n: Some(2.0),
+            ..Default::default()
+        },
+        "loop.mp4",
+    );
+    assert!(
+        red(px(&l, 80, 180))
+            && white(px(&l, 240, 180))
+            && red(px(&l, 400, 180))
+            && white(px(&l, 560, 180)),
+        "画像ループ：{:?} {:?} {:?} {:?}",
+        px(&l, 80, 180),
+        px(&l, 240, 180),
+        px(&l, 400, 180),
+        px(&l, 560, 180)
+    );
     // 右へ 25%（160px）ずらす：x=80 は白（回ってきた右端）、x=240 は赤
-    let l2 = run("loop", Clip { lp_on: Some(1.0), lp_n: Some(2.0), lp_x: Some(25.0), ..Default::default() }, "loop2.mp4");
-    assert!(white(px(&l2, 80, 180)) && red(px(&l2, 240, 180)), "画像ループのずらし：{:?} {:?}", px(&l2, 80, 180), px(&l2, 240, 180));
+    let l2 = run(
+        "loop",
+        Clip {
+            lp_on: Some(1.0),
+            lp_n: Some(2.0),
+            lp_x: Some(25.0),
+            ..Default::default()
+        },
+        "loop2.mp4",
+    );
+    assert!(
+        white(px(&l2, 80, 180)) && red(px(&l2, 240, 180)),
+        "画像ループのずらし：{:?} {:?}",
+        px(&l2, 80, 180),
+        px(&l2, 240, 180)
+    );
     // リサイズ：幅 50%。真ん中に 320×360（左右は黒）
-    let r = run("rsz", Clip { rs_on: Some(1.0), rs_w: Some(50.0), rs_h: Some(100.0), ..Default::default() }, "rsz.mp4");
-    assert!(black(px(&r, 100, 180)) && red(px(&r, 200, 180)) && white(px(&r, 420, 180)) && black(px(&r, 540, 180)), "リサイズ：{:?} {:?} {:?} {:?}", px(&r, 100, 180), px(&r, 200, 180), px(&r, 420, 180), px(&r, 540, 180));
+    let r = run(
+        "rsz",
+        Clip {
+            rs_on: Some(1.0),
+            rs_w: Some(50.0),
+            rs_h: Some(100.0),
+            ..Default::default()
+        },
+        "rsz.mp4",
+    );
+    assert!(
+        black(px(&r, 100, 180))
+            && red(px(&r, 200, 180))
+            && white(px(&r, 420, 180))
+            && black(px(&r, 540, 180)),
+        "リサイズ：{:?} {:?} {:?} {:?}",
+        px(&r, 100, 180),
+        px(&r, 200, 180),
+        px(&r, 420, 180),
+        px(&r, 540, 180)
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

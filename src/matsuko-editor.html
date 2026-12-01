@@ -289,6 +289,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:14px;height:
 .tl2 .hrow b{font-weight:500;width:22px;flex:none}
 .tl2 .hrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tl2 .hrow.off b,.tl2 .hrow.off .nm{opacity:.45}
+.tl2 .hrow.tgt{box-shadow:inset 3px 0 0 var(--ac)}
 .tb2{width:20px;height:18px;flex:none;padding:0;border:1px solid transparent;border-radius:3px;background:none;color:var(--mu);font-size:10px;font-weight:500;display:flex;align-items:center;justify-content:center}
 .tb2:hover{border-color:var(--bd);color:var(--tx)}
 .tb2.eye[aria-pressed=true]{opacity:.4}
@@ -1072,12 +1073,27 @@ function cannotDeleteTrack(p, t) {
 function copyClips(list) {
   return { base: Math.min(...list.map((c) => c.start)), clips: JSON.parse(JSON.stringify(list)) };
 }
-function pasteClips(x, t, src) {
+function pasteClips(x, t, src, dest) {
   const re = {}, made = [];
+  const move = {};
+  const dt = dest ? trackOf(x.p, dest) : null;
+  if (dt) {
+    const same = x.p.tracks.filter((tr) => tr.kind === dt.kind);
+    const idx = (id) => same.findIndex((tr) => tr.id === id);
+    const used = src.clips.map((o) => idx(o.tr)).filter((i) => i >= 0);
+    if (used.length) {
+      const off = idx(dt.id) - Math.min(...used);
+      for (const o of src.clips) {
+        const i = idx(o.tr);
+        if (i >= 0) move[o.tr] = same[i + off]?.id ?? null;
+      }
+    }
+  }
   for (const o of src.clips) {
-    const tr = trackOf(x.p, o.tr);
+    const tid = o.tr in move ? move[o.tr] : o.tr;
+    const tr = tid ? trackOf(x.p, tid) : null;
     if (!tr || tr.lock) continue;
-    const c = clone(o, { id: x.id("c"), start: t + (o.start - src.base) });
+    const c = clone(o, { id: x.id("c"), tr: tr.id, start: t + (o.start - src.base) });
     if (o.link) {
       re[o.link] = re[o.link] || x.id("L");
       c.link = re[o.link];
@@ -3822,9 +3838,14 @@ function hasKf(c, p) {
 function srcTime(c, T2) {
   return c.in + (T2 - c.start);
 }
+function repTime(c, l, s) {
+  const P2 = +(c.kfRep || 0);
+  if (!(P2 > 0) || s <= l[0].t) return s;
+  return l[0].t + (s - l[0].t) % P2;
+}
 function valueAt(c, p, T2) {
   const l = kfList(c, p);
-  if (l) return interp(l, srcTime(c, T2));
+  if (l) return interp(l, repTime(c, l, srcTime(c, T2)));
   const v = c[p];
   return v == null ? KF_DEF[p] : v;
 }
@@ -4030,6 +4051,37 @@ function instValue(c, k) {
   var o = c.fxx && c.fxx[k.slice(0, i)];
   return o ? o[k.slice(i + 1)] : null;
 }
+function chromaOpt(hex, t, b, sp) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 65280;
+  return {
+    key: [v >> 16 & 255, v >> 8 & 255, v & 255],
+    sim: Math.max(0.01, Math.min(1, (+t || 0) / 100)),
+    blend: Math.max(0, Math.min(1, (+b || 0) / 100)),
+    spill: Math.max(0, Math.min(1, (+sp || 0) / 100))
+  };
+}
+function blueKey(o) {
+  return o.key[2] > o.key[1];
+}
+function chromaKey(d, o) {
+  const [kr, kg, kb] = o.key, ib = o.blend > 0 ? 1 / o.blend : 0, blue = blueKey(o), am = o.spill;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const dr = r - kr, dg = g - kg, db = b - kb;
+    const diff = Math.sqrt((dr * dr + dg * dg + db * db) / (255 * 255 * 3));
+    const ka = ib ? Math.trunc(Math.max(0, Math.min(1, (diff - o.sim) * ib)) * 255) : diff > o.sim ? 255 : 0;
+    d[i + 3] = Math.round(d[i + 3] * ka / 255);
+    if (am > 0) {
+      if (blue) {
+        const s = Math.max(b - (r + g) / 2, 0);
+        d[i + 2] = Math.max(0, Math.round(b - am * s));
+      } else {
+        const s = Math.max(g - (r + b) / 2, 0);
+        d[i + 1] = Math.max(0, Math.round(g - am * s));
+      }
+    }
+  }
+}
 var MULTI = { rblur: 1, lblur: 1, fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
 function baseOf(key) {
   return String(key).split("~")[0];
@@ -4100,7 +4152,12 @@ var DECO_DEF = {
   lpOn: 0,
   lpX: 0,
   lpY: 0,
-  lpN: 2
+  lpN: 2,
+  ckOn: 0,
+  ckC: "#00ff00",
+  ckT: 30,
+  ckB: 10,
+  ckSp: 50
 };
 function dv(c, k) {
   var v = c && c[k];
@@ -4116,7 +4173,7 @@ function hasShadow(c) {
   return dv(c, "shOp") > 0;
 }
 function needsOrder(c) {
-  return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
+  return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
 }
 function rgb(hex) {
   var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
@@ -4136,7 +4193,7 @@ function cached(key, make) {
   if (KEYS.length > 40) delete CACHE[KEYS.shift()];
   return v;
 }
-var UNITS = ["color", "fxblur", "rblur", "lblur", "mblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow", "rsz", "flip", "loop"];
+var UNITS = ["color", "fxblur", "rblur", "lblur", "mblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow", "rsz", "flip", "loop", "chroma"];
 var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 function styleOn(c, key) {
   return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
@@ -4154,6 +4211,7 @@ function unitOn(c, key, colorOn) {
   if (u === "rsz") return !!+c.rsOn;
   if (u === "flip") return !!+c.flOn;
   if (u === "loop") return !!+c.lpOn;
+  if (u === "chroma") return !!+c.ckOn;
   return styleOn(c, u);
 }
 function fxOrder(c) {
@@ -4315,6 +4373,12 @@ function applyUnit(buf, c0, key, k, title, rect) {
   if (u === "stShadow") return shadowUnit(buf, x, c, k);
   if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
   if (u === "mblur" || u === "rsz") return;
+  if (u === "chroma") {
+    var im = x.getImageData(0, 0, buf.width, buf.height);
+    chromaKey(im.data, chromaOpt(dv(c, "ckC"), dv(c, "ckT"), dv(c, "ckB"), dv(c, "ckSp")));
+    x.putImageData(im, 0, 0);
+    return;
+  }
   if (u === "flip" || u === "loop") {
     if (title) {
       var bb = alphaBox(x, buf.width, buf.height);
@@ -6067,7 +6131,7 @@ function fxApply(c, id) {
     changed();
     return;
   }
-  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
+  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop" || id === "chroma" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
   var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
   if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
     mark();
@@ -6103,6 +6167,9 @@ function fxApply(c, id) {
       c.flV = 0;
     }
     S.open.flip = 1;
+  } else if (id === "chroma") {
+    if (!+c.ckOn) c.ckOn = 1;
+    S.open.chroma = 1;
   } else if (id === "loop") {
     if (!+c.lpOn) {
       c.lpOn = 1;
@@ -6155,6 +6222,7 @@ function fxLib() {
     })],
     ["ブラー", [["rblur", "放射ブラー", "repeating-conic-gradient(#9ab 0 6deg,#cde 6deg 12deg)"], ["lblur", "レンズブラー", "radial-gradient(circle at 30% 40%,#fff8 0 12%,transparent 13%),radial-gradient(circle at 65% 60%,#fff6 0 16%,transparent 17%),#7a8a9a"], ["mb", "モーションブラー", "linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)"]]],
     ["変形", [["rsz", "リサイズ", "linear-gradient(#8ab,#8ab) center/80% 45% no-repeat,#2a3a4a"], ["flip", "左右反転", "linear-gradient(90deg,#8ab 0 50%,#456 50%)"], ["loop", "画像ループ", "repeating-linear-gradient(90deg,#8ab 0 30%,#456 30% 50%) 0 0/50% 50%"]]],
+    ["合成", [["chroma", "クロマキー", "linear-gradient(90deg,#3c4 0 50%,#456 50%)"]]],
     ["ぼかし・モザイク", [["blur", "ぼかし", "radial-gradient(circle,#9ab 0,#cde 70%)"], ["mosaic", "モザイク", "repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px"]]],
     ["スタイル", [
       ["vig", "周辺を暗く", "radial-gradient(circle,#ddd 30%,#222 100%)"],
@@ -6204,6 +6272,7 @@ function canFx(c, id) {
   var tit = c.type === "title" && c.st !== "credit";
   if (id.indexOf("st:") === 0) return pic || tit;
   if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return tit;
+  if (id === "chroma") return pic;
   if (id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop") return pic || tit;
   return pic || c.type === "adj" || tit;
 }
@@ -6313,7 +6382,7 @@ function kfBar(c) {
   var mode = function(v, l, aria) {
     return '<button class="b s' + (e === v ? " on" : "") + '"' + A("kfEase", v) + (k ? "" : " disabled") + ' aria-label="' + aria + '" title="' + aria + '">' + l + "</button>";
   };
-  return '<div class="row" style="height:40px;flex:none;gap:6px;padding:0 12px;border-bottom:1px solid var(--dv)"><span style="font-weight:500;margin-right:4px;white-space:nowrap">キーフレーム</span><button class="b s" aria-label="前のキーフレーム" title="前のキーフレーム"' + A("kfPrev") + dis + ">" + TRI.l + '</button><button class="b s' + (k ? " on" : "") + '" aria-label="キーフレームを追加／削除" title="キーフレームを追加／削除"' + A("kfToggle") + dis + ">" + diamond(!!k) + '追加／削除</button><button class="b s" aria-label="次のキーフレーム" title="次のキーフレーム"' + A("kfNext") + dis + ">" + TRI.r + '</button><span class="vsep"></span>' + mode("linear", "リニア", "一定の速さで変える") + mode("ease", "ベジェ", "始めと終わりをゆっくり") + mode("hold", "停止", "次のキーフレームまで変えない") + '<span class="vsep"></span>' + mode("in", "イン", "だんだん速く") + mode("out", "アウト", "だんだん遅く") + '<span class="grow"></span><select class="inp" data-in="kfProp" aria-label="対象プロパティ" style="height:26px"' + dis + ">" + kfPropsOf(c).map(function(q) {
+  return '<div class="row" style="height:40px;flex:none;gap:6px;padding:0 12px;border-bottom:1px solid var(--dv)"><span style="font-weight:500;margin-right:4px;white-space:nowrap">キーフレーム</span><button class="b s" aria-label="前のキーフレーム" title="前のキーフレーム"' + A("kfPrev") + dis + ">" + TRI.l + '</button><button class="b s' + (k ? " on" : "") + '" aria-label="キーフレームを追加／削除" title="キーフレームを追加／削除"' + A("kfToggle") + dis + ">" + diamond(!!k) + '追加／削除</button><button class="b s" aria-label="次のキーフレーム" title="次のキーフレーム"' + A("kfNext") + dis + ">" + TRI.r + '</button><span class="vsep"></span>' + mode("linear", "リニア", "一定の速さで変える") + mode("ease", "ベジェ", "始めと終わりをゆっくり") + mode("hold", "停止", "次のキーフレームまで変えない") + '<span class="vsep"></span>' + mode("in", "イン", "だんだん速く") + mode("out", "アウト", "だんだん遅く") + '<span class="vsep"></span><label class="row" style="gap:6px;white-space:nowrap"><span>繰り返し</span><input class="inp" type="number" min="0" step="0.1" data-in="kfRep" value="' + (+c.kfRep > 0 ? +c.kfRep : "") + '" placeholder="なし" aria-label="繰り返しの周期（秒）" style="width:64px;height:26px"' + dis + '><span class="mu">秒</span></label><span class="grow"></span><select class="inp" data-in="kfProp" aria-label="対象プロパティ" style="height:26px"' + dis + ">" + kfPropsOf(c).map(function(q) {
     return '<option value="' + q + '"' + (q === p ? " selected" : "") + ">" + KF_LABEL[q] + "</option>";
   }).join("") + "</select>" + btn("すべて外す", "kfClear", "", "s", "このプロパティのキーフレームをすべて外す") + "</div>";
 }
@@ -6331,8 +6400,9 @@ function trackForm(c) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
-var UNIT_TITLE = { rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
+var UNIT_TITLE = { chroma: "クロマキー", rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
 var UNIT_KEYS = {
+  chroma: ["ckOn", "ckC", "ckT", "ckB", "ckSp"],
   rsz: ["rsOn", "rsW", "rsH"],
   flip: ["flOn", "flH", "flV"],
   loop: ["lpOn", "lpX", "lpY", "lpN"],
@@ -6369,6 +6439,8 @@ function unitBody(c, u) {
         return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? " checked" : "") + ' aria-label="' + aria + '">' + label + "</label>";
       };
       return '<div class="fg"><span>反転</span><div class="row" style="gap:84px">' + fc("flH", "左右", "左右に反転") + fc("flV", "上下", "上下に反転") + "</div></div>";
+    case "chroma":
+      return colorRow("キーの色", c, "ckC") + numRow("許容量", c, "ckT") + numRow("境界のぼかし", c, "ckB") + numRow("色かぶり除去", c, "ckSp");
     case "loop":
       return numRow("枚数", c, "lpN") + numRow("ずらし X", c, "lpX") + numRow("ずらし Y", c, "lpY");
     case "mblur":
@@ -6502,6 +6574,7 @@ function onDown$2(e) {
   if (d) {
     var q = d.dataset.kfd.split("|"), p = q[0], j = +q[1], L = c.kf && c.kf[p], k = L && L[j];
     if (!k) return;
+    if (kfIsSel(c, p, k.t) && S.kfSel.length > 1) return kfGroupDrag(c, e, tAt, fr);
     var lo = j > 0 ? L[j - 1].t + fr : -1e9, hi = j < L.length - 1 ? L[j + 1].t - fr : 1e9;
     var mv = function(ev) {
       if (!moved && Math.abs(ev.clientX - x0) < 3) return;
@@ -6582,6 +6655,125 @@ function onDown$2(e) {
   };
   addEventListener("pointermove", mv2);
   addEventListener("pointerup", up2);
+}
+function kfRefs(c) {
+  return (S.kfSel || []).map(function(x) {
+    var L = c.kf && c.kf[x[0]], k = L && L.filter(function(y) {
+      return Math.abs(y.t - x[1]) < 1e-4;
+    })[0];
+    return k ? { p: x[0], L, k, t0: k.t } : null;
+  }).filter(Boolean);
+}
+function kfGroupDrag(c, e, tAt, fr) {
+  var refs = kfRefs(c), x0 = e.clientX, moved = false, raf = 0;
+  var minT = Math.min.apply(null, refs.map(function(r) {
+    return r.t0;
+  }));
+  var mv = function(ev) {
+    if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+    if (!moved) {
+      mark();
+      moved = true;
+    }
+    var dt = Math.round((tAt(ev.clientX) - tAt(x0)) / fr) * fr;
+    dt = Math.max(-minT, dt);
+    refs.forEach(function(r) {
+      r.k.t = +(r.t0 + dt).toFixed(4);
+    });
+    S.kfSel = refs.map(function(r) {
+      return [r.p, r.k.t];
+    });
+    if (!raf) raf = requestAnimationFrame(function() {
+      raf = 0;
+      refs.forEach(function(r) {
+        r.L.sort(function(a, b) {
+          return a.t - b.t;
+        });
+      });
+      draw();
+    });
+  };
+  var up = function() {
+    removeEventListener("pointermove", mv);
+    removeEventListener("pointerup", up);
+    if (!moved) return;
+    var props = {};
+    refs.forEach(function(r) {
+      (props[r.p] = props[r.p] || { L: r.L, moved: [] }).moved.push(r.k);
+    });
+    Object.keys(props).forEach(function(p) {
+      var L = props[p].L, mv2 = props[p].moved;
+      c.kf[p] = L.filter(function(k) {
+        return mv2.indexOf(k) >= 0 || !mv2.some(function(m) {
+          return Math.abs(m.t - k.t) < KF_EPS;
+        });
+      }).sort(function(a, b) {
+        return a.t - b.t;
+      });
+    });
+    changed();
+  };
+  addEventListener("pointermove", mv);
+  addEventListener("pointerup", up);
+}
+function kfCopySel(cut) {
+  var c = C(S.kfSelC);
+  if (S.page !== "fx" || !c || !(S.kfSel || []).length) return false;
+  var refs = kfRefs(c);
+  if (!refs.length) return false;
+  var t0 = Math.min.apply(null, refs.map(function(r) {
+    return r.k.t;
+  }));
+  S.kfClip = { items: refs.map(function(r) {
+    return { p: r.p, dt: +(r.k.t - t0).toFixed(4), v: r.k.v, e: r.k.e };
+  }) };
+  if (cut) kfDeleteSel();
+  else toast(refs.length + " 個のキーフレームをコピーしました");
+  return true;
+}
+function kfPaste() {
+  if (S.page !== "fx" || !S.kfClip) return false;
+  var c = fxClip();
+  if (!c) {
+    toast("貼り付けるクリップを選んでください");
+    return true;
+  }
+  if (!canKf(c)) {
+    toast("このクリップにはキーフレームを付けられません");
+    return true;
+  }
+  var s0 = c.in + (S.t.edit - c.start), skip = 0, put2 = [];
+  mark();
+  S.kfClip.items.forEach(function(it) {
+    var p = it.p, inst = p.indexOf("/") > 0 ? p.slice(0, p.indexOf("/")) : null;
+    var ok = inst ? !!(c.fxx && c.fxx[inst]) : KF_PROPS.indexOf(p) >= 0 || !!PROPS[p];
+    if (!ok) {
+      skip++;
+      return;
+    }
+    var t = +(s0 + it.dt).toFixed(4), L = ((c.kf = c.kf || {})[p] || []).filter(function(k2) {
+      return Math.abs(k2.t - t) >= KF_EPS;
+    });
+    var k = { t, v: it.v };
+    if (it.e && it.e !== "linear") k.e = it.e;
+    L.push(k);
+    L.sort(function(a, b) {
+      return a.t - b.t;
+    });
+    c.kf[p] = L;
+    put2.push([p, t]);
+  });
+  if (!put2.length) {
+    HIST.pop();
+    toast("このクリップに貼り付けられるキーフレームがありません");
+    return true;
+  }
+  S.kfSel = put2;
+  S.kfSelC = c.id;
+  S.kfProp = put2[0][0];
+  changed();
+  toast(put2.length + " 個のキーフレームを貼り付けました" + (skip ? "（" + skip + " 個はこのクリップにないエフェクトのため除きました）" : ""));
+  return true;
 }
 function kfIsSel(c, p, t) {
   return S.kfSelC === c.id && (S.kfSel || []).some(function(x) {
@@ -8172,15 +8364,20 @@ function init$l() {
       });
       splitAt(S.t.edit, ids);
     },
+    /* エフェクトページでキーフレームを選んでいるときは、キーフレームのコピー・切り取り・貼り付け */
     copy: function() {
+      if (kfCopySel()) return;
       if (copySel()) toast("コピーしました");
     },
     cut2: function() {
+      if (kfCopySel(true)) return;
       if (copySel()) delClips(S.sel.slice(), false);
     },
     paste: function() {
-      pasteAt(S.t.edit);
+      if (kfPaste()) return;
+      pasteAt(S.t.edit, null, S.tgtTrack);
     },
+    /* 右クリックした所（トラックと時刻）に貼り付ける */
     dup: function() {
       var L = copySel();
       if (!L) return;
@@ -8263,9 +8460,12 @@ function init$l() {
       changed();
       toast("すき間を詰めました");
     },
+    /* 右クリックした所（トラックと時刻）に貼り付ける */
     pasteHere: function() {
       var g = S.cxAt;
-      if (g != null) pasteAt(g);
+      if (g == null) return;
+      if (S.cxRow) S.tgtTrack = S.cxRow;
+      pasteAt(g, null, S.cxRow);
     },
     thide: function(v) {
       var t = T(v);
@@ -8810,7 +9010,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.16.0（ブラウザ版）"], ["更新日時", "2026/11/30 21:45"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.16.0（ブラウザ版）"], ["更新日時", "2026/12/01 20:57"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9852,7 +10052,7 @@ function tlInner() {
   P.tracks.forEach(function(tr) {
     ROWS.push({ id: tr.id, kind: tr.kind, y, h: tr.h });
     var off = tr.kind === "v" ? tr.hide : !audible(tr);
-    hd += '<div class="trsz" data-trsz="' + tr.id + '" style="top:' + (y + tr.h - 3) + 'px" title="ドラッグで高さを変える"></div><div class="hrow' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-trh="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + 'px"><b>' + tr.id + '</b><span class="mu nm">' + h(tr.name || "") + "</span>" + (tr.kind === "v" ? tbtn("thide", tr.id, tr.hide, tr.hide ? "表示する" : "隠す", EYE, "eye") : tbtn("tmute", tr.id, tr.mute, "ミュート", "M", "m") + tbtn("tsolo", tr.id, tr.solo, "ソロ", "S", "s")) + tbtn("tlock", tr.id, tr.lock, tr.lock ? "ロックを解除" : "ロック", LOCK, "l") + "</div>";
+    hd += '<div class="trsz" data-trsz="' + tr.id + '" style="top:' + (y + tr.h - 3) + 'px" title="ドラッグで高さを変える"></div><div class="hrow' + (tr.lock ? " lk" : "") + (off ? " off" : "") + (S.tgtTrack === tr.id ? " tgt" : "") + '" data-trh="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + 'px"><b>' + tr.id + '</b><span class="mu nm">' + h(tr.name || "") + "</span>" + (tr.kind === "v" ? tbtn("thide", tr.id, tr.hide, tr.hide ? "表示する" : "隠す", EYE, "eye") : tbtn("tmute", tr.id, tr.mute, "ミュート", "M", "m") + tbtn("tsolo", tr.id, tr.solo, "ソロ", "S", "s")) + tbtn("tlock", tr.id, tr.lock, tr.lock ? "ロックを解除" : "ロック", LOCK, "l") + "</div>";
     ln += '<div class="lane' + (tr.lock ? " lk" : "") + (off ? " off" : "") + '" data-lane="' + tr.id + '" style="top:' + y + "px;height:" + tr.h + "px;width:" + W2 + 'px"></div>';
     y += tr.h + 4;
   });
@@ -10305,6 +10505,9 @@ function init$j() {
     lpX: { min: -200, max: 200, step: 0.5, unit: "%", def: 0, dec: 1 },
     lpY: { min: -200, max: 200, step: 0.5, unit: "%", def: 0, dec: 1 },
     lpN: { min: 1, max: 5, step: 1, unit: "", def: 2, dec: 0 },
+    ckT: { min: 0, max: 100, step: 1, unit: "%", def: 30, dec: 0 },
+    ckB: { min: 0, max: 100, step: 1, unit: "%", def: 10, dec: 0 },
+    ckSp: { min: 0, max: 100, step: 1, unit: "%", def: 50, dec: 0 },
     grX: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
     grY: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
     grS: { min: 5, max: 400, step: 1, unit: "%", def: 100, dec: 0 },
@@ -10592,11 +10795,11 @@ function copySel() {
   S.clipboard = copyClips(L);
   return L;
 }
-function pasteAt(t, src) {
+function pasteAt(t, src, dest) {
   src = src || S.clipboard;
   if (!src) return toast("貼り付けるものがありません");
   mark();
-  var made = pasteClips(ctx(), t, src);
+  var made = pasteClips(ctx(), t, src, dest || null);
   if (!made.length) {
     HIST.pop();
     return toast("貼り付けられるトラックがありません");
@@ -10747,6 +10950,11 @@ function runKey(a, e) {
     return;
   }
   if (pg === "fx" && (a === "zin" || a === "zout" || a === "zfit")) {
+    e.preventDefault();
+    ACT[a]();
+    return;
+  }
+  if (pg === "fx" && (a === "copy" || a === "cut2" || a === "paste")) {
     e.preventDefault();
     ACT[a]();
     return;
@@ -11053,13 +11261,25 @@ function nativeSpec() {
     return { label: m.n, items: out };
   });
 }
+var nativeTm = 0, nativeBusy = false;
 function syncNativeMenu() {
   if (!NATIVE) return;
+  clearTimeout(nativeTm);
+  nativeTm = setTimeout(sendNativeMenu, 120);
+}
+function sendNativeMenu() {
+  if (nativeBusy) {
+    nativeTm = setTimeout(sendNativeMenu, 120);
+    return;
+  }
   var sp = nativeSpec(), j = JSON.stringify(sp);
   if (j === nativeLast) return;
   nativeLast = j;
+  nativeBusy = true;
   Promise.resolve(HOST.menu.set(sp)).catch(function() {
     nativeLast = "";
+  }).then(function() {
+    nativeBusy = false;
   });
 }
 function editing() {
@@ -13520,6 +13740,11 @@ function bodyPos(e) {
   var b = document.querySelector("[data-body]"), r = b.getBoundingClientRect();
   return { x: (e.clientX - r.left) / SCALE + b.scrollLeft, y: (e.clientY - r.top) / SCALE + b.scrollTop, b };
 }
+function markTarget() {
+  [].forEach.call(document.querySelectorAll("[data-trh]"), function(h2) {
+    h2.classList.toggle("tgt", h2.dataset.trh === S.tgtTrack);
+  });
+}
 function rowAt(y) {
   for (var i = 0; i < ROWS.length; i++) if (y < ROWS[i].y + ROWS[i].h + 2) return ROWS[i];
   return ROWS[ROWS.length - 1];
@@ -13681,6 +13906,15 @@ function init$7() {
     }
     var ce = e.target.closest("[data-c]"), c = ce && C(ce.dataset.c);
     if (c && locked(c)) c = null;
+    if (!c && row && (row.kind === "v" || row.kind === "a")) {
+      if (S.tgtTrack !== row.id) {
+        S.tgtTrack = row.id;
+        markTarget();
+      }
+    } else if (c && S.tgtTrack) {
+      delete S.tgtTrack;
+      markTarget();
+    }
     if (!c && e.pointerType === "touch" && S.tool === "select") return;
     if (!c) {
       DRAG = { k: "marq", x0: p.x, y0: p.y, add: e.shiftKey || e.ctrlKey || e.metaKey, base: S.sel.slice(), moved: false };
@@ -13714,9 +13948,16 @@ function init$7() {
     if (!was) S.sel = ids;
     mark();
     if (tr) {
-      var grp = [c].concat(e.altKey ? [] : linked(c)).filter(function(x) {
-        return !locked(x);
+      var base0 = was && S.sel.length > 1 ? selClips() : [c], grp = [];
+      base0.forEach(function(x) {
+        [x].concat(e.altKey ? [] : linked(x)).forEach(function(y) {
+          if (grp.indexOf(y) < 0 && !locked(y)) grp.push(y);
+        });
       });
+      if (grp.indexOf(c) > 0) {
+        grp.splice(grp.indexOf(c), 1);
+        grp.unshift(c);
+      }
       DRAG = { k: "trim", side: tr.classList.contains("l") ? "l" : "r", ripple: e.ctrlKey || e.metaKey, ids: grp.map(function(x) {
         return x.id;
       }), x0: p.x, base: JSON.stringify(P.clips), moved: false };
@@ -14005,6 +14246,14 @@ function init$7() {
     changed();
   });
 }
+document.addEventListener("pointerdown", function(e) {
+  if (e.button !== 0) return;
+  var h2 = e.target.closest && e.target.closest("[data-trh]");
+  if (!h2 || e.target.closest("button,input,select")) return;
+  S.tgtTrack = S.tgtTrack === h2.dataset.trh ? null : h2.dataset.trh;
+  if (!S.tgtTrack) delete S.tgtTrack;
+  markTarget();
+});
 function dtHas(e, t) {
   return [].indexOf.call(e.dataTransfer.types, t) >= 0;
 }
@@ -14442,6 +14691,7 @@ function init$6() {
     var g = row && gapAt(row.id, t);
     S.cxGap = g ? { tr: row.id, a: g[0], b: g[1] } : null;
     S.cxAt = t;
+    S.cxRow = row && (row.kind === "v" || row.kind === "a") ? row.id : null;
     openCx(e.clientX, e.clientY, [["すき間を詰める", "gapClose", "", "", !g || locked({ tr: row.id })], ["ここに貼り付け", "pasteHere", "", "", !S.clipboard], "-", ["映像トラックを追加", "addV"], ["音声トラックを追加", "addA"]]);
   });
   document.addEventListener("input", function(e) {
@@ -14581,6 +14831,15 @@ function init$6() {
     } else if (k === "kfProp") {
       S.kfProp = e.target.value;
       draw();
+    } else if (k === "kfRep") {
+      var rc = fxClip();
+      if (rc) {
+        mark();
+        var rv = parseFloat(e.target.value);
+        if (rv > 0) rc.kfRep = Math.round(rv * 1e3) / 1e3;
+        else delete rc.kfRep;
+        changed();
+      }
     } else if (k === "recDev") {
       RC.dev = e.target.value;
     } else if (k === "ccPreset") {
@@ -14766,7 +15025,7 @@ document.addEventListener("change", function(e) {
   }
 });
 function init$5() {
-  window.__matsuko = { E, P: function() {
+  window.__matsuko = { E, S, P: function() {
     return P;
   }, setP, changed, setProg };
   if (HOST) {
@@ -14982,6 +15241,10 @@ function kfItems() {
     ["停止", "kfEase@hold", "", "", dis],
     ["イン", "kfEase@in", "", "", dis],
     ["アウト", "kfEase@out", "", "", dis],
+    "-",
+    ["選んだキーフレームをコピー", "copy", "Ctrl+C", "", !(S.kfSel || []).length],
+    ["選んだキーフレームを切り取り", "cut2", "Ctrl+X", "", !(S.kfSel || []).length],
+    ["キーフレームを貼り付け", "paste", "Ctrl+V", "", dis || !S.kfClip],
     "-",
     ["このプロパティのキーフレームをすべて削除", "kfClear", "", "", dis]
   ];

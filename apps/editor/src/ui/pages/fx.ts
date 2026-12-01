@@ -13,12 +13,13 @@ import { S } from '../state';
 import { A, TRI, btn, diamond, fsec, h, ibtn, ic, ph, playBtn, tc } from '../util';
 import { E, redrawProg, setProg, trPairs } from '../engine';
 import { frameSec } from '../projectSettings';
-import { changed, mark } from '../store';
+import { HIST, changed, mark } from '../store';
+import { toast } from '../menus';
 import { draw } from '../render';
 import { canvasAttrs } from '../projectSettings';
 import { COLOR_PRESETS, hasColor } from '../../core/color';
 import { FX_KF, fxKfKeys, kfName } from '../fxkf';
-import { KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
+import { KF_EPS, KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
 import { colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
@@ -40,6 +41,7 @@ export function fxLib() {
     ['色補正', COLOR_PRESETS.map(function (p) { return ['cc:' + p.id, p.name, { warm: 'linear-gradient(135deg,#f6c27a,#e07b39)', cool: 'linear-gradient(135deg,#9fd3f5,#3b7bd1)', vivid: 'linear-gradient(135deg,#ff5f6d,#ffc371)', soft: 'linear-gradient(135deg,#c9bfb2,#8e8a84)', bright: 'linear-gradient(135deg,#fff3c4,#f5c542)', night: 'linear-gradient(135deg,#3a4a7a,#141a33)', mono: 'linear-gradient(135deg,#eee,#333)' }[p.id]]; })],
     ['ブラー', [['rblur', '放射ブラー', 'repeating-conic-gradient(#9ab 0 6deg,#cde 6deg 12deg)'], ['lblur', 'レンズブラー', 'radial-gradient(circle at 30% 40%,#fff8 0 12%,transparent 13%),radial-gradient(circle at 65% 60%,#fff6 0 16%,transparent 17%),#7a8a9a'], ['mb', 'モーションブラー', 'linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)']]],
     ['変形', [['rsz', 'リサイズ', 'linear-gradient(#8ab,#8ab) center/80% 45% no-repeat,#2a3a4a'], ['flip', '左右反転', 'linear-gradient(90deg,#8ab 0 50%,#456 50%)'], ['loop', '画像ループ', 'repeating-linear-gradient(90deg,#8ab 0 30%,#456 30% 50%) 0 0/50% 50%']]],
+    ['合成', [['chroma', 'クロマキー', 'linear-gradient(90deg,#3c4 0 50%,#456 50%)']]],
     ['ぼかし・モザイク', [['blur', 'ぼかし', 'radial-gradient(circle,#9ab 0,#cde 70%)'], ['mosaic', 'モザイク', 'repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px']]],
     ['スタイル', [['vig', '周辺を暗く', 'radial-gradient(circle,#ddd 30%,#222 100%)'], ['st:border', '縁取り', 'linear-gradient(#888,#888) padding-box,#fff'], ['st:shadow', 'シャドー', 'linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333'],
       ['st:crop', 'クリッピング', 'linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)'], ['st:maskRect', 'マスク（四角）', 'linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222'], ['st:maskEllipse', 'マスク（円）', 'radial-gradient(circle,#8ab 0 45%,#222 47%)'],
@@ -72,6 +74,7 @@ export function canFx(c, id) {
   /* テロップには、凸エッジ以外のスタイルと、色補正・ぼかし・周辺を暗くを付けられる（縁取りは文字のふち、グラデーションは文字の色） */
   if (id.indexOf('st:') === 0) return pic || tit;
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
+  if (id === 'chroma') return pic;
   if (id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop') return pic || tit;
   return pic || c.type === 'adj' || tit;
 }
@@ -148,6 +151,7 @@ function kfBar(c) {
     '<button class="b s" aria-label="次のキーフレーム" title="次のキーフレーム"' + A('kfNext') + dis + '>' + TRI.r + '</button><span class="vsep"></span>' +
     mode('linear', 'リニア', '一定の速さで変える') + mode('ease', 'ベジェ', '始めと終わりをゆっくり') + mode('hold', '停止', '次のキーフレームまで変えない') + '<span class="vsep"></span>' +
     mode('in', 'イン', 'だんだん速く') + mode('out', 'アウト', 'だんだん遅く') +
+    '<span class="vsep"></span><label class="row" style="gap:6px;white-space:nowrap"><span>繰り返し</span><input class="inp" type="number" min="0" step="0.1" data-in="kfRep" value="' + (+c.kfRep > 0 ? +c.kfRep : '') + '" placeholder="なし" aria-label="繰り返しの周期（秒）" style="width:64px;height:26px"' + dis + '><span class="mu">秒</span></label>' +
     '<span class="grow"></span><select class="inp" data-in="kfProp" aria-label="対象プロパティ" style="height:26px"' + dis + '>' + kfPropsOf(c).map(function (q) { return '<option value="' + q + '"' + (q === p ? ' selected' : '') + '>' + KF_LABEL[q] + '</option>'; }).join('') + '</select>' +
     btn('すべて外す', 'kfClear', '', 's', 'このプロパティのキーフレームをすべて外す') + '</div>';
 }
@@ -168,8 +172,8 @@ function trackForm(c) {
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
-var UNIT_TITLE = { rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
+var UNIT_TITLE = { chroma: 'クロマキー', rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { chroma: ['ckOn', 'ckC', 'ckT', 'ckB', 'ckSp'], rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
@@ -182,6 +186,7 @@ function unitBody(c, u) {
     /* 左右・上下のチェックは 1 行に横に並べる */
     case 'flip': var fc = function (k, label, aria) { return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? ' checked' : '') + ' aria-label="' + aria + '">' + label + '</label>'; };
       return '<div class="fg"><span>反転</span><div class="row" style="gap:84px">' + fc('flH', '左右', '左右に反転') + fc('flV', '上下', '上下に反転') + '</div></div>';
+    case 'chroma': return colorRow('キーの色', c, 'ckC') + numRow('許容量', c, 'ckT') + numRow('境界のぼかし', c, 'ckB') + numRow('色かぶり除去', c, 'ckSp');
     case 'loop': return numRow('枚数', c, 'lpN') + numRow('ずらし X', c, 'lpX') + numRow('ずらし Y', c, 'lpY');
     case 'mblur': return numRow('シャッター角', c, 'mb');
     case 'stBorder': var bt = dv(c, 'bdT'), imgs = P.media.filter(function (m) { return m.k === '画像' && m.url; });
@@ -271,6 +276,8 @@ function onDown(e) {
   var d = e.target.closest('[data-kfd]'), moved = false, x0 = e.clientX;
   if (d) {
     var q = d.dataset.kfd.split('|'), p = q[0], j = +q[1], L = c.kf && c.kf[p], k = L && L[j]; if (!k) return;
+    /* 選んでいるキーフレームが 2 つ以上あり、その 1 つをつかんだら、選んでいるものをまとめて動かす */
+    if (kfIsSel(c, p, k.t) && S.kfSel.length > 1) return kfGroupDrag(c, e, tAt, fr);
     var lo = j > 0 ? L[j - 1].t + fr : -1e9, hi = j < L.length - 1 ? L[j + 1].t - fr : 1e9;
     var mv = function (ev) {
       if (!moved && Math.abs(ev.clientX - x0) < 3) return;
@@ -313,6 +320,68 @@ function onDown(e) {
   var mv2 = function (ev) { setProg(tAt(ev.clientX)); };
   var up2 = function () { removeEventListener('pointermove', mv2); removeEventListener('pointerup', up2); draw(); };
   addEventListener('pointermove', mv2); addEventListener('pointerup', up2);
+}
+
+/* ---------- 選んだキーフレームをまとめて動かす（同じ時間だけ。フレームの区切りにそろえる） ---------- */
+function kfRefs(c) {
+  return (S.kfSel || []).map(function (x) { var L = c.kf && c.kf[x[0]], k = L && L.filter(function (y) { return Math.abs(y.t - x[1]) < 1e-4; })[0]; return k ? { p: x[0], L: L, k: k, t0: k.t } : null; }).filter(Boolean);
+}
+function kfGroupDrag(c, e, tAt, fr) {
+  var refs = kfRefs(c), x0 = e.clientX, moved = false, raf = 0;
+  /* 動かせる範囲：いちばん早いものが素材の頭（0 秒）より前に出ない */
+  var minT = Math.min.apply(null, refs.map(function (r) { return r.t0; }));
+  var mv = function (ev) {
+    if (!moved && Math.abs(ev.clientX - x0) < 3) return;
+    if (!moved) { mark(); moved = true; }
+    var dt = Math.round((tAt(ev.clientX) - tAt(x0)) / fr) * fr; dt = Math.max(-minT, dt);
+    refs.forEach(function (r) { r.k.t = +(r.t0 + dt).toFixed(4); });
+    S.kfSel = refs.map(function (r) { return [r.p, r.k.t]; });
+    if (!raf) raf = requestAnimationFrame(function () { raf = 0; refs.forEach(function (r) { r.L.sort(function (a, b) { return a.t - b.t; }); }); draw(); });
+  };
+  var up = function () {
+    removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+    if (!moved) return;
+    /* 動かした先に、選んでいない同じ時刻のキーフレームがあれば、動かしたほうを残す */
+    var props = {}; refs.forEach(function (r) { (props[r.p] = props[r.p] || { L: r.L, moved: [] }).moved.push(r.k); });
+    Object.keys(props).forEach(function (p) {
+      var L = props[p].L, mv2 = props[p].moved;
+      c.kf[p] = L.filter(function (k) { return mv2.indexOf(k) >= 0 || !mv2.some(function (m) { return Math.abs(m.t - k.t) < KF_EPS; }); }).sort(function (a, b) { return a.t - b.t; });
+    });
+    changed();
+  };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up);
+}
+
+/* ---------- キーフレームのコピー・貼り付け ----------
+   S.kfClip：{ items: [{ p プロパティ, dt いちばん早いものからの秒, v 値, e 変わり方 }] }。
+   貼り付けは、エフェクトページで選んでいるクリップ（別のクリップ・テロップでもよい）の、再生ヘッドの位置から */
+export function kfCopySel(cut) {
+  var c = C(S.kfSelC); if (S.page !== 'fx' || !c || !(S.kfSel || []).length) return false;
+  var refs = kfRefs(c); if (!refs.length) return false;
+  var t0 = Math.min.apply(null, refs.map(function (r) { return r.k.t; }));
+  S.kfClip = { items: refs.map(function (r) { return { p: r.p, dt: +(r.k.t - t0).toFixed(4), v: r.k.v, e: r.k.e }; }) };
+  if (cut) kfDeleteSel(); else toast(refs.length + ' 個のキーフレームをコピーしました');
+  return true;
+}
+export function kfPaste() {
+  if (S.page !== 'fx' || !S.kfClip) return false;
+  var c = fxClip(); if (!c) { toast('貼り付けるクリップを選んでください'); return true; }
+  if (!canKf(c)) { toast('このクリップにはキーフレームを付けられません'); return true; }
+  var s0 = c.in + (S.t.edit - c.start), skip = 0, put = [];
+  mark();
+  S.kfClip.items.forEach(function (it) {
+    var p = it.p, inst = p.indexOf('/') > 0 ? p.slice(0, p.indexOf('/')) : null;
+    /* 重ねたエフェクトの値は、貼り付け先に同じエフェクトがあるときだけ。それ以外は、モーション・エフェクト・テロップの値 */
+    var ok = inst ? !!(c.fxx && c.fxx[inst]) : KF_PROPS.indexOf(p) >= 0 || !!PROPS[p];
+    if (!ok) { skip++; return; }
+    var t = +(s0 + it.dt).toFixed(4), L = ((c.kf = c.kf || {})[p] || []).filter(function (k) { return Math.abs(k.t - t) >= KF_EPS; });
+    var k = { t: t, v: it.v }; if (it.e && it.e !== 'linear') k.e = it.e;
+    L.push(k); L.sort(function (a, b) { return a.t - b.t; }); c.kf[p] = L; put.push([p, t]);
+  });
+  if (!put.length) { HIST.pop(); toast('このクリップに貼り付けられるキーフレームがありません'); return true; }
+  S.kfSel = put; S.kfSelC = c.id; S.kfProp = put[0][0];
+  changed(); toast(put.length + ' 個のキーフレームを貼り付けました' + (skip ? '（' + skip + ' 個はこのクリップにないエフェクトのため除きました）' : ''));
+  return true;
 }
 
 /* ---------- キーフレームの選択（S.kfSel：[プロパティ, 素材の秒] の並び。S.kfSelC はそのクリップ） ---------- */

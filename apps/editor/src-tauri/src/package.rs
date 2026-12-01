@@ -16,7 +16,9 @@ use tauri_plugin_dialog::DialogExt;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::project::{for_disk, new_work_dir, open_at, project_name, work_root, write_project, Opened};
+use crate::project::{
+    for_disk, new_work_dir, open_at, project_name, work_root, write_project, Opened,
+};
 use crate::state::state;
 
 pub const EXT: &str = "matsuko";
@@ -30,7 +32,10 @@ fn err<E: std::fmt::Display>(what: &str) -> impl FnOnce(E) -> String + '_ {
 }
 
 pub fn is_package(p: &Path) -> bool {
-    p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case(EXT)).unwrap_or(false)
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case(EXT))
+        .unwrap_or(false)
 }
 
 /// 開くように頼まれたファイルを覚えて、画面に知らせる（画面がまだなら、起動したときに取りに来る）
@@ -42,14 +47,22 @@ pub fn request_open(app: &AppHandle, p: PathBuf) {
 
 /// 起動したときの引数に .matsuko があれば覚えておく（Windows・Linux でファイルをダブルクリックしたとき）
 pub fn take_args() {
-    if let Some(p) = std::env::args_os().skip(1).map(PathBuf::from).find(|p| is_package(p) && p.is_file()) {
+    if let Some(p) = std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .find(|p| is_package(p) && p.is_file())
+    {
         *PENDING.lock().unwrap() = Some(p);
     }
 }
 
 #[tauri::command]
 pub fn project_take_pending() -> Option<String> {
-    PENDING.lock().unwrap().take().map(|p| p.to_string_lossy().into_owned())
+    PENDING
+        .lock()
+        .unwrap()
+        .take()
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 /// 進み具合を画面に送る（作業の種類、済んだバイト数、全部のバイト数、いまのファイル名）。送りすぎないよう 0.1 秒ごと
@@ -60,7 +73,10 @@ pub struct Progress<'a> {
 }
 impl<'a> Progress<'a> {
     pub fn new(f: impl FnMut(u64, u64, &str) + Send + 'a) -> Self {
-        Self { f: Box::new(f), last: std::time::Instant::now() - std::time::Duration::from_secs(1) }
+        Self {
+            f: Box::new(f),
+            last: std::time::Instant::now() - std::time::Duration::from_secs(1),
+        }
     }
     #[cfg(test)]
     pub fn none() -> Progress<'static> {
@@ -75,7 +91,14 @@ impl<'a> Progress<'a> {
 }
 
 /// 進み具合を送りながら写す
-fn copy_with(r: &mut dyn io::Read, w: &mut dyn io::Write, done: &mut u64, total: u64, name: &str, pr: &mut Progress) -> io::Result<()> {
+fn copy_with(
+    r: &mut dyn io::Read,
+    w: &mut dyn io::Write,
+    done: &mut u64,
+    total: u64,
+    name: &str,
+    pr: &mut Progress,
+) -> io::Result<()> {
     let mut buf = vec![0u8; 1 << 20];
     loop {
         let n = r.read(&mut buf)?;
@@ -95,14 +118,17 @@ pub fn progress_to(app: &AppHandle, phase: &'static str) -> Progress<'static> {
 fn emitter(app: &AppHandle, phase: &'static str) -> Progress<'static> {
     let a = app.clone();
     Progress::new(move |done, total, name| {
-        let _ = a.emit("package-progress", json!({"phase": phase, "done": done, "total": total, "name": name}));
+        let _ = a.emit(
+            "package-progress",
+            json!({"phase": phase, "done": done, "total": total, "name": name}),
+        );
     })
 }
 
 /* ---------- 作業用のフォルダーと、プロジェクトファイル（.matsuko）の結び付き ----------
-   作業用のフォルダーには、どの .matsuko から開いた（・に保存した）かと、そのときの .matsuko の更新時刻を覚えておく（LINK_FILE）。
-   同じ .matsuko をもう一度開いたときは、新しいフォルダーを作らずに同じ作業用のフォルダーを開く。
-   .matsuko がそのあとほかで書き換えられていたら（更新時刻が違えば）、同じフォルダーに取り出し直す */
+作業用のフォルダーには、どの .matsuko から開いた（・に保存した）かと、そのときの .matsuko の更新時刻を覚えておく（LINK_FILE）。
+同じ .matsuko をもう一度開いたときは、新しいフォルダーを作らずに同じ作業用のフォルダーを開く。
+.matsuko がそのあとほかで書き換えられていたら（更新時刻が違えば）、同じフォルダーに取り出し直す */
 const LINK_FILE: &str = "matsuko-file.json";
 
 fn mtime(p: &Path) -> u64 {
@@ -121,7 +147,10 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 fn read_link(dir: &Path) -> Option<(PathBuf, u64)> {
     let v: Value = serde_json::from_slice(&std::fs::read(dir.join(LINK_FILE)).ok()?).ok()?;
-    Some((PathBuf::from(v.get("file")?.as_str()?), v.get("mtime").and_then(Value::as_u64).unwrap_or(0)))
+    Some((
+        PathBuf::from(v.get("file")?.as_str()?),
+        v.get("mtime").and_then(Value::as_u64).unwrap_or(0),
+    ))
 }
 /// 作業用のフォルダーと結び付いた .matsuko（なければ None）
 pub fn linked_file(dir: &Path) -> Option<PathBuf> {
@@ -136,32 +165,61 @@ pub fn file_stem(p: &Path) -> Option<String> {
 /// 作業用のフォルダーに、.matsuko との結び付きを書く（開いたとき・保存したとき）
 pub fn write_link(dir: &Path, file: &Path) {
     let v = json!({"file": file.to_string_lossy(), "mtime": mtime(file)});
-    let _ = std::fs::write(dir.join(LINK_FILE), serde_json::to_vec(&v).unwrap_or_default());
+    let _ = std::fs::write(
+        dir.join(LINK_FILE),
+        serde_json::to_vec(&v).unwrap_or_default(),
+    );
 }
 /// その .matsuko と結び付いた作業用のフォルダー（あれば）と、.matsuko がそのあと書き換えられていないか
 fn find_linked(root: &Path, file: &Path) -> Option<(PathBuf, bool)> {
     let now = mtime(file);
-    std::fs::read_dir(root).ok()?.flatten().map(|e| e.path()).filter(|d| d.is_dir()).find_map(|d| {
-        let (f, t) = read_link(&d)?;
-        same_file(&f, file).then(|| (d.clone(), t == now && d.join(crate::project::PROJECT_FILE).is_file()))
-    })
+    std::fs::read_dir(root)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|d| d.is_dir())
+        .find_map(|d| {
+            let (f, t) = read_link(&d)?;
+            same_file(&f, file).then(|| {
+                (
+                    d.clone(),
+                    t == now && d.join(crate::project::PROJECT_FILE).is_file(),
+                )
+            })
+        })
 }
 
 fn safe(s: &str) -> String {
     let t: String = s
         .chars()
-        .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
+        .map(|c| {
+            if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
         .collect();
     let t = t.trim().trim_matches('.').to_string();
     let t: String = t.chars().take(80).collect();
-    if t.is_empty() { "media".into() } else { t }
+    if t.is_empty() {
+        "media".into()
+    } else {
+        t
+    }
 }
 
 /// 開いているプロジェクトを、素材ごと 1 つのファイルに保存する。保存したファイルの場所を返す（やめたら None）。
 /// dest があればそこへ（「保存」：前に保存した・開いた .matsuko に上書き）、なければダイアログで選ぶ（「名前を付けて保存」）
 #[tauri::command]
-pub async fn project_pack(app: AppHandle, project: Value, dest: Option<String>) -> Result<Option<String>, String> {
-    let cur = state(&app).current().ok_or("プロジェクトが開かれていません")?;
+pub async fn project_pack(
+    app: AppHandle,
+    project: Value,
+    dest: Option<String>,
+) -> Result<Option<String>, String> {
+    let cur = state(&app)
+        .current()
+        .ok_or("プロジェクトが開かれていません")?;
     if let Some(d) = dest.map(PathBuf::from) {
         // 上書きしてよいのは .matsuko のファイルだけ
         if !is_package(&d) {
@@ -196,7 +254,11 @@ pub async fn project_pack(app: AppHandle, project: Value, dest: Option<String>) 
     let Some(dest) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(None);
     };
-    let dest = if is_package(&dest) { dest } else { dest.with_extension(EXT) };
+    let dest = if is_package(&dest) {
+        dest
+    } else {
+        dest.with_extension(EXT)
+    };
     let dir = cur.dir.clone();
     let out = dest.clone();
     let mut pr = emitter(&app, "save");
@@ -215,12 +277,21 @@ pub fn pack(dir: &Path, project: Value, dest: &Path, pr: &mut Progress) -> Resul
     if let Some(list) = p.get_mut("media").and_then(Value::as_array_mut) {
         for m in list {
             let Some(o) = m.as_object_mut() else { continue };
-            let Some(src) = o.get("path").and_then(Value::as_str).map(PathBuf::from) else { continue };
+            let Some(src) = o.get("path").and_then(Value::as_str).map(PathBuf::from) else {
+                continue;
+            };
             if !src.is_file() {
                 continue;
             }
-            let id = o.get("id").and_then(Value::as_str).unwrap_or("m").to_string();
-            let fname = src.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "media".into());
+            let id = o
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("m")
+                .to_string();
+            let fname = src
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "media".into());
             let entry = format!("media/{}_{}", crate::project_safe_id(&id), safe(&fname));
             files.insert(id, Value::String(entry.clone()));
             entries.push((entry, src));
@@ -236,22 +307,36 @@ pub fn pack(dir: &Path, project: Value, dest: &Path, pr: &mut Progress) -> Resul
         let f = File::create(&tmp).map_err(err("ファイルを作れませんでした"))?;
         let mut zw = ZipWriter::new(io::BufWriter::new(f));
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        zw.start_file("project.json", opts).map_err(err("書けませんでした"))?;
-        io::Write::write_all(&mut zw, &serde_json::to_vec(&doc).map_err(err("書けませんでした"))?).map_err(err("書けませんでした"))?;
-        let total: u64 = entries.iter().map(|(_, src)| std::fs::metadata(src).map(|m| m.len()).unwrap_or(0)).sum();
+        zw.start_file("project.json", opts)
+            .map_err(err("書けませんでした"))?;
+        io::Write::write_all(
+            &mut zw,
+            &serde_json::to_vec(&doc).map_err(err("書けませんでした"))?,
+        )
+        .map_err(err("書けませんでした"))?;
+        let total: u64 = entries
+            .iter()
+            .map(|(_, src)| std::fs::metadata(src).map(|m| m.len()).unwrap_or(0))
+            .sum();
         let mut done = 0u64;
         for (entry, src) in &entries {
             let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
             let o = opts.large_file(size >= 0xffff_0000);
-            zw.start_file(entry.as_str(), o).map_err(err("書けませんでした"))?;
+            zw.start_file(entry.as_str(), o)
+                .map_err(err("書けませんでした"))?;
             let mut r = File::open(src).map_err(err("素材を読めませんでした"))?;
-            let name = src.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = src
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
             pr.tell(done, total, &name, true);
-            copy_with(&mut r, &mut zw, &mut done, total, &name, pr).map_err(err("書けませんでした"))?;
+            copy_with(&mut r, &mut zw, &mut done, total, &name, pr)
+                .map_err(err("書けませんでした"))?;
         }
         pr.tell(total, total, "", true);
         let w = zw.finish().map_err(err("書けませんでした"))?;
-        w.into_inner().map_err(|e| format!("書けませんでした：{}", e.error()))?;
+        w.into_inner()
+            .map_err(|e| format!("書けませんでした：{}", e.error()))?;
         Ok(())
     })();
     if let Err(e) = res {
@@ -264,7 +349,10 @@ pub fn pack(dir: &Path, project: Value, dest: &Path, pr: &mut Progress) -> Resul
 /// .matsuko を開く：新しいプロジェクトフォルダー（書類／Matsuko Editor／名前）に取り出して、そのプロジェクトを開く。
 /// path がなければダイアログで選ぶ
 #[tauri::command]
-pub async fn project_unpack(app: AppHandle, path: Option<String>) -> Result<Option<Opened>, String> {
+pub async fn project_unpack(
+    app: AppHandle,
+    path: Option<String>,
+) -> Result<Option<Opened>, String> {
     let file = match path {
         Some(p) => PathBuf::from(p),
         None => {
@@ -295,21 +383,34 @@ pub async fn project_unpack(app: AppHandle, path: Option<String>) -> Result<Opti
 /// 取り出す本体（テストからも呼ぶ）。作ったプロジェクトフォルダーを返す
 pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, String> {
     let f = File::open(file).map_err(err("ファイルを開けませんでした"))?;
-    let mut z = ZipArchive::new(io::BufReader::new(f)).map_err(|_| "Matsuko Editor のプロジェクトファイルではありません".to_string())?;
+    let mut z = ZipArchive::new(io::BufReader::new(f))
+        .map_err(|_| "Matsuko Editor のプロジェクトファイルではありません".to_string())?;
     let doc: Value = {
-        let r = z.by_name("project.json").map_err(|_| "Matsuko Editor のプロジェクトファイルではありません".to_string())?;
+        let r = z
+            .by_name("project.json")
+            .map_err(|_| "Matsuko Editor のプロジェクトファイルではありません".to_string())?;
         serde_json::from_reader(r).map_err(err("プロジェクトを読めませんでした"))?
     };
     if doc.pointer("/meta/app").and_then(Value::as_str) != Some("Matsuko Editor") {
         return Err("Matsuko Editor のプロジェクトファイルではありません".into());
     }
-    let files = doc.pointer("/meta/files").and_then(Value::as_object).cloned().unwrap_or_default();
-    let mut project = doc.get("project").cloned().ok_or("プロジェクトが入っていません")?;
+    let files = doc
+        .pointer("/meta/files")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut project = doc
+        .get("project")
+        .cloned()
+        .ok_or("プロジェクトが入っていません")?;
     let stem = file
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let stem = stem.trim_end_matches(".zip").trim_end_matches(".matsuko").to_string();
+    let stem = stem
+        .trim_end_matches(".zip")
+        .trim_end_matches(".matsuko")
+        .to_string();
     let _ = stem;
     std::fs::create_dir_all(parent).map_err(err("フォルダーを作れませんでした"))?;
     // 同じ .matsuko を前に開いていれば、その作業用のフォルダーを使う（書き換えられていなければ、取り出さずにそのまま開く）
@@ -334,16 +435,28 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
         if let Some(list) = project.get_mut("media").and_then(Value::as_array_mut) {
             for m in list {
                 let Some(o) = m.as_object_mut() else { continue };
-                let id = o.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                let Some(entry) = files.get(&id).and_then(Value::as_str) else { continue };
-                let Ok(mut r) = z.by_name(entry) else { continue };
+                let id = o
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let Some(entry) = files.get(&id).and_then(Value::as_str) else {
+                    continue;
+                };
+                let Ok(mut r) = z.by_name(entry) else {
+                    continue;
+                };
                 // zip の中の名前の最後の部分だけを使う（フォルダーの外へ書かないように）
                 let base = safe(entry.rsplit('/').next().unwrap_or("media"));
                 let out = media_dir.join(&base);
                 let mut w = File::create(&out).map_err(err("素材を書けませんでした"))?;
                 pr.tell(done, total, &base, true);
-                copy_with(&mut r, &mut w, &mut done, total, &base, pr).map_err(err("素材を書けませんでした"))?;
-                o.insert("path".into(), Value::String(out.to_string_lossy().into_owned()));
+                copy_with(&mut r, &mut w, &mut done, total, &base, pr)
+                    .map_err(err("素材を書けませんでした"))?;
+                o.insert(
+                    "path".into(),
+                    Value::String(out.to_string_lossy().into_owned()),
+                );
                 for k in ["url", "rel", "proxyPath", "loading", "missing"] {
                     o.remove(k);
                 }
@@ -353,7 +466,10 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
         }
         // 開いたファイルを保存先として覚える（「保存」でこのファイルに上書き）
         if let Some(o) = project.as_object_mut() {
-            o.insert("saveFile".into(), Value::String(file.to_string_lossy().into_owned()));
+            o.insert(
+                "saveFile".into(),
+                Value::String(file.to_string_lossy().into_owned()),
+            );
         }
         pr.tell(total, total, "", true);
         write_project(&dir, &project)
@@ -388,7 +504,8 @@ mod tests {
         let again = unpack(&pkg, &base.join("projects"), &mut Progress::none()).unwrap();
         assert_eq!(dir, again);
         assert_eq!(std::fs::read_dir(base.join("projects")).unwrap().count(), 1);
-        let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
+        let saved: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
         let m1 = &saved["media"][0];
         let p = PathBuf::from(m1["path"].as_str().unwrap());
         assert_eq!(std::fs::read(&p).unwrap(), b"RIFF-test-bytes");
@@ -503,14 +620,23 @@ mod compat {
     /// ブラウザ版で保存したファイルを、デスクトップ版で開けるか（MATSUKO_BROWSER_PKG にファイルの場所を入れたときだけ）
     #[test]
     fn opens_browser_package() {
-        let Some(p) = std::env::var_os("MATSUKO_BROWSER_PKG") else { return };
+        let Some(p) = std::env::var_os("MATSUKO_BROWSER_PKG") else {
+            return;
+        };
         let out = std::env::temp_dir().join(format!("matsuko-compat-{}", std::process::id()));
-        let dir = super::unpack(std::path::Path::new(&p), &out, &mut super::Progress::none()).unwrap();
-        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
+        let dir =
+            super::unpack(std::path::Path::new(&p), &out, &mut super::Progress::none()).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap();
         for m in v["media"].as_array().unwrap() {
             let path = m["path"].as_str().unwrap();
             assert!(std::path::Path::new(path).is_file(), "{path}");
-            println!("{} {} {}", m["n"], m["k"], std::fs::metadata(path).unwrap().len());
+            println!(
+                "{} {} {}",
+                m["n"],
+                m["k"],
+                std::fs::metadata(path).unwrap().len()
+            );
         }
         let _ = std::fs::remove_dir_all(&out);
     }
@@ -518,11 +644,22 @@ mod compat {
     /// デスクトップ版の形のファイルを作る（MATSUKO_PACK_OUT・MATSUKO_PACK_MEDIA があるときだけ。ブラウザ版で開くテストに使う）
     #[test]
     fn writes_desktop_package() {
-        let (Some(out), Some(dir)) = (std::env::var_os("MATSUKO_PACK_OUT"), std::env::var_os("MATSUKO_PACK_MEDIA")) else { return };
+        let (Some(out), Some(dir)) = (
+            std::env::var_os("MATSUKO_PACK_OUT"),
+            std::env::var_os("MATSUKO_PACK_MEDIA"),
+        ) else {
+            return;
+        };
         let d = std::path::PathBuf::from(dir);
         let m = |id: &str, f: &str, k: &str| serde_json::json!({"id": id, "n": f, "f": f, "k": k, "d": 3.0, "path": d.join(f).to_string_lossy()});
         let project = serde_json::json!({"v": 2, "name": "デスクトップから", "media": [m("a1", "clip.webm", "映像"), m("a2", "tone.ogg", "音声"), m("a3", "pic.png", "画像")],
             "tracks": [], "clips": [{"id": "c1", "tr": "V1", "type": "media", "start": 0, "in": 0, "out": 3, "m": "a1"}]});
-        super::pack(&d, project, std::path::Path::new(&out), &mut super::Progress::none()).unwrap();
+        super::pack(
+            &d,
+            project,
+            std::path::Path::new(&out),
+            &mut super::Progress::none(),
+        )
+        .unwrap();
     }
 }

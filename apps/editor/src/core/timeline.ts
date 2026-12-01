@@ -260,12 +260,31 @@ export function copyClips(list: Clip[]): Clipboard {
 }
 
 /** 時刻 t に貼り付ける（上書き）。ロックした・ないトラックのものは貼らない */
-export function pasteClips(x: Ctx, t: number, src: Clipboard): Clip[] {
+/**
+ * 貼り付け。dest（トラックの id）を渡すと、そのトラックと同じ種類（映像・音声）のクリップを、並びを保ったままずらして、
+ * いちばん上のクリップが dest に来るようにする（ほかの種類のクリップは元のトラックのまま）。ずらした先にトラックがなければ、そのクリップは貼らない
+ */
+export function pasteClips(x: Ctx, t: number, src: Clipboard, dest?: string | null): Clip[] {
   const re: Record<string, string> = {}, made: Clip[] = [];
+  const move: Record<string, string | null> = {};
+  const dt = dest ? trackOf(x.p, dest) : null;
+  if (dt) {
+    const same = x.p.tracks.filter((tr) => tr.kind === dt.kind);
+    const idx = (id: string) => same.findIndex((tr) => tr.id === id);
+    const used = src.clips.map((o) => idx(o.tr)).filter((i) => i >= 0);
+    if (used.length) {
+      const off = idx(dt.id) - Math.min(...used);
+      for (const o of src.clips) {
+        const i = idx(o.tr);
+        if (i >= 0) move[o.tr] = same[i + off]?.id ?? null;
+      }
+    }
+  }
   for (const o of src.clips) {
-    const tr = trackOf(x.p, o.tr);
+    const tid = o.tr in move ? move[o.tr] : o.tr;
+    const tr = tid ? trackOf(x.p, tid) : null;
     if (!tr || tr.lock) continue;
-    const c = clone(o, { id: x.id('c'), start: t + (o.start - src.base) });
+    const c = clone(o, { id: x.id('c'), tr: tr.id, start: t + (o.start - src.base) });
     if (o.link) {
       re[o.link] = re[o.link] || x.id('L');
       c.link = re[o.link];

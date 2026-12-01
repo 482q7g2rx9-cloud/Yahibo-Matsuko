@@ -467,8 +467,10 @@ fn segment_args(
                             even(h as f64 * mh / 100.0, h),
                         );
                         let off = c.src_in + ta - c.start;
-                        let ex = crate::keyframes::expr(c.kf_of("x"), c.x.unwrap_or(0.0), off);
-                        let ey = crate::keyframes::expr(c.kf_of("y"), c.y.unwrap_or(0.0), off);
+                        let ex =
+                            crate::keyframes::expr(c.kf_of("x"), c.x.unwrap_or(0.0), off, c.kf_rep);
+                        let ey =
+                            crate::keyframes::expr(c.kf_of("y"), c.y.unwrap_or(0.0), off, c.kf_rep);
                         let x = format!("clip({w}/2+({ex})*{w}/100-{bw}/2,0,{})", w - bw);
                         let y = format!("clip({h}/2+({ey})*{h}/100-{bh}/2,0,{})", h - bh);
                         graph.push(format!(
@@ -902,6 +904,12 @@ fn units_chain(
                     }
                 }
             }
+            "chroma" => {
+                if c.ck_on.unwrap_or(0.0) >= 0.5 {
+                    f.push_str(&chroma_key(c, &t));
+                    alpha = true;
+                }
+            }
             "loop" => {
                 if c.lp_on.unwrap_or(0.0) >= 0.5 {
                     f.push_str(&image_loop(c, &t));
@@ -969,7 +977,9 @@ fn units_chain(
         }
     }
     // リサイズ（付いていれば）：エフェクトのあと、拡大率の前に、横・縦の倍率で大きさを変える（画面のプレビューと同じ）
-    let main = deco.map(|d| d.order.iter().any(|k| k == "rsz")).unwrap_or(false);
+    let main = deco
+        .map(|d| d.order.iter().any(|k| k == "rsz"))
+        .unwrap_or(false);
     if main && c.rs_on.unwrap_or(0.0) >= 0.5 {
         let (sw, sh) = (
             (c.rs_w.unwrap_or(100.0) / 100.0).max(0.01),
@@ -986,6 +996,42 @@ fn units_chain(
 
 /// 画像ループ：絵を 1/枚数 に縮めて（枚数＋1）×（枚数＋1）に敷き詰め、ずらしの分だけ回した位置から元の大きさに切り出す。
 /// 端数で大きさがずれないよう、元の絵の大きさ（透明な絵）に合わせて置く（画面の geoUnit と同じ並べ方）
+/// クロマキー：colorkey で透明度を作って元の透明度に掛け合わせ（blend の multiply）、despill で色かぶりを抑える。
+/// 画面の core/chroma.ts と同じ計算
+fn chroma_key(c: &Clip, t: &str) -> String {
+    let hex = c
+        .ck_c
+        .as_deref()
+        .unwrap_or("#00ff00")
+        .trim_start_matches('#');
+    let v = u32::from_str_radix(hex, 16)
+        .ok()
+        .filter(|_| hex.len() == 6)
+        .unwrap_or(0x00ff00);
+    let sim = (c.ck_t.unwrap_or(30.0) / 100.0).clamp(0.01, 1.0);
+    let blend = (c.ck_b.unwrap_or(10.0) / 100.0).clamp(0.0, 1.0);
+    let sp = (c.ck_sp.unwrap_or(50.0) / 100.0).clamp(0.0, 1.0);
+    let blue = (v & 255) > ((v >> 8) & 255);
+    let spill = if sp > 0.0 {
+        if blue {
+            format!(
+                ",despill=type=blue:mix=0.5:expand=0:red=0:green=0:blue={:.4}",
+                -sp
+            )
+        } else {
+            format!(
+                ",despill=type=green:mix=0.5:expand=0:red=0:green={:.4}:blue=0",
+                -sp
+            )
+        }
+    } else {
+        String::new()
+    };
+    format!(
+        ",format=rgba,split[{t}ka][{t}kb];[{t}kb]alphaextract[{t}kl];[{t}ka]colorkey=color=0x{v:06x}:similarity={sim:.4}:blend={blend:.4},split[{t}kc][{t}kd];[{t}kd]alphaextract[{t}km];[{t}kl][{t}km]blend=all_mode=multiply[{t}kn];[{t}kc]format=rgba{spill}[{t}ko];[{t}ko][{t}kn]alphamerge"
+    )
+}
+
 fn image_loop(c: &Clip, t: &str) -> String {
     let n = c.lp_n.unwrap_or(2.0).round().clamp(1.0, 5.0) as usize;
     let m = n + 1;
@@ -1296,6 +1342,66 @@ fn volume_filter(c: &Clip, gain: f64, off: f64) -> String {
 mod tests {
     use super::*;
     use crate::model::{Track, TrackKind};
+
+    /// クロマキー：FFmpeg（colorkey・despill）の結果が、画面の core/chroma.ts の値（chroma.test.ts と同じ）と合う
+    #[test]
+    fn chroma_vectors() {
+        let run = |c: &Clip, px: &[u8]| -> Option<Vec<u8>> {
+            let dir = std::env::temp_dir().join(format!("mk-chroma-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).ok()?;
+            let inp = dir.join("in.rgba");
+            std::fs::write(&inp, px).ok()?;
+            let out = std::process::Command::new("ffmpeg")
+                .args(["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s"])
+                .arg(format!("{}x1", px.len() / 4))
+                .arg("-i")
+                .arg(&inp)
+                .arg("-filter_complex")
+                .arg(format!("[0:v]null{}", chroma_key(c, "t")))
+                .args(["-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+                .output()
+                .ok()?;
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            Some(out.stdout)
+        };
+        let c = Clip {
+            ck_on: Some(1.0),
+            ck_c: Some("#00ff00".into()),
+            ck_t: Some(30.0),
+            ck_b: Some(10.0),
+            ck_sp: Some(50.0),
+            ..Default::default()
+        };
+        let Some(o) = run(
+            &c,
+            &[
+                0, 255, 0, 255, 255, 0, 0, 255, 40, 200, 60, 255, 0, 255, 0, 128,
+            ],
+        ) else {
+            return;
+        };
+        assert_eq!(o[3], 0, "{o:?}");
+        assert_eq!((o[4], o[7]), (255, 255), "{o:?}");
+        assert_eq!(o[11], 0, "{o:?}");
+        assert!((o[9] as i32 - 125).abs() <= 1, "{o:?}");
+        assert_eq!(o[15], 0, "{o:?}");
+        let b = Clip {
+            ck_on: Some(1.0),
+            ck_c: Some("#0000ff".into()),
+            ck_t: Some(30.0),
+            ck_b: Some(20.0),
+            ck_sp: Some(0.0),
+            ..Default::default()
+        };
+        let o = run(&b, &[100, 100, 255, 255, 100, 100, 255, 128]).unwrap();
+        assert!((o[3] as i32 - 25).abs() <= 1, "{o:?}");
+        assert_eq!(o[2], 255, "{o:?}");
+        assert!((o[7] as i32 - 13).abs() <= 1, "{o:?}");
+    }
 
     fn media(id: &str, k: &str, path: Option<&str>) -> Media {
         Media {

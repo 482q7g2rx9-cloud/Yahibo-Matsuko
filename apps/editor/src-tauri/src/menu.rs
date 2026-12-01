@@ -5,8 +5,25 @@
 //! macOS 以外では何もしない（画面の中のメニューバーを使う）。どの OS でもコンパイルはする。
 
 use serde::Deserialize;
+use std::sync::Mutex;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
+
+/// 今のメニューバー。形（項目の並び・id・ショートカット）が同じなら、作り直さずに文字・選べるか・チェックだけ変える。
+/// 作り直したときも、前のメニューは捨てずに持っておく（macOS で、表示中・使用中のメニューを解放すると落ちることがあるため）
+#[derive(Default)]
+pub struct MenuState(Mutex<MenuInner>);
+#[derive(Default)]
+struct MenuInner {
+    shape: String,
+    items: Vec<Handle>,
+    keep: Vec<Menu<Wry>>,
+}
+enum Handle {
+    Item(MenuItem<Wry>),
+    Check(CheckMenuItem<Wry>),
+    Other,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct MenuSpec {
@@ -48,7 +65,35 @@ fn native(app: &AppHandle, id: &str, label: &str) -> tauri::Result<PredefinedMen
     }
 }
 
-fn build(app: &AppHandle, menus: &[MenuSpec]) -> tauri::Result<Menu<Wry>> {
+/// 形：作り直しが要るかを決める（文字・選べるか・チェックは含めない）
+fn shape(menus: &[MenuSpec]) -> String {
+    let mut s = String::new();
+    for m in menus {
+        s.push_str(&m.label);
+        s.push('\u{1}');
+        for it in &m.items {
+            s.push_str(&format!(
+                "{}\u{2}{}\u{2}{:?}\u{2}{}\u{3}",
+                it.kind,
+                it.id,
+                it.accel,
+                if it.kind == "native" || it.kind == "head" {
+                    it.label.as_str()
+                } else {
+                    ""
+                }
+            ));
+        }
+        s.push('\u{4}');
+    }
+    s
+}
+
+fn build(
+    app: &AppHandle,
+    menus: &[MenuSpec],
+    handles: &mut Vec<Handle>,
+) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
     // アプリの名前のメニュー
     let a = Submenu::new(app, APP, true)?;
@@ -68,8 +113,6 @@ fn build(app: &AppHandle, menus: &[MenuSpec]) -> tauri::Result<Menu<Wry>> {
         Some("CmdOrCtrl+Comma"),
     )?)?;
     a.append(&PredefinedMenuItem::separator(app)?)?;
-    a.append(&PredefinedMenuItem::services(app, Some("サービス"))?)?;
-    a.append(&PredefinedMenuItem::separator(app)?)?;
     a.append(&PredefinedMenuItem::hide(
         app,
         Some(&format!("{APP} を隠す")),
@@ -88,24 +131,35 @@ fn build(app: &AppHandle, menus: &[MenuSpec]) -> tauri::Result<Menu<Wry>> {
             // 同じ動作の項目がいくつあってもよいよう、id には位置を付けて区別する（画面には元の id を返す）
             let id = format!("{n}.{i}|{}", it.id);
             match it.kind.as_str() {
-                "sep" => s.append(&PredefinedMenuItem::separator(app)?)?,
-                "head" => s.append(&MenuItem::with_id(app, id, &it.label, false, None::<&str>)?)?,
-                "native" => s.append(&native(app, &it.id, &it.label)?)?,
-                "check" => s.append(&CheckMenuItem::with_id(
-                    app,
-                    id,
-                    &it.label,
-                    it.enabled,
-                    it.checked,
-                    it.accel.as_deref(),
-                )?)?,
-                _ => s.append(&MenuItem::with_id(
-                    app,
-                    id,
-                    &it.label,
-                    it.enabled,
-                    it.accel.as_deref(),
-                )?)?,
+                "sep" => {
+                    s.append(&PredefinedMenuItem::separator(app)?)?;
+                    handles.push(Handle::Other);
+                }
+                "head" => {
+                    s.append(&MenuItem::with_id(app, id, &it.label, false, None::<&str>)?)?;
+                    handles.push(Handle::Other);
+                }
+                "native" => {
+                    s.append(&native(app, &it.id, &it.label)?)?;
+                    handles.push(Handle::Other);
+                }
+                "check" => {
+                    let c = CheckMenuItem::with_id(
+                        app,
+                        id,
+                        &it.label,
+                        it.enabled,
+                        it.checked,
+                        it.accel.as_deref(),
+                    )?;
+                    s.append(&c)?;
+                    handles.push(Handle::Check(c));
+                }
+                _ => {
+                    let c = MenuItem::with_id(app, id, &it.label, it.enabled, it.accel.as_deref())?;
+                    s.append(&c)?;
+                    handles.push(Handle::Item(c));
+                }
             }
         }
         // 「ヘルプ」の前に、Mac の標準の「ウインドウ」メニューを入れる
@@ -137,8 +191,51 @@ pub fn menu_set(app: AppHandle, menus: Vec<MenuSpec>) -> Result<bool, String> {
     if !cfg!(target_os = "macos") {
         return Ok(false);
     }
-    let menu = build(&app, &menus).map_err(|e| e.to_string())?;
-    app.set_menu(menu).map_err(|e| e.to_string())?;
+    if app.try_state::<MenuState>().is_none() {
+        app.manage(MenuState::default());
+    }
+    let st = app.state::<MenuState>();
+    let mut g = st.0.lock().unwrap_or_else(|e| e.into_inner());
+    let sh = shape(&menus);
+    // 形が同じ：今のメニューの項目を書き換えるだけ
+    if !g.shape.is_empty() && g.shape == sh {
+        let mut h = g.items.iter();
+        for it in menus.iter().flat_map(|m| m.items.iter()) {
+            match h.next() {
+                Some(Handle::Item(c)) => {
+                    if c.text().ok().as_deref() != Some(it.label.as_str()) {
+                        let _ = c.set_text(&it.label);
+                    }
+                    if c.is_enabled().ok() != Some(it.enabled) {
+                        let _ = c.set_enabled(it.enabled);
+                    }
+                }
+                Some(Handle::Check(c)) => {
+                    if c.text().ok().as_deref() != Some(it.label.as_str()) {
+                        let _ = c.set_text(&it.label);
+                    }
+                    if c.is_enabled().ok() != Some(it.enabled) {
+                        let _ = c.set_enabled(it.enabled);
+                    }
+                    if c.is_checked().ok() != Some(it.checked) {
+                        let _ = c.set_checked(it.checked);
+                    }
+                }
+                _ => {}
+            }
+        }
+        return Ok(true);
+    }
+    let mut handles = Vec::new();
+    let menu = build(&app, &menus, &mut handles).map_err(|e| {
+        log::error!("メニューを作れませんでした：{e}");
+        e.to_string()
+    })?;
+    if let Some(old) = app.set_menu(menu).map_err(|e| e.to_string())? {
+        g.keep.push(old);
+    }
+    g.shape = sh;
+    g.items = handles;
     Ok(true)
 }
 

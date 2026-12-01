@@ -17,6 +17,8 @@ import { frameSec } from './projectSettings';
    ドラッグ中は、始めた時点のクリップ（base）から毎回計算し直す */
 export var DRAG;
 export function bodyPos(e){var b=document.querySelector('[data-body]'),r=b.getBoundingClientRect();return {x:(e.clientX-r.left)/SCALE+b.scrollLeft,y:(e.clientY-r.top)/SCALE+b.scrollTop,b:b};}
+/** 貼り付け先のトラックの印（見出しに色の線）を付け直す */
+export function markTarget(){[].forEach.call(document.querySelectorAll('[data-trh]'),function(h){h.classList.toggle('tgt',h.dataset.trh===S.tgtTrack);});}
 export function rowAt(y){for(var i=0;i<ROWS.length;i++)if(y<ROWS[i].y+ROWS[i].h+2)return ROWS[i];return ROWS[ROWS.length-1];}
 /* スナップする所：クリップの頭と終わりを先に（同じくらい近ければ、再生ヘッドやイン・アウト点よりクリップの端にそろえる）。
    p.soft は、後回しにする点（0 秒・再生ヘッド・イン点・アウト点）の数 */
@@ -63,6 +65,8 @@ document.addEventListener('pointerdown',function(e){if(e.button!==0)return;
     DRAG={k:fd?'fade':'gain',side:fd,cid:gc.id,x0:p.x,y0:p.y,v0:fd?fades(gc)[fd==='in'?0:1]:(gc.vol||0),moved:false};draw();gainTip(e,DRAG);return;}
   var ce=e.target.closest('[data-c]'),c=ce&&C(ce.dataset.c);
   if(c&&locked(c))c=null;
+  /* 貼り付け先のトラック：何もない所を押したら、そのトラックにする（Ctrl+V でそこへ貼る）。クリップを押したら元のトラックへ戻す */
+  if(!c&&row&&(row.kind==='v'||row.kind==='a')){if(S.tgtTrack!==row.id){S.tgtTrack=row.id;markTarget();}}else if(c&&S.tgtTrack){delete S.tgtTrack;markTarget();}
   /* 指で何もない所をなぞったときは、範囲選択ではなくスクロール（ブラウザに任せる） */
   if(!c&&e.pointerType==='touch'&&S.tool==='select')return;
   if(!c){DRAG={k:'marq',x0:p.x,y0:p.y,add:e.shiftKey||e.ctrlKey||e.metaKey,base:S.sel.slice(),moved:false};return;}
@@ -73,7 +77,7 @@ document.addEventListener('pointerdown',function(e){if(e.button!==0)return;
   if(tog){if(was)S.sel=S.sel.filter(function(id){return ids.indexOf(id)<0;});else S.sel=S.sel.concat(ids.filter(function(id){return S.sel.indexOf(id)<0;}));draw();return;}
   if(!was)S.sel=ids;
   mark();
-  if(tr){var grp=[c].concat(e.altKey?[]:linked(c)).filter(function(x){return !locked(x);});DRAG={k:'trim',side:tr.classList.contains('l')?'l':'r',ripple:e.ctrlKey||e.metaKey,ids:grp.map(function(x){return x.id;}),x0:p.x,base:JSON.stringify(P.clips),moved:false};}
+  if(tr){/* 複数選んでいるクリップの端をつかんだら、選んだものすべての長さを同じだけ変える */var base0=was&&S.sel.length>1?selClips():[c],grp=[];base0.forEach(function(x){[x].concat(e.altKey?[]:linked(x)).forEach(function(y){if(grp.indexOf(y)<0&&!locked(y))grp.push(y);});});if(grp.indexOf(c)>0){grp.splice(grp.indexOf(c),1);grp.unshift(c);}DRAG={k:'trim',side:tr.classList.contains('l')?'l':'r',ripple:e.ctrlKey||e.metaKey,ids:grp.map(function(x){return x.id;}),x0:p.x,base:JSON.stringify(P.clips),moved:false};}
   else DRAG={k:'move',cid:c.id,ids:selClips().map(function(x){return x.id;}),x0:p.x,y0:p.y,row0:c.tr,base:JSON.stringify(P.clips),moved:false,clickIds:ids};
   draw();});
 document.addEventListener('pointermove',function(e){if(!DRAG)return;var d=DRAG;
@@ -129,3 +133,6 @@ document.addEventListener('pointerup',function(e){var d=DRAG;DRAG=null;if(!d)ret
     L.forEach(function(c){carve(c.tr,c.start,cEnd(c),skip);});changed();return;}
   changed();});
 }
+
+/* トラックの見出しを押したら、そのトラックを貼り付け先にする（ボタンの上は除く） */
+document.addEventListener('pointerdown',function(e){if(e.button!==0)return;var h=e.target.closest&&e.target.closest('[data-trh]');if(!h||e.target.closest('button,input,select'))return;S.tgtTrack=S.tgtTrack===h.dataset.trh?null:h.dataset.trh;if(!S.tgtTrack)delete S.tgtTrack;markTarget();});

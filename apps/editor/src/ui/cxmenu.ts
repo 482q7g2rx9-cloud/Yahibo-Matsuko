@@ -58,6 +58,7 @@ export function kfItems() {
   var c = fxClip(), dis = !c;
   return [['キーフレームを追加／削除', 'kfToggle', '', '', dis], ['前のキーフレームへ', 'kfPrev', '', '', dis], ['次のキーフレームへ', 'kfNext', '', '', dis], '-',
     ['リニア', 'kfEase@linear', '', '', dis], ['ベジェ', 'kfEase@ease', '', '', dis], ['停止', 'kfEase@hold', '', '', dis], ['イン', 'kfEase@in', '', '', dis], ['アウト', 'kfEase@out', '', '', dis], '-',
+    ['選んだキーフレームをコピー', 'copy', 'Ctrl+C', '', !(S.kfSel || []).length], ['選んだキーフレームを切り取り', 'cut2', 'Ctrl+X', '', !(S.kfSel || []).length], ['キーフレームを貼り付け', 'paste', 'Ctrl+V', '', dis || !S.kfClip], '-',
     ['このプロパティのキーフレームをすべて削除', 'kfClear', '', '', dis]];
 }
 

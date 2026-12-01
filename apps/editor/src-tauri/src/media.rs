@@ -100,7 +100,9 @@ pub struct Probed {
 #[tauri::command]
 pub async fn media_probe(app: AppHandle, paths: Vec<String>) -> Vec<Probed> {
     // いくつも選んだときは、同時にいくつか解析する（順番は選んだとおりに返す）
-    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(crate::state::cores().clamp(2, 8)));
+    let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(
+        crate::state::cores().clamp(2, 8),
+    ));
     let tasks: Vec<_> = paths
         .into_iter()
         .map(|p| {

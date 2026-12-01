@@ -49,7 +49,11 @@ pub(crate) fn new_work_dir(root: &Path) -> PathBuf {
         .unwrap_or(0);
     let mut n = 0;
     loop {
-        let p = root.join(if n == 0 { format!("p{t}") } else { format!("p{t}-{n}") });
+        let p = root.join(if n == 0 {
+            format!("p{t}")
+        } else {
+            format!("p{t}-{n}")
+        });
         if !p.exists() {
             return p;
         }
@@ -122,7 +126,11 @@ pub async fn project_create(
             std::fs::create_dir_all(&dir).map_err(err("フォルダーを作れませんでした"))?;
             let mut project = project;
             if let Some(o) = project.as_object_mut() {
-                let has = o.get("name").and_then(Value::as_str).map(|s| !s.trim().is_empty()).unwrap_or(false);
+                let has = o
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false);
                 if !has {
                     o.insert("name".into(), Value::String(name.clone()));
                 }
@@ -147,7 +155,10 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
             .dialog()
             .file()
             .set_title("プロジェクトを開く")
-            .add_filter("Matsuko Editor のプロジェクト", &[crate::package::EXT, "json", "zip"]);
+            .add_filter(
+                "Matsuko Editor のプロジェクト",
+                &[crate::package::EXT, "json", "zip"],
+            );
         if start.is_dir() {
             d = d.set_directory(start);
         }
@@ -159,13 +170,19 @@ pub async fn project_open_dialog(app: AppHandle) -> Result<Option<Opened>, Strin
         return Ok(None);
     };
     // プロジェクトファイル（.matsuko）：新しいプロジェクトフォルダーに取り出して開く。project.json：そのフォルダーを開く
-    let is_zip = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false);
+    let is_zip = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("zip"))
+        .unwrap_or(false);
     if crate::package::is_package(&p) || is_zip {
         let parent = work_root(&app);
         let mut pr = crate::package::progress_to(&app, "open");
-        let dir = tauri::async_runtime::spawn_blocking(move || crate::package::unpack(&p, &parent, &mut pr))
-            .await
-            .map_err(err("開けませんでした"))??;
+        let dir = tauri::async_runtime::spawn_blocking(move || {
+            crate::package::unpack(&p, &parent, &mut pr)
+        })
+        .await
+        .map_err(err("開けませんでした"))??;
         return open_at(&app, &dir).map(Some);
     }
     open_at(&app, &p).map(Some)
@@ -333,7 +350,11 @@ pub fn open_at(app: &AppHandle, path: &Path) -> Result<Opened, String> {
             if o.get("file").and_then(Value::as_u64).unwrap_or(0) != 1 {
                 // 0.13〜0.15 でプロジェクトファイル（.matsuko）から取り出した素材は、この印が抜けていた。
                 // ファイルの場所があれば、読み込んだファイルの素材として直す（見本の素材にはファイルの場所がない）
-                if o.get("path").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false) {
+                if o.get("path")
+                    .and_then(Value::as_str)
+                    .map(|s| !s.is_empty())
+                    .unwrap_or(false)
+                {
                     o.insert("file".into(), json!(1));
                     moved = true;
                 } else {

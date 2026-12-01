@@ -64,7 +64,7 @@ export function addTrack(kind){return K.addTrack(P,kind);}
 export function delTrack(id){var t=T(id);if(!t)return;var why=K.cannotDeleteTrack(P,t);if(why)return toast(why);mark();P.tracks.splice(P.tracks.indexOf(t),1);changed();}
 /* コピー・貼り付け・複製 */
 export function copySel(){var L=selClips();if(!L.length)return toast('コピーするクリップを選んでください');S.clipboard=K.copyClips(L);return L;}
-export function pasteAt(t,src){src=src||S.clipboard;if(!src)return toast('貼り付けるものがありません');mark();var made=K.pasteClips(ctx(),t,src);
+export function pasteAt(t,src,dest){src=src||S.clipboard;if(!src)return toast('貼り付けるものがありません');mark();var made=K.pasteClips(ctx(),t,src,dest||null);
   if(!made.length){HIST.pop();return toast('貼り付けられるトラックがありません');}S.sel=made.map(function(c){return c.id;});changed();}
 /* リンク：選んだクリップをまとめる／ほどく */
 export function toggleLink(){var L=selClips();if(!L.length)return toast('クリップを選んでください');mark();

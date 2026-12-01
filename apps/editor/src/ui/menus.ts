@@ -59,7 +59,10 @@ export function nativeSpec(){var used={};return MENUS.map(function(m){var its=m.
       var o={kind:m.i==='view'&&x[3]!==undefined?'check':'item',id:id,label:unesc(x[0]),enabled:!x[4],checked:!!x[3]},ac=nativeAccel(x[1],x[2]);if(ac&&!used[ac]){used[ac]=1;o.accel=ac;}out.push(o);}); /* 同じショートカットは最初の項目だけに付ける */
     while(out.length&&out[out.length-1].kind==='sep')out.pop();return {label:m.n,items:out};});}
 /* 中身が変わったときだけ送り直す（draw のたびに呼ぶ） */
-export function syncNativeMenu(){if(!NATIVE)return;var sp=nativeSpec(),j=JSON.stringify(sp);if(j===nativeLast)return;nativeLast=j;Promise.resolve(HOST.menu.set(sp)).catch(function(){nativeLast='';});}
+/* 続けて変わったときは、まとめて 1 回だけ送る。送っている途中なら、終わってから送る */
+var nativeTm=0,nativeBusy=false;
+export function syncNativeMenu(){if(!NATIVE)return;clearTimeout(nativeTm);nativeTm=setTimeout(sendNativeMenu,120);}
+function sendNativeMenu(){if(nativeBusy){nativeTm=setTimeout(sendNativeMenu,120);return;}var sp=nativeSpec(),j=JSON.stringify(sp);if(j===nativeLast)return;nativeLast=j;nativeBusy=true;Promise.resolve(HOST.menu.set(sp)).catch(function(){nativeLast='';}).then(function(){nativeBusy=false;});}
 function editing(){var a=document.activeElement;return !!a&&(a.isContentEditable||a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(range|checkbox|radio|button|submit)$/.test(a.type));}
 /* Mac のメニューで選ばれたとき。文字の入力中の「元に戻す・やり直し・すべて選択」は、その文字に働かせる */
 export function onNativeMenu(id){if(editing()&&(id==='undo'||id==='redo'||id==='selAll')){document.execCommand(id==='selAll'?'selectAll':id);return;}menuAct(id);}

@@ -28,6 +28,8 @@ export interface KfClip {
   rot?: number;
   op?: number;
   kf?: KfMap | null;
+  /** 繰り返し：最初のキーフレームから、この秒数の周期で同じ動きを繰り返す（0・なしで繰り返さない） */
+  kfRep?: number;
 }
 
 /** 値がないときの値 */
@@ -78,10 +80,16 @@ export function hasKf(c: KfClip, p?: KfProp): boolean {
 export function srcTime(c: KfClip, T: number): number {
   return c.in + (T - c.start);
 }
+/** 繰り返し（c.kfRep 秒の周期）：そのプロパティの最初のキーフレームより後は、周期で割った余りの時刻の値にする */
+export function repTime(c: KfClip, l: Kf[], s: number): number {
+  const P = +(c.kfRep || 0);
+  if (!(P > 0) || s <= l[0].t) return s;
+  return l[0].t + ((s - l[0].t) % P);
+}
 /** タイムラインの時刻 T のときの値（キーフレームがなければ、クリップの値） */
 export function valueAt(c: KfClip, p: KfProp, T: number): number {
   const l = kfList(c, p);
-  if (l) return interp(l, srcTime(c, T));
+  if (l) return interp(l, repTime(c, l, srcTime(c, T)));
   const v = c[p];
   return v == null ? KF_DEF[p] : v;
 }

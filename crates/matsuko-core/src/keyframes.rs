@@ -47,13 +47,27 @@ pub fn interp(list: &[Kf], s: f64) -> f64 {
     a.v + (b.v - a.v) * ease(a.e.as_deref(), u)
 }
 
+/// 繰り返し（rep 秒の周期）：最初のキーフレームより後は、周期で割った余りの時刻（画面の repTime と同じ）
+pub fn rep_time(list: &[Kf], s: f64, rep: Option<f64>) -> f64 {
+    match (rep.filter(|p| *p > 0.0), list.first()) {
+        (Some(p), Some(f)) if s > f.t => f.t + (s - f.t) % p,
+        _ => s,
+    }
+}
+
 /// FFmpeg の式：フィルターの時刻 `t` のときの値（素材の秒は t + off）。キーフレームがなければ fixed。
-/// 区間ごとの式を足し合わせる形にして、入れ子を深くしない
-pub fn expr(list: Option<&[Kf]>, fixed: f64, off: f64) -> String {
+/// 区間ごとの式を足し合わせる形にして、入れ子を深くしない。rep があれば、その周期で繰り返す
+pub fn expr(list: Option<&[Kf]>, fixed: f64, off: f64, rep: Option<f64>) -> String {
     let Some(l) = list.filter(|l| !l.is_empty()) else {
         return format!("{fixed:.4}");
     };
-    let s = format!("(t+{off:.6})");
+    let s = match rep.filter(|p| *p > 0.0) {
+        Some(p) => {
+            let f = l[0].t;
+            format!("(if(gt(t+{off:.6},{f:.6}),{f:.6}+mod(t+{off:.6}-{f:.6},{p:.6}),t+{off:.6}))")
+        }
+        None => format!("(t+{off:.6})"),
+    };
     let (first, last) = (&l[0], &l[l.len() - 1]);
     let mut e = format!(
         "lt({s},{:.6})*{:.4}+gte({s},{:.6})*{:.4}",
@@ -100,7 +114,7 @@ mod tests {
     #[test]
     fn expression_shape() {
         let l = vec![k(1.0, 0.0, Some("ease")), k(2.0, 10.0, None)];
-        let e = expr(Some(&l), 0.0, 0.5);
+        let e = expr(Some(&l), 0.0, 0.5, None);
         assert!(
             e.starts_with(
                 "lt((t+0.500000),1.000000)*0.0000+gte((t+0.500000),2.000000)*10.0000+gte("
@@ -108,7 +122,44 @@ mod tests {
             "{e}"
         );
         assert!(e.contains("*(3-2*"), "{e}");
-        assert_eq!(expr(None, 25.0, 0.0), "25.0000");
+        assert_eq!(expr(None, 25.0, 0.0, None), "25.0000");
+    }
+
+    /// 繰り返し：最初のキーフレームから周期で戻る。FFmpeg の式でも同じ値になる（FFmpeg があるときだけ式も確かめる）
+    #[test]
+    fn repeat_period() {
+        let l = vec![k(1.0, 0.0, None), k(2.0, 100.0, None)];
+        // 周期 1.5 秒：1.0〜2.0 で 0→100、2.0〜2.5 は 100 のまま、2.5 で 0 に戻る
+        assert_eq!(rep_time(&l, 0.5, Some(1.5)), 0.5);
+        assert!((interp(&l, rep_time(&l, 1.5, Some(1.5))) - 50.0).abs() < 1e-9);
+        assert!((interp(&l, rep_time(&l, 2.25, Some(1.5))) - 100.0).abs() < 1e-9);
+        assert!((interp(&l, rep_time(&l, 3.0, Some(1.5))) - 50.0).abs() < 1e-9);
+        assert!((interp(&l, rep_time(&l, 4.4, Some(1.5))) - 40.0).abs() < 1e-6);
+        assert_eq!(rep_time(&l, 3.0, None), 3.0);
+        let Ok(out) = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg(format!(
+                "aevalsrc='{}':s=10:d=5",
+                expr(Some(&l), 0.0, 0.0, Some(1.5)).replace(',', "\\,")
+            ))
+            .args(["-f", "f64le", "-"])
+            .output()
+        else {
+            return;
+        };
+        if !out.status.success() {
+            panic!("{}", String::from_utf8_lossy(&out.stderr));
+        }
+        let v: Vec<f64> = out
+            .stdout
+            .chunks(8)
+            .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
+            .collect();
+        for (i, got) in v.iter().enumerate().take(50) {
+            let t = i as f64 / 10.0;
+            let want = interp(&l, rep_time(&l, t, Some(1.5)));
+            assert!((got - want).abs() < 1e-3, "t={t} got={got} want={want}");
+        }
     }
 
     /// 画面側（keyframes.test.ts の VECTORS）と同じ値

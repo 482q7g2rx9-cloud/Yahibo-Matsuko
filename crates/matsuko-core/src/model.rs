@@ -216,6 +216,14 @@ pub struct Clip {
     /// キーフレーム（M6）：x・y・scale・rot・op ごとの列（時刻は素材の秒）
     #[serde(deserialize_with = "kf_nd", skip_serializing_if = "Option::is_none")]
     pub kf: Option<std::collections::BTreeMap<String, Vec<crate::keyframes::Kf>>>,
+    /// キーフレームの繰り返し：最初のキーフレームから、この秒数の周期で同じ動きを繰り返す
+    #[serde(
+        rename = "kfRep",
+        default,
+        deserialize_with = "nd",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kf_rep: Option<f64>,
     /// エフェクト（M6）：ぼかし（1080p の画面での px）、モザイクの大きさ（同）、周辺を暗く（0〜100）
     #[serde(rename = "fxBlur", skip_serializing_if = "Option::is_none")]
     pub fx_blur: Option<f64>,
@@ -253,21 +261,46 @@ pub struct Clip {
     #[serde(rename = "lbR", skip_serializing_if = "Option::is_none")]
     pub lb_r: Option<f64>,
     /// リサイズ：付いているか（1）、幅・高さ（%）。拡大率と同じく、エフェクトのあとに掛ける
-    #[serde(rename = "rsOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "rsOn",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub rs_on: Option<f64>,
     #[serde(rename = "rsW", skip_serializing_if = "Option::is_none")]
     pub rs_w: Option<f64>,
     #[serde(rename = "rsH", skip_serializing_if = "Option::is_none")]
     pub rs_h: Option<f64>,
     /// 左右反転：付いているか（1）、左右（1）・上下（1）
-    #[serde(rename = "flOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "flOn",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fl_on: Option<f64>,
-    #[serde(rename = "flH", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "flH",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fl_h: Option<f64>,
-    #[serde(rename = "flV", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "flV",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub fl_v: Option<f64>,
     /// 画像ループ：付いているか（1）、ずらし（絵の幅・高さに対する %）、枚数（1〜5）
-    #[serde(rename = "lpOn", default, deserialize_with = "num_flag", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "lpOn",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub lp_on: Option<f64>,
     #[serde(rename = "lpX", skip_serializing_if = "Option::is_none")]
     pub lp_x: Option<f64>,
@@ -275,6 +308,22 @@ pub struct Clip {
     pub lp_y: Option<f64>,
     #[serde(rename = "lpN", skip_serializing_if = "Option::is_none")]
     pub lp_n: Option<f64>,
+    /// クロマキー：付いているか（1）、キーの色（#rrggbb）、許容量・境界のぼかし・色かぶり除去（0〜100）
+    #[serde(
+        rename = "ckOn",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ck_on: Option<f64>,
+    #[serde(rename = "ckC", skip_serializing_if = "Option::is_none")]
+    pub ck_c: Option<String>,
+    #[serde(rename = "ckT", skip_serializing_if = "Option::is_none")]
+    pub ck_t: Option<f64>,
+    #[serde(rename = "ckB", skip_serializing_if = "Option::is_none")]
+    pub ck_b: Option<f64>,
+    #[serde(rename = "ckSp", skip_serializing_if = "Option::is_none")]
+    pub ck_sp: Option<f64>,
 }
 
 /// 0/1 の印：数のほか、true/false・"1" でも受け取る（画面のチェックボックスの値）
@@ -306,7 +355,7 @@ impl Clip {
     /// 素材の秒 s のときのモーションの値：x, y（%）, 拡大率（%）, 回転（°）, 不透明度（%）
     pub fn motion_at(&self, s: f64) -> [f64; 5] {
         let v = |p: &str, def: Option<f64>, d: f64| match self.kf_of(p) {
-            Some(l) => crate::keyframes::interp(l, s),
+            Some(l) => crate::keyframes::interp(l, crate::keyframes::rep_time(l, s, self.kf_rep)),
             None => def.unwrap_or(d),
         };
         [

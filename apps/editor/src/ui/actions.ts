@@ -33,7 +33,7 @@ import { fit } from './fit';
 import { colorReset, lutOff, pickLut, fxApply } from './colorUI';
 import { hostById } from './deco';
 import { KF_PROPS, clearKf, kfTimes, setEase, srcTime, toggleKf } from '../core/keyframes';
-import { curProp, fxClip } from './pages/fx';
+import { curProp, fxClip, kfCopySel, kfPaste } from './pages/fx';
 import { followTrack, hideTrack, trackCancel, trackClear, trackStart } from './tracking';
 import { RC, adopt, delTake, placeTake, playTake, recStop, recToggle, recTop as recToTop } from './recorder';
 
@@ -79,7 +79,9 @@ ACT={
   tToHead:function(){var c=selTitle();if(!c)return;mark();c.start=S.t.edit;carve(c.tr,c.start,cEnd(c),(function(){var o={};o[c.id]=1;return o;})());changed();},
   delSel:function(){delClips(S.sel.slice(),false);},rdel:function(){delClips(S.sel.slice(),true);},
   split:function(){if(S.page!=='edit')go('edit');var ids=S.sel.filter(function(id){var c=C(id);return c&&S.t.edit>c.start&&S.t.edit<cEnd(c);});splitAt(S.t.edit,ids);},
-  copy:function(){if(copySel())toast('コピーしました');},cut2:function(){if(copySel())delClips(S.sel.slice(),false);},paste:function(){pasteAt(S.t.edit);},
+  /* エフェクトページでキーフレームを選んでいるときは、キーフレームのコピー・切り取り・貼り付け */
+  copy:function(){if(kfCopySel())return;if(copySel())toast('コピーしました');},cut2:function(){if(kfCopySel(true))return;if(copySel())delClips(S.sel.slice(),false);},paste:function(){if(kfPaste())return;pasteAt(S.t.edit,null,S.tgtTrack);},
+  /* 右クリックした所（トラックと時刻）に貼り付ける */
   dup:function(){var L=copySel();if(!L)return;var end=Math.max.apply(null,L.map(cEnd));pasteAt(end);},
   selAll:function(){S.sel=P.clips.filter(function(c){return !locked(c);}).map(function(c){return c.id;});draw();},
   lnk:function(){toggleLink();},
@@ -92,7 +94,8 @@ ACT={
   addV:function(){mark();var t=addTrack('v');changed();toast(t.id+' を追加しました');},addA:function(){mark();var t=addTrack('a');changed();toast(t.id+' を追加しました');},
   delTrk:function(){if(S.cxTrack)delTrack(S.cxTrack);},
   gapClose:function(){var g=S.cxGap;if(!g)return;mark();closeRange(g.tr,g.a,g.b);changed();toast('すき間を詰めました');},
-  pasteHere:function(){var g=S.cxAt;if(g!=null)pasteAt(g);},
+  /* 右クリックした所（トラックと時刻）に貼り付ける */
+  pasteHere:function(){var g=S.cxAt;if(g==null)return;if(S.cxRow)S.tgtTrack=S.cxRow;pasteAt(g,null,S.cxRow);},
   thide:function(v){var t=T(v);if(!t)return;mark();t.hide=!t.hide;changed();},tlock:function(v){var t=T(v);if(!t)return;mark();t.lock=!t.lock;if(t.lock)S.sel=S.sel.filter(function(id){var c=C(id);return c&&c.tr!==v;});changed();},
   tmute:function(v){var t=T(v);if(!t)return;mark();t.mute=!t.mute;changed();},tsolo:function(v){var t=T(v);if(!t)return;mark();t.solo=!t.solo;changed();},
   cstep:function(v){var a=String(v).split('|'),c=hostById(a[0]),k=a[1];if(!c||!PROPS[k])return;mark();setProp(a[0],k,propVal(c,k)+(+a[2])*PROPS[k].step);drawTL();},

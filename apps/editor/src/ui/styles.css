@@ -277,6 +277,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--ac);width:14px;height:
 .tl2 .hrow b{font-weight:500;width:22px;flex:none}
 .tl2 .hrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tl2 .hrow.off b,.tl2 .hrow.off .nm{opacity:.45}
+.tl2 .hrow.tgt{box-shadow:inset 3px 0 0 var(--ac)}
 .tb2{width:20px;height:18px;flex:none;padding:0;border:1px solid transparent;border-radius:3px;background:none;color:var(--mu);font-size:10px;font-weight:500;display:flex;align-items:center;justify-content:center}
 .tb2:hover{border-color:var(--bd);color:var(--tx)}
 .tb2.eye[aria-pressed=true]{opacity:.4}

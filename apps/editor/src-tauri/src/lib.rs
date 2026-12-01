@@ -31,6 +31,13 @@ use tauri::{DragDropEvent, Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 落ちたときに、理由をログに残す（Mac の起動時の不具合などを調べるため）
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!("異常終了：{info}");
+        eprintln!("Matsuko Editor: {info}");
+        prev(info);
+    }));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(update::log_plugin())
@@ -133,7 +140,11 @@ pub fn run() {
         // Mac：.matsuko をダブルクリック・「このアプリで開く」
         #[cfg(target_os = "macos")]
         if let RunEvent::Opened { urls } = &e {
-            if let Some(p) = urls.iter().filter_map(|u| u.to_file_path().ok()).find(|p| package::is_package(p)) {
+            if let Some(p) = urls
+                .iter()
+                .filter_map(|u| u.to_file_path().ok())
+                .find(|p| package::is_package(p))
+            {
                 package::request_open(app, p);
             }
         }

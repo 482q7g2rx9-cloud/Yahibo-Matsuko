@@ -77,3 +77,15 @@ describe('キーフレーム', () => {
     expect(valueAt(c, 'x', 10.6)).toBe(0);
   });
 });
+
+describe('繰り返し（kfRep）', () => {
+  it('最初のキーフレームから周期で同じ動きを繰り返す（Rust の repeat_period と同じ値）', () => {
+    const c: KfClip = { start: 0, in: 0, out: 10, kf: { x: [{ t: 1, v: 0 }, { t: 2, v: 100 }] }, kfRep: 1.5 };
+    expect(valueAt(c, 'x', 0.5)).toBe(0);
+    expect(valueAt(c, 'x', 1.5)).toBeCloseTo(50);
+    expect(valueAt(c, 'x', 2.25)).toBeCloseTo(100);
+    expect(valueAt(c, 'x', 3)).toBeCloseTo(50);
+    expect(valueAt(c, 'x', 4.4)).toBeCloseTo(40);
+    expect(valueAt({ ...c, kfRep: 0 }, 'x', 3)).toBe(100);
+  });
+});

@@ -163,6 +163,15 @@ describe('並べ替え・トラック・コピー・移動・テロップ', () =
     expect(made[0].link).toBe(made[1].link);
     expect(made[0].link).not.toBe('L');
   });
+  it('貼り付け先のトラックを選ぶと、並びを保ったままずらす（音声は元のまま）', () => {
+    const p = proj([clip('a', 'V1', 2, 0, 3, { link: 'L' }), clip('aa', 'A1', 2, 0, 3, { link: 'L' }), clip('b', 'V2', 2, 0, 3)]);
+    const cb = K.copyClips(p.clips);
+    expect(K.pasteClips(ctx(p), 10, cb, 'V3').map((c) => [c.tr, c.start])).toEqual([['V2', 10], ['A1', 10], ['V3', 10]]);
+    // 上にトラックが足りない分は貼らない
+    expect(K.pasteClips(ctx(p), 20, K.copyClips([p.clips[2]]), 'V1').map((c) => c.tr)).toEqual(['V1']);
+    // 音声のトラックを選ぶと、音声だけずれる
+    expect(K.pasteClips(ctx(p), 30, cb, 'A2').map((c) => c.tr)).toEqual(['V1', 'A2', 'V2']);
+  });
   it('動かすと重なったところを上書きし、0 より前には動かさない', () => {
     const p = proj([clip('a', 'V1', 0, 0, 4), clip('b', 'V1', 5, 0, 4)]);
     expect(K.nudge(ctx(p), [p.clips[0]], -1)).toBe(false);

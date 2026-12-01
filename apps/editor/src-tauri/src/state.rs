@@ -38,7 +38,9 @@ pub struct AppState {
 
 /// 使える CPU のコアの数
 pub fn cores() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2)
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
 }
 
 impl Default for AppState {
