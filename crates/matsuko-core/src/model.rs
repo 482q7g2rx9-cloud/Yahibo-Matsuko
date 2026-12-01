@@ -146,6 +146,8 @@ pub enum ClipType {
     Title,
     /// 調整レイヤー（色補正）
     Adj,
+    /// トランジションのオブジェクト：下のトラック全体を、始まりの映像から終わりの映像へ切り替える（種類は tk）
+    Trans,
 }
 
 /// トランジション：つなぎ目の後ろのクリップに持たせる（種類と、つなぎ目を中心にした長さ（秒））
@@ -206,6 +208,9 @@ pub struct Clip {
     /// このクリップの頭（前のクリップとのつなぎ目）のトランジション
     #[serde(skip_serializing_if = "Option::is_none")]
     pub xin: Option<Transition>,
+    /// トランジションのオブジェクトの種類（xfade の名前）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tk: Option<String>,
     /// テロップ：文字、種類（name / q / sub / credit）、大きさ（小 / 中 / 大）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,

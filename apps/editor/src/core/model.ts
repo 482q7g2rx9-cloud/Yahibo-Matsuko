@@ -78,7 +78,7 @@ export interface Track {
   solo?: boolean;
 }
 
-export type ClipType = 'media' | 'title' | 'adj';
+export type ClipType = 'media' | 'title' | 'adj' | 'trans';
 
 /** クリップ */
 export interface Clip {

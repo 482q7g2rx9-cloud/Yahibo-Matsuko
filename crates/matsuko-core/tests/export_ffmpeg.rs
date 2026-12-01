@@ -1919,3 +1919,133 @@ fn resize_flip_and_loop() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// トランジションのオブジェクト：上のトラックに置いた範囲で、下のトラック全体を前の絵から後ろの絵へ切り替える
+#[test]
+fn transition_object_switches_tracks_below() {
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-tobj", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = |name: &str, col: &str| -> String {
+        let f = dir.join(name);
+        ff(
+            &ffmpeg,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={col}:s=640x360"),
+                "-frames:v",
+                "1",
+                &f.to_string_lossy(),
+            ],
+        );
+        f.to_string_lossy().into_owned()
+    };
+    let (r, b) = (pic("r.png", "red"), pic("b.png", "blue"));
+    let media = |id: &str, path: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(path.into()),
+        ..Default::default()
+    };
+    let track = |id: &str| Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        h: 40.0,
+        ..Default::default()
+    };
+    let clip = |id: &str, tr: &str, m: &str, start: f64, len: f64| Clip {
+        id: id.into(),
+        tr: tr.into(),
+        kind: ClipType::Media,
+        m: Some(m.into()),
+        start,
+        src_in: 0.0,
+        src_out: len,
+        ..Default::default()
+    };
+    let run = |tk: &str, name: &str| -> PathBuf {
+        // 赤（V1、0〜2 秒）のあとに青（V2、2〜4 秒。別のトラック）。V3 の 1〜3 秒にトランジションのオブジェクト
+        let project = Project {
+            v: 2,
+            media: vec![media("r", &r), media("b", &b)],
+            tracks: vec![track("V3"), track("V2"), track("V1")],
+            clips: vec![
+                clip("x", "V1", "r", 0.0, 2.0),
+                clip("y", "V2", "b", 2.0, 2.0),
+                Clip {
+                    id: "t".into(),
+                    tr: "V3".into(),
+                    kind: ClipType::Trans,
+                    tk: Some(tk.into()),
+                    start: 1.0,
+                    src_in: 0.0,
+                    src_out: 2.0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &settings(0.0, 4.0),
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        out
+    };
+    let px = |out: &Path, t: f64, x: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-ss", &format!("{t:.3}"), "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=4:4:{x}:178,scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let f = run("fade", "fade.mp4");
+    let (a, m, z, e) = (
+        px(&f, 0.5, 320),
+        px(&f, 2.0, 320),
+        px(&f, 2.9, 320),
+        px(&f, 3.5, 320),
+    );
+    assert!(a[0] > 200 && a[2] < 60, "前は赤：{a:?}");
+    // 真ん中（2 秒）は赤と青が半分ずつ
+    assert!(
+        (70..190).contains(&m[0]) && (70..190).contains(&m[2]),
+        "真ん中は混ざる：{m:?}"
+    );
+    assert!(z[2] > 200 && z[0] < 60, "終わり近くは青：{z:?}");
+    assert!(e[2] > 200 && e[0] < 60, "後ろは青：{e:?}");
+    // ワイプ（左へ）：真ん中では片側が青、反対側が赤
+    let w = run("wipeleft", "wipe.mp4");
+    let (l, rr) = (px(&w, 2.0, 40), px(&w, 2.0, 600));
+    assert!(
+        l[0] > 200 && rr[2] > 200 || l[2] > 200 && rr[0] > 200,
+        "ワイプ：{l:?} {rr:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

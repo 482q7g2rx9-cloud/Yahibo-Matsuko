@@ -64,10 +64,10 @@ export function fxClip() {
   }
   return null;
 }
-function clipName(c) { if (!c) return ''; if (c.type === 'title') return c.label ? String(c.label).split('\n')[0] : 'テロップ'; if (c.type === 'adj') return '調整レイヤー'; var m = M(c.m); return m ? m.n : ''; }
+function clipName(c) { if (!c) return ''; if (c.type === 'title') return c.label ? String(c.label).split('\n')[0] : 'テロップ'; if (c.type === 'adj') return '調整レイヤー'; if (c.type === 'trans') return 'トランジション'; var m = M(c.m); return m ? m.n : ''; }
 /** 付けられるエフェクトか：色補正・ぼかしなどは映像・画像と調整レイヤー、動きは映像・画像・テロップ（クレジット以外） */
 export function canFx(c, id) {
-  if (!c) return false;
+  if (!c || c.type === 'trans') return false;
   var m = c.m && M(c.m), pic = c.type === 'media' && m && (m.k === '映像' || m.k === '画像');
   if (id.indexOf('mo:') === 0 || id === 'mb') return pic || c.type === 'title' && c.st !== 'credit';
   var tit = c.type === 'title' && c.st !== 'credit';

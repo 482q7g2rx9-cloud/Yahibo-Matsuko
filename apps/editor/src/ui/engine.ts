@@ -15,6 +15,7 @@ import { frameSec } from './projectSettings';
 import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
+import { transView } from '../core/transObj';
 import { fxEval } from './fxkf';
 import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad, borderPad, rsScale } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
@@ -94,6 +95,11 @@ export function sync(t,play){var want={},near=[];
     [q.a,q.b].forEach(function(c){var m=M(c.m);if(!m||!m.url||m.loading||m.k!=='映像')return;var raw=c.in+(t-c.start),lt=srcClamp(m,raw);
       /* 素材の外（頭より前・終わりより後ろ）は、端の絵で止めておく */
       want[c.id]={c:c,m:m,a:false,lt:lt,pre:Math.abs(lt-raw)>1e-3?1:0};});});
+  /* トランジションのオブジェクトの間も同じ：A は終わりより後ろまで、B は頭より前から */
+  var to=transAt(t);if(to){var s0=to.c.start,e0=cEnd(to.c),bl={};to.L.slice(to.ti+1).forEach(function(x){if(!x.hide)bl[x.id]=1;});
+    P.clips.forEach(function(c0){if(c0.type!=='media'||!bl[c0.tr])return;var m=M(c0.m);if(!m||!m.url||m.loading||m.k!=='映像')return;
+      var c=transView(c0,s0,e0,'b')||transView(c0,s0,e0,'a');if(!c||t<c.start-1e-9||t>=cEnd(c))return;var raw=c.in+(t-c.start),lt=srcClamp(m,raw);
+      want[c0.id]={c:c0,m:m,a:false,lt:lt,pre:Math.abs(lt-raw)>1e-3?1:0};});}
   var master=null,srcKeep={},ctxOn=!!(E.ctx&&E.ctx.state==='running');
   /* ブラウザ版：音声のクリップの素材を、前もってデコードしておく（audioBuf.ts） */
   if(bufOn())P.clips.forEach(function(c){var tr=c.type==='media'&&T(c.tr);if(tr&&tr.kind==='a'){var m=M(c.m);if(m)bufFor(m);}});
@@ -112,9 +118,20 @@ export function sync(t,play){var want={},near=[];
 /* 再生の様子（テストで途切れを数える）：frames 描いた回数、vframes 映像を描いた回数、blank 間に合わず描けなかった回数、
    stale 止まった映像を描いた回数、maxGap・slow 描く間隔の最大（ミリ秒）と 50 ミリ秒を超えた回数 */
 /* 1フレームを描く：V1 から上へ重ねる。見本の素材は色の画面に名前を出す */
+/* トランジションのオブジェクト（core/transObj.ts）：時刻 t に掛かっているもの（いちばん上のトラックのもの）。ti は vTracks() の中の位置 */
+export function transAt(t){var L=vTracks();for(var i=0;i<L.length;i++){if(L[i].hide)continue;var id=L[i].id,c=P.clips.filter(function(x){return x.type==='trans'&&x.tr===id&&t>=x.start-1e-9&&t<cEnd(x)&&transitionById(x.tk);})[0];if(c)return {c:c,ti:i,L:L};}return null;}
 export function drawFrame(cx,W,H,t,skip){cx.fillStyle='#000';cx.fillRect(0,0,W,H);
-  vTracks().slice().reverse().forEach(function(tr){if(tr.hide)return;var q=pairAt(t,tr.id);if(q)drawPair(cx,W,H,q,t);
-    P.clips.forEach(function(c){if(c.tr!==tr.id||t<c.start-1e-9||t>=cEnd(c))return;if(q&&(c===q.a||c===q.b))return;if(skip&&skip[c.id])return;
+  var L=vTracks(),to=transAt(t);
+  /* トランジションのオブジェクトの間は、それより下のトラック全体を、始まりの映像（A）から終わりの映像（B）へ切り替える */
+  if(to){var s=to.c.start,e=cEnd(to.c),below=L.slice(to.ti+1),la=layer('ta',W,H),lb=layer('tb',W,H);
+    drawTracks(la.getContext('2d'),W,H,t,skip,below,function(c){return transView(c,s,e,'a');});
+    drawTracks(lb.getContext('2d'),W,H,t,skip,below,function(c){return transView(c,s,e,'b');});
+    mixTransition(cx,to.c.tk,la,lb,(t-s)/Math.max(1e-6,e-s),W,H);L=L.slice(0,to.ti+1);}
+  drawTracks(cx,W,H,t,skip,L,null);}
+/* トラックを下から重ねる。view があれば、クリップをその形にして描く（トランジションのオブジェクトの A・B） */
+function drawTracks(cx,W,H,t,skip,L,view){
+  L.slice().reverse().forEach(function(tr){if(tr.hide)return;var q=view?null:pairAt(t,tr.id);if(q)drawPair(cx,W,H,q,t);
+    P.clips.forEach(function(c0){if(c0.tr!==tr.id||c0.type==='trans')return;var c=view?view(c0):c0;if(!c||t<c.start-1e-9||t>=cEnd(c))return;if(q&&(c0===q.a||c0===q.b))return;if(skip&&skip[c.id])return;
     if(c.type==='title')mbDraw(drawTitleClip,cx,W,H,c,t);
     else if(c.type==='adj')adjust(cx,W,H,c,t);else mbDraw(drawClip,cx,W,H,c,t);});});}
 /* モーションブラー（c.mb：シャッター角 0〜360°）：動いているクリップは、1 フレームの 1/8 ごとの位置で描いたものを平均する。

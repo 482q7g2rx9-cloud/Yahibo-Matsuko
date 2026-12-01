@@ -360,45 +360,43 @@ pub fn plan(
     })
 }
 
-/// 区間 [a, b)（フレーム）の映像を作る命令
+/// トラックを下から順に、cur の上に重ねる。view があれば、トランジションのオブジェクトの A（false）・B（true）の形にしたクリップで重ねる
 #[allow(clippy::too_many_arguments)]
-fn segment_args(
+fn stack(
     p: &Project,
     titles: &[TitleImage],
     st: &Settings,
     a: u64,
-    b: u64,
-    vtracks: &[&str],
+    ta: f64,
+    len: f64,
+    mid: f64,
+    tids: &[&str],
     prs: &[Pair],
-    output: &Path,
-    encoder: &str,
-) -> Vec<String> {
+    view: Option<(f64, f64, bool)>,
+    mut cur: String,
+    args: &mut Vec<String>,
+    graph: &mut Vec<String>,
+    n0: &mut usize,
+    k0: &mut usize,
+) -> String {
     let fps = st.fps;
-    let (ta, tb) = (fps.time(a), fps.time(b));
-    let len = tb - ta;
-    let mid = (ta + tb) / 2.0;
     let (w, h) = (st.width, st.height);
-    let mut args: Vec<String> = HEAD.map(s).to_vec();
-    // 0 番：黒い画面
-    args.extend(["-f", "lavfi", "-i"].map(s));
-    args.push(format!("color=c=black:s={w}x{h}:r={}", fps.arg()));
-    let mut graph: Vec<String> = vec![format!("[0:v]setsar=1,format=yuv420p[b0]")];
-    let mut cur = "b0".to_string();
-    let mut n = 1; // 次の入力の番号
-    let mut k = 0; // 重ねた数
-    for tid in vtracks {
+    let (mut n, mut k) = (*n0, *k0);
+    for tid in tids {
         // このトラックのトランジション（区間の真ん中がその間にあるもの）
-        let pr = prs
-            .iter()
-            .find(|q| q.b.tr == *tid && q.w0 <= mid && mid < q.w1);
+        let pr = if view.is_some() {
+            None
+        } else {
+            prs.iter()
+                .find(|q| q.b.tr == *tid && q.w0 <= mid && mid < q.w1)
+        };
         if let Some(q) = pr {
             k += 1;
             let next = format!("b{k}");
             let mut lay = Vec::new();
             for (j, c) in [q.a, q.b].iter().enumerate() {
                 let src = c.src_in + (q.w0 - c.start);
-                let Some((f, dx, dy, pre, used)) =
-                    clip_input(p, c, src, q.d + 1.0, n, st, &mut args)
+                let Some((f, dx, dy, pre, used)) = clip_input(p, c, src, q.d + 1.0, n, st, args)
                 else {
                     continue;
                 };
@@ -441,15 +439,25 @@ fn segment_args(
                 k -= 1;
             }
         }
-        for c in p
+        let shown: Vec<Clip> = p
             .clips
             .iter()
-            .filter(|c| c.tr == *tid && c.start <= mid && mid < c.end())
+            .filter(|c| c.tr == *tid && c.kind != ClipType::Trans)
+            .filter_map(|c| match view {
+                Some((s0, e0, b)) => trans_view(c, s0, e0, b),
+                None => Some(c.clone()),
+            })
+            .filter(|c| c.start <= mid && mid < c.end())
             .filter(|c| pr.map_or(true, |q| c.id != q.a.id && c.id != q.b.id))
-        {
+            .collect();
+        for c in &shown {
             k += 1;
             let next = format!("b{k}");
             match c.kind {
+                ClipType::Trans => {
+                    k -= 1;
+                    continue;
+                }
                 ClipType::Adj => {
                     // 調整レイヤー：それより下に重ねたもの全体の色補正・エフェクト（画面が作った LUT。プレビューと同じ）。
                     // eq フィルターは GPL なので（配布する LGPL 版の FFmpeg にはない）、色は lut3d で行う。
@@ -513,7 +521,7 @@ fn segment_args(
                         // キーフレームのあるテロップ：画面と同じ大きさの画像（動きなしで描いたもの）を、フレームごとに動かす
                         let s0 = c.src_in + (ta - c.start).max(0.0);
                         let base = format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba,setsar=1");
-                        let (f, used) = anim_chain(c, &base, s0, len + 1.0, n + 1, st, &mut args);
+                        let (f, used) = anim_chain(c, &base, s0, len + 1.0, n + 1, st, args);
                         graph.push(format!("{f}[t{k}]"));
                         graph.push(format!(
                             "[{cur}][t{k}]overlay=x=0:y=0:format=auto:eof_action=repeat[{next}]"
@@ -538,11 +546,26 @@ fn segment_args(
                 }
                 ClipType::Media => {
                     let src_at = c.src_in + (ta - c.start).max(0.0);
-                    let Some((f, dx, dy, _, used)) =
-                        clip_input(p, c, src_at, len + 1.0, n, st, &mut args)
+                    let src_at = if view.is_some() {
+                        c.src_in + (ta - c.start)
+                    } else {
+                        src_at
+                    };
+                    let Some((f, dx, dy, pre, used)) =
+                        clip_input(p, c, src_at, len + 1.0, n, st, args)
                     else {
                         k -= 1;
                         continue;
+                    };
+                    // トランジションのオブジェクトの A・B：素材の外（頭より前・終わりより後ろ）は端の絵で止める
+                    let f = if view.is_some() {
+                        format!(
+                            "{f},tpad=start_mode=clone:start_duration={}:stop_mode=clone:stop_duration={}",
+                            f3(pre),
+                            f3(len + 1.0)
+                        )
+                    } else {
+                        f
                     };
                     graph.push(format!("{f}[v{k}]"));
                     graph.push(format!(
@@ -556,6 +579,121 @@ fn segment_args(
             cur = next;
         }
     }
+    *n0 = n;
+    *k0 = k;
+    cur
+}
+
+/// 区間 [a, b)（フレーム）の映像を作る命令
+#[allow(clippy::too_many_arguments)]
+fn segment_args(
+    p: &Project,
+    titles: &[TitleImage],
+    st: &Settings,
+    a: u64,
+    b: u64,
+    vtracks: &[&str],
+    prs: &[Pair],
+    output: &Path,
+    encoder: &str,
+) -> Vec<String> {
+    let fps = st.fps;
+    let (ta, tb) = (fps.time(a), fps.time(b));
+    let len = tb - ta;
+    let mid = (ta + tb) / 2.0;
+    let (w, h) = (st.width, st.height);
+    let mut args: Vec<String> = HEAD.map(s).to_vec();
+    // 0 番：黒い画面
+    args.extend(["-f", "lavfi", "-i"].map(s));
+    args.push(format!("color=c=black:s={w}x{h}:r={}", fps.arg()));
+    let mut graph: Vec<String> = vec![format!("[0:v]setsar=1,format=yuv420p[b0]")];
+    let mut cur = "b0".to_string();
+    let mut n = 1; // 次の入力の番号
+    let mut k = 0; // 重ねた数
+                   // トランジションのオブジェクト（いちばん上のトラックのもの）：それより下のトラック全体を、A から B へ切り替える
+    let tob = vtracks.iter().enumerate().rev().find_map(|(i, tid)| {
+        p.clips
+            .iter()
+            .find(|c| {
+                c.kind == ClipType::Trans
+                    && c.tr == *tid
+                    && c.start <= mid
+                    && mid < c.end()
+                    && c.tk.as_deref().is_some_and(|x| TRANSITIONS.contains(&x))
+            })
+            .map(|c| (i, c))
+    });
+    let mut from = 0;
+    if let Some((ti, tc)) = tob {
+        let (s0, e0) = (tc.start, tc.end());
+        let d = (e0 - s0).max(0.05);
+        // A・B は、オブジェクトの始まりの時刻から作って切り替え、この区間の分だけ切り出す（xfade の進み具合を合わせるため）
+        let mut lay = vec![];
+        for b in [false, true] {
+            args.extend(["-f", "lavfi", "-i"].map(s));
+            args.push(format!(
+                "color=c=black:s={w}x{h}:r={}:d={}",
+                fps.arg(),
+                f3(d + 1.0)
+            ));
+            let base = format!("tb{}{}", n, b as u8);
+            graph.push(format!("[{n}:v]setsar=1,format=yuv420p[{base}]"));
+            n += 1;
+            let top = stack(
+                p,
+                titles,
+                st,
+                fps.frame(s0),
+                s0,
+                d,
+                mid,
+                &vtracks[..ti],
+                prs,
+                Some((s0, e0, b)),
+                base,
+                &mut args,
+                &mut graph,
+                &mut n,
+                &mut k,
+            );
+            let l = format!("tl{n}{}", b as u8);
+            graph.push(format!("[{top}]format=yuv420p[{l}]"));
+            lay.push(l);
+        }
+        k += 1;
+        graph.push(format!(
+            "[{}][{}]xfade=transition={}:duration={}:offset=0,trim=start={}:duration={},setpts=PTS-STARTPTS[x{k}]",
+            lay[0],
+            lay[1],
+            tc.tk.as_deref().unwrap_or("fade"),
+            f3(d),
+            f3((ta - s0).max(0.0)),
+            f3(len + 1.0)
+        ));
+        let next = format!("b{k}");
+        graph.push(format!(
+            "[{cur}][x{k}]overlay=x=0:y=0:format=auto:eof_action=repeat[{next}]"
+        ));
+        cur = next;
+        from = ti;
+    }
+    let cur = stack(
+        p,
+        titles,
+        st,
+        a,
+        ta,
+        len,
+        mid,
+        &vtracks[from..],
+        prs,
+        None,
+        cur,
+        &mut args,
+        &mut graph,
+        &mut n,
+        &mut k,
+    );
     graph.push(format!("[{cur}]format=yuv420p[out]"));
     args.push("-filter_complex".into());
     args.push(graph.join(";"));
@@ -678,6 +816,30 @@ pub const TRANSITIONS: [&str; 42] = [
     "hlslice",
     "hlwind",
 ];
+
+/// トランジションのオブジェクト [s, e] の A（b = false：s に映っているもの。途中で終わるものは e まで延ばす）・
+/// B（b = true：e に映っているもの。途中から始まるものは s から前倒し）の形にしたクリップ（画面の core/transObj.ts と同じ）
+pub fn trans_view(c: &Clip, s: f64, e: f64, b: bool) -> Option<Clip> {
+    const EPS: f64 = 1e-6;
+    let mut v = c.clone();
+    if !b {
+        if !(c.start <= s + EPS && c.end() > s + EPS) {
+            return None;
+        }
+        if c.end() < e {
+            v.src_out = c.src_in + (e - c.start);
+        }
+    } else {
+        if !(c.start <= e + EPS && c.end() > e + EPS) {
+            return None;
+        }
+        if c.start > s {
+            v.src_in = c.src_in - (c.start - s);
+            v.start = s;
+        }
+    }
+    Some(v)
+}
 
 /// トランジションのある、つなぎ目の前後のクリップ
 pub struct Pair<'a> {
@@ -1342,6 +1504,31 @@ fn volume_filter(c: &Clip, gain: f64, off: f64) -> String {
 mod tests {
     use super::*;
     use crate::model::{Track, TrackKind};
+
+    /// トランジションのオブジェクトの A・B（画面の transObj.test.ts と同じ）
+    #[test]
+    fn trans_view_rules() {
+        let c = |start: f64, i: f64, o: f64| Clip {
+            start,
+            src_in: i,
+            src_out: o,
+            ..Default::default()
+        };
+        let (x, y, z) = (c(0.0, 2.0, 7.0), c(5.0, 10.0, 14.0), c(4.5, 0.0, 1.0));
+        let a = trans_view(&x, 4.0, 6.0, false).unwrap();
+        assert_eq!((a.start, a.src_in, a.src_out), (0.0, 2.0, 8.0));
+        assert!(trans_view(&x, 4.0, 6.0, true).is_none());
+        assert!(trans_view(&y, 4.0, 6.0, false).is_none());
+        let b = trans_view(&y, 4.0, 6.0, true).unwrap();
+        assert_eq!((b.start, b.src_in, b.src_out), (4.0, 9.0, 14.0));
+        assert!(
+            trans_view(&z, 4.0, 6.0, false).is_none() && trans_view(&z, 4.0, 6.0, true).is_none()
+        );
+        // e ちょうどに始まるものは B、s ちょうどに終わるものは A ではない
+        let e = trans_view(&c(6.0, 3.0, 8.0), 4.0, 6.0, true).unwrap();
+        assert_eq!((e.start, e.src_in), (4.0, 1.0));
+        assert!(trans_view(&c(0.0, 0.0, 4.0), 4.0, 6.0, false).is_none());
+    }
 
     /// クロマキー：FFmpeg（colorkey・despill）の結果が、画面の core/chroma.ts の値（chroma.test.ts と同じ）と合う
     #[test]

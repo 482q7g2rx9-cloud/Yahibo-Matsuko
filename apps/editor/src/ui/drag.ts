@@ -7,7 +7,7 @@ import { SYS_PREFIX, canQueryLocalFonts, fontById, presetById, queryLocalFonts, 
 import { transitionById } from './transitions';
 import { focusBinName, moveToBin, renameBin } from './bins';
 import { linkClips, linksOfRow, relink, renderImport, scriptSettings, setScriptSetting, syncScriptWatch } from './scriptLink';
-import { isCutB } from './transPreview';
+import { isCutB, placeTransObj } from './transPreview';
 // 画面本体（ブラウザ版から機械的に分けたもの）。型は少しずつ付けていく（docs/tauri-plan.md の M2）
 import { D } from './data';
 import { C, M, P, T, cEnd } from './project';
@@ -17,7 +17,7 @@ import { importFiles } from './importWeb';
 import { HOST } from './desktop';
 import { redrawProg } from './engine';
 import { addTitle, addToTimeline, carve, gapAt, locked, placeMedia, reorderV1, selClips, selIds, zoomTo } from './editOps';
-import { CLIP_COLORS, drawTL, saveAview, selTitle, setProp, syncTLScroll } from './pages/edit';
+import { CLIP_COLORS, drawTL, saveAview, selTimed, selTitle, setProp, syncTLScroll } from './pages/edit';
 import { draw, go } from './render';
 import { closeMenu, mbOpen, menuAct, openCx, openMenu, toast } from './menus';
 import { KEY_GLOBAL, actionFor, comboOf, runKey } from './keys';
@@ -50,9 +50,12 @@ export function dropTitle(e,id){var g=document.querySelector('[data-ghost]');if(
 /* トランジション：近いつなぎ目（同じ映像トラックで、前のクリップとくっついているところ）に付ける */
 export function cutNear(e){var i=dropInfo(e),pps=S.pps||10;if(!i.row||i.row.kind!=='v')return null;var best=null,lim=Math.max(0.4,24/pps);
   P.clips.forEach(function(b){if(b.tr!==i.row.id||!isCutB(b))return;var d=Math.abs(b.start-i.t);if(d<=lim&&(!best||d<Math.abs(best.start-i.t)))best=b;});return best?{b:best,row:i.row}:null;}
-export function ghostTrans(e){var g=document.querySelector('[data-ghost]'),q=cutNear(e),pps=S.pps||10;if(!g)return;if(!q){g.hidden=true;S.dropCut=null;return;}
+export function ghostTrans(e){var g=document.querySelector('[data-ghost]'),q=cutNear(e),pps=S.pps||10;if(!g)return;
+  /* つなぎ目の近くでなければ、オブジェクトとして置く場所 */
+  if(!q){S.dropCut=null;var i=dropInfo(e);if(!i.row||i.row.kind!=='v'){g.hidden=true;S.dropT=null;return;}S.dropT=i.t;S.dropRow=i.row.id;g.hidden=false;g.style.cssText='left:'+(i.t*pps)+'px;top:'+i.row.y+'px;width:'+Math.max(6,pps)+'px;height:'+i.row.h+'px';return;}
   var d=(q.b.xin&&q.b.xin.d)||1;S.dropCut=q.b.id;g.hidden=false;g.style.cssText='left:'+((q.b.start-d/2)*pps)+'px;top:'+q.row.y+'px;width:'+Math.max(6,d*pps)+'px;height:'+q.row.h+'px';}
-export function dropTrans(e,id){var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;var b=S.dropCut&&C(S.dropCut),def=transitionById(id);S.dropCut=null;if(!b||!def||locked(b))return;
+export function dropTrans(e,id){var g=document.querySelector('[data-ghost]');if(g)g.hidden=true;var b=S.dropCut&&C(S.dropCut),def=transitionById(id);S.dropCut=null;
+  if(!b&&def){var i=dropInfo(e);if(i.row&&i.row.kind==='v')placeTransObj(id,i.t,i.row.id);return;}if(!b||!def||locked(b))return;
   mark();b.xin={k:id,d:(b.xin&&b.xin.d)||1};S.sel=[b.id];changed();toast('「'+def.name+'」を適用しました');}
 export var PD;
 export function pdUnder(e,sel){var f=document.getElementById('dragf');if(f)f.style.display='none';var el=document.elementFromPoint(e.clientX,e.clientY);if(f)f.style.display='';return el&&el.closest&&el.closest(sel);}
@@ -160,9 +163,9 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='kfRep'){var rc=fxClip();if(rc){mark();var rv=parseFloat(e.target.value);if(rv>0)rc.kfRep=Math.round(rv*1000)/1000;else delete rc.kfRep;changed();}}
   else if(k==='recDev'){RC.dev=e.target.value;}
   else if(k==='ccPreset'){if(e.target.value)colorPreset(e.target.dataset.cid,e.target.value);}
-  else if(k==='trk'){var tc=selClipXin();if(tc){mark();tc.xin.k=e.target.value;changed();}}
+  else if(k==='trk'){var to=S.sel.map(C).filter(function(x){return x&&x.type==='trans';})[0];if(to){mark();to.tk=e.target.value;changed();return;}var tc=selClipXin();if(tc){mark();tc.xin.k=e.target.value;changed();}}
   else if(k==='tfontname'){var tn=selTitle(),fn=e.target.value.replace(/["\\]/g,'').trim();if(tn&&fn){mark();tn.font=SYS_PREFIX+fn;changed();}}
-  else if(k==='tst'||k==='tsz'||k==='tstart'||k==='tdur'){var ti=selTitle();if(ti){mark();if(k==='tst')ti.st=e.target.value;else if(k==='tsz')ti.sz=e.target.value;else if(k==='tstart')ti.start=Math.max(0,+e.target.value||0);else ti.out=ti.in+Math.max(0.5,+e.target.value||0.5);var sk={};sk[ti.id]=1;carve(ti.tr,ti.start,cEnd(ti),sk);changed();}}
+  else if(k==='tst'||k==='tsz'||k==='tstart'||k==='tdur'){var ti=k==='tstart'||k==='tdur'?selTimed():selTitle();if(ti){mark();if(k==='tst')ti.st=e.target.value;else if(k==='tsz')ti.sz=e.target.value;else if(k==='tstart')ti.start=Math.max(0,+e.target.value||0);else ti.out=ti.in+Math.max(ti.type==='trans'?0.1:0.5,+e.target.value||0.5);var sk={};sk[ti.id]=1;carve(ti.tr,ti.start,cEnd(ti),sk);changed();}}
   else if(k==='ttext'||k==='cp'){drawTL();}
   else if(k==='pSnap'){PREF.snap=e.target.checked;S.snap=PREF.snap;savePref();}else if(k==='pFollow'){PREF.follow=e.target.checked;savePref();}else if(k==='pAutoUpd'){PREF.autoUpdate=e.target.checked;savePref();}
   else if(k==='silthr'||k==='silmin'){S.sil[k==='silthr'?'thr':'min']=e.target.value;draw();}

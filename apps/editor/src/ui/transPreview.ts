@@ -1,11 +1,11 @@
 // @ts-nocheck
 // トランジションタブ：一覧、マウスを乗せたときの試し表示、押したときに付ける。
 // 付け先は「選んでいる映像のクリップの頭のつなぎ目」、なければ「再生ヘッドにいちばん近いつなぎ目」。
-import { C, M, P, T, cEnd } from './project';
+import { C, M, P, T, cEnd, uid, vTracks } from './project';
 import { S } from './state';
 import { mark, changed } from './store';
 import { E, heads, pairAt, progStop, redrawProg, sync, trPairs, activeVideos } from './engine';
-import { primary } from './editOps';
+import { addTrack, primary } from './editOps';
 import { toast } from './menus';
 import { A, h } from './util';
 import { TRANSITION_GROUPS, TRANSITION_DEFAULT_D, transitionById, transitionThumb } from './transitions';
@@ -38,10 +38,26 @@ export function transGallery() {
 }
 
 /* 押したとき：つなぎ目に付ける（もう付いていれば種類を変える） */
+/** トランジションのオブジェクトを置く：t から既定の長さ。row（映像トラック）が空いていなければ上のトラック、どこも空いていなければトラックを足す */
+export function placeTransObj(id, t, rowId) {
+  var def = transitionById(id); if (!def) return null;
+  var d = TRANSITION_DEFAULT_D, L = vTracks(), i = rowId ? L.findIndex(function (x) { return x.id === rowId; }) : 0; if (i < 0) i = 0;
+  var free = function (tr) { return !tr.lock && !P.clips.some(function (c) { return c.tr === tr.id && c.start < t + d - 1e-6 && cEnd(c) > t + 1e-6; }); };
+  mark();
+  var tr = null; for (var k = i; k >= 0; k--) if (free(L[k])) { tr = L[k]; break; }
+  if (!tr) tr = addTrack('v');
+  var c = { id: uid('c'), tr: tr.id, type: 'trans', start: Math.max(0, t), in: 0, out: d, tk: id };
+  P.clips.push(c); S.sel = [c.id]; changed(); toast('「' + def.name + '」を置きました');
+  return c;
+}
 export function applyTransition(id) {
-  var b = trTarget(), def = transitionById(id);
+  var def = transitionById(id), cur = primary();
   if (!def) return;
-  if (!b) return toast('つなぎ目がありません');
+  /* 選んでいるのがトランジションのオブジェクトなら、その種類を変える */
+  if (cur && cur.type === 'trans') { mark(); cur.tk = id; changed(); return toast('「' + def.name + '」に変えました'); }
+  var b = trTarget();
+  /* 近くにつなぎ目がなければ、再生ヘッドの位置にオブジェクトとして置く */
+  if (!b || !(cur && cur === b) && Math.abs(b.start - S.t.edit) > 0.5) { placeTransObj(id, S.t.edit, null); return; }
   mark();
   b.xin = { k: id, d: (b.xin && b.xin.d) || TRANSITION_DEFAULT_D };
   changed();
