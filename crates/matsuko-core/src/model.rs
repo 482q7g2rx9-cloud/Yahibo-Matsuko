@@ -211,6 +211,9 @@ pub struct Clip {
     /// トランジションのオブジェクトの種類（xfade の名前）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tk: Option<String>,
+    /// 合成モード（normal・add・multiply・screen・overlay・hardlight・darken・lighten・difference。画面の core/blend.ts）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bm: Option<String>,
     /// テロップ：文字、種類（name / q / sub / credit）、大きさ（小 / 中 / 大）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,

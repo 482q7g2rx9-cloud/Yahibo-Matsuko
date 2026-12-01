@@ -22,7 +22,7 @@ import { FX_KF, fxKfKeys, kfName } from '../fxkf';
 import { KF_EPS, KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { blendRow, colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
 import { R } from './media';
 import { fxApply } from '../colorUI';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
@@ -222,7 +222,7 @@ function controls(c) {
   if (HOST && HOST.track && isVideoClip(c)) out += fsec('track', 'トラッキング', null, trackForm(c), 1);
   if (c.type === 'adj') out += fsec('mask', '範囲', null, maskForm(c), 1);
   if (c.type === 'title' && c.st !== 'credit') out += fsec('tanim', 'アニメーション', null, titleAnimForm(c), 1);
-  if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') +
+  if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') + blendRow(c) +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
   var tit = c.type === 'title' && c.st !== 'credit';
   if (pic || tit || c.type === 'adj') {

@@ -523,9 +523,16 @@ fn stack(
                         let base = format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba,setsar=1");
                         let (f, used) = anim_chain(c, &base, s0, len + 1.0, n + 1, st, args);
                         graph.push(format!("{f}[t{k}]"));
-                        graph.push(format!(
-                            "[{cur}][t{k}]overlay=x=0:y=0:format=auto:eof_action=repeat[{next}]"
-                        ));
+                        place(
+                            graph,
+                            &cur,
+                            &format!("t{k}"),
+                            "0",
+                            "0",
+                            c.bm.as_deref(),
+                            k,
+                            &next,
+                        );
                         n += 1 + used;
                         cur = next;
                         continue;
@@ -539,9 +546,16 @@ fn stack(
                         "0".into()
                     };
                     graph.push(format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba[t{k}]"));
-                    graph.push(format!(
-                        "[{cur}][t{k}]overlay=x=0:y={y}:format=auto:eof_action=repeat[{next}]"
-                    ));
+                    place(
+                        graph,
+                        &cur,
+                        &format!("t{k}"),
+                        "0",
+                        &y,
+                        c.bm.as_deref(),
+                        k,
+                        &next,
+                    );
                     n += 1;
                 }
                 ClipType::Media => {
@@ -568,11 +582,16 @@ fn stack(
                         f
                     };
                     graph.push(format!("{f}[v{k}]"));
-                    graph.push(format!(
-                        "[{cur}][v{k}]overlay=x=(main_w-overlay_w)/2+({}):y=(main_h-overlay_h)/2+({}):format=auto:eof_action=repeat[{next}]",
-                        f3(dx),
-                        f3(dy)
-                    ));
+                    place(
+                        graph,
+                        &cur,
+                        &format!("v{k}"),
+                        &format!("(main_w-overlay_w)/2+({})", f3(dx)),
+                        &format!("(main_h-overlay_h)/2+({})", f3(dy)),
+                        c.bm.as_deref(),
+                        k,
+                        &next,
+                    );
                     n += used;
                 }
             }
@@ -816,6 +835,44 @@ pub const TRANSITIONS: [&str; 42] = [
     "hlslice",
     "hlwind",
 ];
+
+/// FFmpeg の blend の名前（通常・知らない値なら None）
+pub fn blend_mode(bm: Option<&str>) -> Option<&'static str> {
+    Some(match bm? {
+        "add" => "addition",
+        "multiply" => "multiply",
+        "screen" => "screen",
+        "overlay" => "overlay",
+        "hardlight" => "hardlight",
+        "darken" => "darken",
+        "lighten" => "lighten",
+        "difference" => "difference",
+        _ => return None,
+    })
+}
+
+/// cur の上に lay を (x, y) に重ねる。合成モードがあれば、画面いっぱいの透明な層に置いてから blend で混ぜ、
+/// 層の透明度の分だけ下に重ねる（画面の canvas の globalCompositeOperation と同じ）
+#[allow(clippy::too_many_arguments)]
+fn place(
+    graph: &mut Vec<String>,
+    cur: &str,
+    lay: &str,
+    x: &str,
+    y: &str,
+    bm: Option<&str>,
+    k: usize,
+    next: &str,
+) {
+    match blend_mode(bm) {
+        None => graph.push(format!(
+            "[{cur}][{lay}]overlay=x={x}:y={y}:format=auto:eof_action=repeat[{next}]"
+        )),
+        Some(m) => graph.push(format!(
+            "[{cur}]split[q{k}a][q{k}b];[q{k}b]format=rgba,colorchannelmixer=aa=0[q{k}z];[q{k}z][{lay}]overlay=x={x}:y={y}:format=auto:eof_action=repeat,format=rgba,split[q{k}l][q{k}m];[q{k}m]alphaextract[q{k}k];[q{k}a]split[q{k}c][q{k}d];[q{k}c]format=gbrp[q{k}e];[q{k}l]format=gbrp[q{k}f];[q{k}e][q{k}f]blend=all_mode={m}[q{k}g];[q{k}g][q{k}k]alphamerge[q{k}h];[q{k}d][q{k}h]overlay=x=0:y=0:format=auto[{next}]"
+        )),
+    }
+}
 
 /// トランジションのオブジェクト [s, e] の A（b = false：s に映っているもの。途中で終わるものは e まで延ばす）・
 /// B（b = true：e に映っているもの。途中から始まるものは s から前倒し）の形にしたクリップ（画面の core/transObj.ts と同じ）

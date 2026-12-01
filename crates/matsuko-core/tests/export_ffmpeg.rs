@@ -2049,3 +2049,135 @@ fn transition_object_switches_tracks_below() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 合成モード：重ねた絵の範囲だけ、下の色と式で混ぜる（画面の canvas と同じ式）
+#[test]
+fn blend_modes() {
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-blend", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = |name: &str, col: &str| -> String {
+        let f = dir.join(name);
+        ff(
+            &ffmpeg,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={col}:s=640x360"),
+                "-frames:v",
+                "1",
+                &f.to_string_lossy(),
+            ],
+        );
+        f.to_string_lossy().into_owned()
+    };
+    let (base, top) = (pic("base.png", "0x6496C8"), pic("top.png", "0xC86432"));
+    let media = |id: &str, path: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(path.into()),
+        ..Default::default()
+    };
+    let track = |id: &str| Track {
+        id: id.into(),
+        kind: TrackKind::Video,
+        h: 40.0,
+        ..Default::default()
+    };
+    let run = |bm: &str| -> ([u8; 3], [u8; 3]) {
+        let project = Project {
+            v: 2,
+            media: vec![media("a", &base), media("b", &top)],
+            tracks: vec![track("V2"), track("V1")],
+            clips: vec![
+                Clip {
+                    id: "x".into(),
+                    tr: "V1".into(),
+                    kind: ClipType::Media,
+                    m: Some("a".into()),
+                    src_out: 1.0,
+                    ..Default::default()
+                },
+                Clip {
+                    id: "y".into(),
+                    tr: "V2".into(),
+                    kind: ClipType::Media,
+                    m: Some("b".into()),
+                    src_out: 1.0,
+                    scale: Some(50.0),
+                    bm: Some(bm.into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let out = dir.join(format!("{bm}.mp4"));
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &settings(0.0, 1.0),
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        let px = |x: u32, y: u32| -> [u8; 3] {
+            let o = Command::new(&ffmpeg)
+                .args(["-v", "error", "-i"])
+                .arg(&out)
+                .args([
+                    "-frames:v",
+                    "1",
+                    "-vf",
+                    &format!("crop=8:8:{x}:{y},scale=1:1"),
+                    "-f",
+                    "rawvideo",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-",
+                ])
+                .output()
+                .unwrap();
+            [o.stdout[0], o.stdout[1], o.stdout[2]]
+        };
+        (px(316, 176), px(20, 20))
+    };
+    let near = |a: [u8; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (*x as f64 - y).abs() <= 8.0);
+    let (a, b) = ([100.0, 150.0, 200.0], [200.0, 100.0, 50.0]);
+    let f = |g: &dyn Fn(f64, f64) -> f64| [g(a[0], b[0]), g(a[1], b[1]), g(a[2], b[2])];
+    let cases: Vec<(&str, [f64; 3])> = vec![
+        ("normal", b),
+        ("add", f(&|x, y| (x + y).min(255.0))),
+        ("multiply", f(&|x, y| x * y / 255.0)),
+        (
+            "screen",
+            f(&|x, y| 255.0 - (255.0 - x) * (255.0 - y) / 255.0),
+        ),
+        (
+            "overlay",
+            f(&|x, y| {
+                if x < 128.0 {
+                    2.0 * x * y / 255.0
+                } else {
+                    255.0 - 2.0 * (255.0 - x) * (255.0 - y) / 255.0
+                }
+            }),
+        ),
+        ("darken", f(&|x, y| x.min(y))),
+        ("difference", f(&|x, y| (x - y).abs())),
+    ];
+    for (bm, want) in cases {
+        let (mid, edge) = run(bm);
+        assert!(near(mid, want), "{bm}：{mid:?}（{want:?}）");
+        assert!(near(edge, a), "{bm} の外側：{edge:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -16,6 +16,7 @@ import { colorOf } from '../core/color';
 import { colorize, fxOf, process, setCubeLoaded } from './colorGL';
 import { valueAt } from '../core/keyframes';
 import { transView } from '../core/transObj';
+import { blendOp } from '../core/blend';
 import { fxEval } from './fxkf';
 import { activeOrder, applyUnit, baseOf, paramsOf, shadowPad, borderPad, rsScale } from './deco';
 import { CHAR_KINDS, animAt, blockAnim, boxAlpha, charAnim } from './titleAnim';
@@ -132,6 +133,9 @@ export function drawFrame(cx,W,H,t,skip){cx.fillStyle='#000';cx.fillRect(0,0,W,H
 function drawTracks(cx,W,H,t,skip,L,view){
   L.slice().reverse().forEach(function(tr){if(tr.hide)return;var q=view?null:pairAt(t,tr.id);if(q)drawPair(cx,W,H,q,t);
     P.clips.forEach(function(c0){if(c0.tr!==tr.id||c0.type==='trans')return;var c=view?view(c0):c0;if(!c||t<c.start-1e-9||t>=cEnd(c))return;if(q&&(c0===q.a||c0===q.b))return;if(skip&&skip[c.id])return;
+    /* 合成モード：クリップを透明な層に描いてから、その合成のしかたで重ねる（書き出しの blend と同じ） */
+    var bop=c.type!=='adj'&&blendOp(c.bm);if(bop){var bl=blendLayer(W,H),bx=bl.getContext('2d');if(c.type==='title')mbDraw(drawTitleClip,bx,W,H,c,t);else mbDraw(drawClip,bx,W,H,c,t);
+      cx.save();cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=1;cx.globalCompositeOperation=bop;cx.drawImage(bl,0,0);cx.restore();return;}
     if(c.type==='title')mbDraw(drawTitleClip,cx,W,H,c,t);
     else if(c.type==='adj')adjust(cx,W,H,c,t);else mbDraw(drawClip,cx,W,H,c,t);});});}
 /* モーションブラー（c.mb：シャッター角 0〜360°）：動いているクリップは、1 フレームの 1/8 ごとの位置で描いたものを平均する。
@@ -154,6 +158,7 @@ export function mbDraw(fn,cx,W,H,c,t){var n=mbCount(c);if(n<2)return fn(cx,W,H,c
   cx.save();cx.setTransform(1,0,0,1,0,0);cx.drawImage(acc,0,0);cx.restore();}
 /* トランジションの 1 フレーム：前と後ろのクリップを、それぞれ黒の上に描いてから切り替える（書き出しの xfade と同じ） */
 var LAYER={};
+function blendLayer(W,H){var c=LAYER.bm;if(!c){c=LAYER.bm=document.createElement('canvas');}if(c.width!==W||c.height!==H){c.width=W;c.height=H;}var x=c.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);return c;}
 function layer(k,W,H){var c=LAYER[k];if(!c){c=LAYER[k]=document.createElement('canvas');}if(c.width!==W||c.height!==H){c.width=W;c.height=H;}var x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,W,H);return c;}
 export function drawPair(cx,W,H,q,t){var la=layer('a',W,H),lb=layer('b',W,H);drawClip(la.getContext('2d'),W,H,q.a,t);drawClip(lb.getContext('2d'),W,H,q.b,t);
   mixTransition(cx,q.k,la,lb,(t-q.w0)/q.d,W,H);}
@@ -318,7 +323,7 @@ export var AFTER=[];
    その上に重ねた画面の細かさ（表示の大きさ × devicePixelRatio）の canvas に描く。書き出しは、これまでどおり書き出しの大きさで描く */
 export function topTitles(t){var L=vTracks(),out=[];
   for(var i=0;i<L.length;i++){var tr=L[i];if(tr.hide)continue;var cs=P.clips.filter(function(c){return c.tr===tr.id&&t>=c.start-1e-9&&t<cEnd(c);});if(!cs.length)continue;
-    if(cs.every(function(c){return c.type==='title';}))out=cs.concat(out);else break;}
+    if(cs.every(function(c){return c.type==='title'&&!blendOp(c.bm);}))out=cs.concat(out);else break;}
   return out;}
 /* プレビューの canvas の絵が実際に映っている範囲（object-fit: contain。枠が狭いと上下か左右に余白ができる）：[左, 上, 幅, 高さ]（レイアウトの px） */
 export function contentBox(c){var bw=c.offsetWidth,bh=c.offsetHeight,a=c.width/c.height,w=Math.min(bw,bh*a),h=w/a;return [c.offsetLeft+(bw-w)/2,c.offsetTop+(bh-h)/2,w,h];}
