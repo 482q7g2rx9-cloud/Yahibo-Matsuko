@@ -1222,7 +1222,7 @@ function setP(v) {
   P = v;
 }
 function init$C() {
-  P = sampleProject();
+  P = emptyProject();
   uid = uid$1;
 }
 function fades(c) {
@@ -1299,7 +1299,7 @@ function init$B() {
     sil: { thr: "-35 dB", min: "0.5 秒" },
     linked: false,
     savedAt: null,
-    t: { cut: 50, edit: 50, fx: 41 },
+    t: { cut: 0, edit: 0, fx: 0 },
     rec: 24.27
   };
   TOTAL = { cut: 130, fx: 120 };
@@ -9065,7 +9065,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/01 21:23"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/02 20:49"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {

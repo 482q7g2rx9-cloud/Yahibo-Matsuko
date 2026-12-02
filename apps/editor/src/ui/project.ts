@@ -42,7 +42,7 @@ export function setP(v){P=v;}
 
 /* 読み込んだときの準備。元のファイルの順番を守るため、main.ts が順に呼ぶ */
 export function init(){
-P=sampleProject();
+P=emptyProject(); /* はじめは空のプロジェクト（見本はメニューの「見本プロジェクトを開く」から） */
 uid=coreUid;
 }
 
