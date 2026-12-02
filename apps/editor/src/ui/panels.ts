@@ -3,6 +3,7 @@
 // 幅は localStorage（matsuko.panels）に覚え、端をダブルクリックすると元の幅に戻す。
 import { draw } from './render';
 import { SCALE } from './fit';
+import { redrawProg } from './engine';
 
 /* 覚えている幅と、元の幅（px） */
 export var PW, PW_DEF;
@@ -24,7 +25,18 @@ export function pvh(k, base) { return 'data-pvh="' + k + '" data-pvb="' + base +
 export function vsplitter(k) {
   return '<div class="split v" data-split="' + k + '" role="separator" aria-orientation="horizontal" aria-label="プレビューの高さ" title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>';
 }
-function setPv(k, d) { PW[k] = d; [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function (el) { el.style.height = 'calc(' + el.dataset.pvb + 'px + var(--xh,0px)*.5 + ' + d + 'px)'; }); }
+/* ドラッグ中：高さを変え、プレビューの幅も縦横の比から計算して決め（Safari は aspect-ratio の幅を高さの変化に合わせて計算し直さないことがある）、
+   次の描画のときに絵と選択の枠（redrawProg）を描き直す */
+var PV_RAF = 0;
+function setPv(k, d) {
+  PW[k] = d;
+  [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function (el) { el.style.height = 'calc(' + el.dataset.pvb + 'px + var(--xh,0px)*.5 + ' + d + 'px)'; });
+  [].forEach.call(document.querySelectorAll('canvas[data-prog][data-pvh="' + k + '"]'), function (c) {
+    var box = c.parentElement, ar = c.width / Math.max(1, c.height), hh = c.getBoundingClientRect().height / SCALE, bw = box.clientWidth;
+    c.style.width = Math.max(1, Math.min(bw, hh * ar)) + 'px';
+  });
+  if (!PV_RAF) PV_RAF = requestAnimationFrame(function () { PV_RAF = 0; redrawProg(); });
+}
 
 /* 狭すぎ・広すぎにしない：左のパネルは 240px、右のパネルは 280px から（タブや数値の欄が切れないように）、
    画面の幅の 36%（最大 560px）まで */

@@ -9067,7 +9067,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/02 20:53"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/02 20:57"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -13609,10 +13609,19 @@ function pvh(k, base) {
 function vsplitter(k) {
   return '<div class="split v" data-split="' + k + '" role="separator" aria-orientation="horizontal" aria-label="プレビューの高さ" title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>';
 }
+var PV_RAF = 0;
 function setPv(k, d) {
   PW[k] = d;
   [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function(el) {
     el.style.height = "calc(" + el.dataset.pvb + "px + var(--xh,0px)*.5 + " + d + "px)";
+  });
+  [].forEach.call(document.querySelectorAll('canvas[data-prog][data-pvh="' + k + '"]'), function(c) {
+    var box = c.parentElement, ar = c.width / Math.max(1, c.height), hh = c.getBoundingClientRect().height / SCALE, bw = box.clientWidth;
+    c.style.width = Math.max(1, Math.min(bw, hh * ar)) + "px";
+  });
+  if (!PV_RAF) PV_RAF = requestAnimationFrame(function() {
+    PV_RAF = 0;
+    redrawProg();
   });
 }
 function clamp(k, w) {
