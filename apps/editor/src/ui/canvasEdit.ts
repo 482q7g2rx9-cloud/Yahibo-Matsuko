@@ -97,6 +97,8 @@ function toPx(q, o) { return [q[0] * o.width, q[1] * o.height]; }
 function drawSel() {
   GEO = null;
   if (!onPage() || E.playing) return;
+  /* スポイトでプレビューの色を取っている間は、選択の枠を描かない（枠の色を取らないように） */
+  if (document.body.classList.contains('cpkpicking')) return;
   var c = selClip(); if (!c) return;
   [].forEach.call(document.querySelectorAll('canvas[data-progtop]'), function (o) {
     var base = o.previousElementSibling; if (!base || !base.hasAttribute('data-prog')) return;

@@ -18,6 +18,14 @@ var DROP = '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" f
 
 function hexToRgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''), v = m ? parseInt(m[1], 16) : 0xffffff; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 function rgbToHex(r, g, b) { return '#' + [r, g, b].map(function (x) { return ('0' + Math.max(0, Math.min(255, Math.round(x))).toString(16)).slice(-2); }).join(''); }
+/** EyeDropper の値：#rrggbb のほか、rgb(r, g, b)・rgba(...) で返る環境もある */
+function toHex(v) {
+  v = String(v || '').trim();
+  if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(v)) return ('#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]).toLowerCase();
+  var m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
+  return m ? rgbToHex(+m[1], +m[2], +m[3]) : '#ffffff';
+}
 function hexToHsv(hex) {
   var c = hexToRgb(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
   if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
@@ -39,9 +47,9 @@ export function closePicker() {
 
 /* ---------- スポイト（EyeDropper がないとき）：プレビューを押して、その場所の色を取る ---------- */
 var PICK = null;
-function stopPreviewPick() { if (!PICK) return; removeEventListener('pointerdown', PICK, true); PICK = null; document.body.classList.remove('cpkpicking'); }
+function stopPreviewPick() { if (!PICK) return; removeEventListener('pointerdown', PICK, true); PICK = null; document.body.classList.remove('cpkpicking'); redrawProg(); }
 function previewPick(done) {
-  stopPreviewPick(); document.body.classList.add('cpkpicking');
+  stopPreviewPick(); document.body.classList.add('cpkpicking'); redrawProg();
   PICK = function (e) {
     var cv = e.target.closest && e.target.closest('canvas[data-prog],canvas[data-progtop],canvas[data-trov]');
     if (!cv) { if (!(e.target.closest && e.target.closest('.cpkpop'))) stopPreviewPick(); return; }
@@ -96,10 +104,13 @@ export function openPicker(btn) {
   }
   function drag(target, handle, fn) {
     target.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); target.focus(); var rr = target.getBoundingClientRect(); handle.classList.add('drag');
-      var mv = function (ev) { fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height))); };
-      var up = function () { handle.classList.remove('drag'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
-      mv(e); addEventListener('pointermove', mv); addEventListener('pointerup', up);
+      if (e.button !== 0) return;
+      e.preventDefault(); target.focus(); var rr = target.getBoundingClientRect(), id = e.pointerId; handle.classList.add('drag');
+      /* つまみを押さえている間は、ウインドウの外やほかの部品の上に出ても、この部品が動きを受ける（タッチ・ペンでも途切れない） */
+      try { target.setPointerCapture(id); } catch (x) {}
+      var mv = function (ev) { if (ev.pointerId !== id) return; fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height))); };
+      var up = function (ev) { if (ev.pointerId !== id) return; handle.classList.remove('drag'); target.removeEventListener('pointermove', mv); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up); target.removeEventListener('lostpointercapture', up); try { target.releasePointerCapture(id); } catch (x) {} };
+      mv(e); target.addEventListener('pointermove', mv); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up); target.addEventListener('lostpointercapture', up);
     });
   }
   drag(area, ah, function (x, y) { hsv[1] = x; hsv[2] = 1 - y; apply(hsvToHex(hsv[0], hsv[1], hsv[2]), true); });
@@ -110,8 +121,12 @@ export function openPicker(btn) {
   el.addEventListener('click', function (e) {
     var b = e.target.closest('.cpksw'); if (b) return apply(b.dataset.c);
     if (e.target.closest('.cpkdrop')) {
-      if (window.EyeDropper) { new EyeDropper().open().then(function (res) { if (POP === p && res && res.sRGBHex) apply(res.sRGBHex.slice(0, 7)); }).catch(function () {}); }
-      else { toast('プレビューの上を押すと、その色を取ります'); previewPick(function (c) { if (POP === p) apply(c); }); }
+      var fallback = function () { toast('プレビューの上を押すと、その色を取ります'); previewPick(function (c) { if (POP === p) apply(c); }); };
+      /* EyeDropper が使えない・断られたとき（埋め込みの画面や WebView で許されていないなど）は、プレビューから取る。Esc で取りやめたときは何もしない */
+      var ed = null; try { ed = window.EyeDropper ? new EyeDropper() : null; } catch (x) { ed = null; }
+      if (!ed) return fallback();
+      var pr; try { pr = ed.open(); } catch (x) { return fallback(); }
+      pr.then(function (res) { if (POP === p && res && res.sRGBHex) apply(toHex(res.sRGBHex)); }).catch(function (err) { if (POP === p && !(err && err.name === 'AbortError')) fallback(); });
     }
   });
   ins.forEach(function (i) {

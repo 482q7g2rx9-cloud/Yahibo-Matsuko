@@ -7067,6 +7067,13 @@ function rgbToHex(r, g, b) {
     return ("0" + Math.max(0, Math.min(255, Math.round(x))).toString(16)).slice(-2);
   }).join("");
 }
+function toHex(v) {
+  v = String(v || "").trim();
+  if (/^#[0-9a-f]{6}/i.test(v)) return v.slice(0, 7).toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(v)) return ("#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3]).toLowerCase();
+  var m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
+  return m ? rgbToHex(+m[1], +m[2], +m[3]) : "#ffffff";
+}
 function hexToHsv(hex) {
   var c = hexToRgb(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
   if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
@@ -7115,10 +7122,12 @@ function stopPreviewPick() {
   removeEventListener("pointerdown", PICK, true);
   PICK = null;
   document.body.classList.remove("cpkpicking");
+  redrawProg();
 }
 function previewPick(done) {
   stopPreviewPick();
   document.body.classList.add("cpkpicking");
+  redrawProg();
   PICK = function(e) {
     var cv = e.target.closest && e.target.closest("canvas[data-prog],canvas[data-progtop],canvas[data-trov]");
     if (!cv) {
@@ -7208,21 +7217,36 @@ function openPicker(btn2) {
   }
   function drag(target2, handle, fn) {
     target2.addEventListener("pointerdown", function(e) {
+      if (e.button !== 0) return;
       e.preventDefault();
       target2.focus();
-      var rr = target2.getBoundingClientRect();
+      var rr = target2.getBoundingClientRect(), id = e.pointerId;
       handle.classList.add("drag");
+      try {
+        target2.setPointerCapture(id);
+      } catch (x) {
+      }
       var mv = function(ev) {
+        if (ev.pointerId !== id) return;
         fn(Math.max(0, Math.min(1, (ev.clientX - rr.left) / rr.width)), Math.max(0, Math.min(1, (ev.clientY - rr.top) / rr.height)));
       };
-      var up = function() {
+      var up = function(ev) {
+        if (ev.pointerId !== id) return;
         handle.classList.remove("drag");
-        removeEventListener("pointermove", mv);
-        removeEventListener("pointerup", up);
+        target2.removeEventListener("pointermove", mv);
+        target2.removeEventListener("pointerup", up);
+        target2.removeEventListener("pointercancel", up);
+        target2.removeEventListener("lostpointercapture", up);
+        try {
+          target2.releasePointerCapture(id);
+        } catch (x) {
+        }
       };
       mv(e);
-      addEventListener("pointermove", mv);
-      addEventListener("pointerup", up);
+      target2.addEventListener("pointermove", mv);
+      target2.addEventListener("pointerup", up);
+      target2.addEventListener("pointercancel", up);
+      target2.addEventListener("lostpointercapture", up);
     });
   }
   drag(area, ah, function(x, y) {
@@ -7253,17 +7277,30 @@ function openPicker(btn2) {
     var b = e.target.closest(".cpksw");
     if (b) return apply2(b.dataset.c);
     if (e.target.closest(".cpkdrop")) {
-      if (window.EyeDropper) {
-        new EyeDropper().open().then(function(res) {
-          if (POP === p && res && res.sRGBHex) apply2(res.sRGBHex.slice(0, 7));
-        }).catch(function() {
-        });
-      } else {
+      var fallback = function() {
         toast("プレビューの上を押すと、その色を取ります");
         previewPick(function(c) {
           if (POP === p) apply2(c);
         });
+      };
+      var ed = null;
+      try {
+        ed = window.EyeDropper ? new EyeDropper() : null;
+      } catch (x) {
+        ed = null;
       }
+      if (!ed) return fallback();
+      var pr;
+      try {
+        pr = ed.open();
+      } catch (x) {
+        return fallback();
+      }
+      pr.then(function(res) {
+        if (POP === p && res && res.sRGBHex) apply2(toHex(res.sRGBHex));
+      }).catch(function(err) {
+        if (POP === p && !(err && err.name === "AbortError")) fallback();
+      });
     }
   });
   ins.forEach(function(i) {
@@ -7427,6 +7464,7 @@ function toPx(q, o) {
 function drawSel() {
   GEO = null;
   if (!onPage() || E.playing) return;
+  if (document.body.classList.contains("cpkpicking")) return;
   var c = selClip();
   if (!c) return;
   [].forEach.call(document.querySelectorAll("canvas[data-progtop]"), function(o) {
@@ -9067,7 +9105,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/02 20:57"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.0（ブラウザ版）"], ["更新日時", "2026/12/02 21:01"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
