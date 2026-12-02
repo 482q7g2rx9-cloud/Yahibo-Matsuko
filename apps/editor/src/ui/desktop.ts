@@ -124,6 +124,9 @@ document.addEventListener('pointerdown',function(){PDOWN=true;},true);
 addEventListener('pointerup',function(){PDOWN=false;},true);
 addEventListener('pointercancel',function(){PDOWN=false;},true);
 if(HOST){HOST.media.onJob(onJob);
+  /* 画面の中で起きた予期しないエラーは、アプリのログに残す（ヘルプ › ログのフォルダーを開く） */
+  addEventListener('error',function(e){try{HOST.log.write('error','ui: '+(e.message||'')+' @ '+(e.filename||'')+':'+(e.lineno||''));}catch(x){}});
+  addEventListener('unhandledrejection',function(e){try{var r=e.reason;HOST.log.write('error','ui promise: '+(r&&r.message?r.message:String(r)));}catch(x){}});
   if(HOST.systemFonts)HOST.systemFonts().then(function(v){setSystemFonts(v||[]);if(S.page==='edit')draw();}).catch(function(){});
   HOST.onFileDrag(function(e){var ov=document.getElementById('drop');if(e.type==='over')ov.hidden=false;else if(e.type==='leave')ov.hidden=true;
     else{ov.hidden=true;importPaths(e.paths||[]);if(S.page!=='media'&&S.page!=='edit'&&S.page!=='cut')go('media');}});

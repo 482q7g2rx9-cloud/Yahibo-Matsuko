@@ -11,6 +11,7 @@ import { hostById } from './deco';
 import { redrawProg } from './engine';
 import { changed, mark, saveP } from './store';
 import { toast } from './menus';
+import { HOST } from './desktop';
 
 var PRESET = ['#ffffff', '#d9d9d9', '#8c8c8c', '#404040', '#000000', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#00c7be', '#30b0ff', '#007aff', '#5856d6', '#af52de', '#ff2d55', '#a2845e'];
 var POP = null;
@@ -65,7 +66,7 @@ function previewPick(done) {
 
 export function openPicker(btn) {
   closePicker();
-  var host = hostById(btn.dataset.cid), key = btn.dataset.k || ''; if (!host && !btn._set) return;
+  var host = hostById(btn.dataset.cid), key = btn.dataset.k || ''; if (!host && !btn._set) { report('色を付けるものが見つかりません（' + (btn.dataset.cid || '') + '）'); return; }
   /* 鍵に '.' があれば中の値（look.fill など）。ボタンに _get・_set があれば、それで読み書きする（文字の一部の色など） */
   var path = key.split('.'), get = btn._get || function () { var o = host; for (var i = 0; i < path.length; i++) { if (o == null) return null; o = o[path[i]]; } return o; };
   var set = btn._set || function (v) { var o = host; for (var i = 0; i < path.length - 1; i++) { if (o[path[i]] == null || typeof o[path[i]] !== 'object') o[path[i]] = {}; o = o[path[i]]; } o[path[path.length - 1]] = v; };
@@ -123,7 +124,8 @@ export function openPicker(btn) {
     if (e.target.closest('.cpkdrop')) {
       var fallback = function () { toast('プレビューの上を押すと、その色を取ります'); previewPick(function (c) { if (POP === p) apply(c); }); };
       /* EyeDropper が使えない・断られたとき（埋め込みの画面や WebView で許されていないなど）は、プレビューから取る。Esc で取りやめたときは何もしない */
-      var ed = null; try { ed = window.EyeDropper ? new EyeDropper() : null; } catch (x) { ed = null; }
+      /* デスクトップ版（WebView）では EyeDropper があっても開かない・返ってこないことがあるので、いつもプレビューから取る */
+      var ed = null; try { ed = window.EyeDropper && !HOST ? new EyeDropper() : null; } catch (x) { ed = null; }
       if (!ed) return fallback();
       var pr; try { pr = ed.open(); } catch (x) { return fallback(); }
       pr.then(function (res) { if (POP === p && res && res.sRGBHex) apply(toHex(res.sRGBHex)); }).catch(function (err) { if (POP === p && !(err && err.name === 'AbortError')) fallback(); });
@@ -143,9 +145,17 @@ export function openPicker(btn) {
   paint();
 }
 
+function report(msg) {
+  toast('色を選ぶ画面を開けませんでした：' + msg);
+  try { if (HOST && HOST.log) HOST.log.write('error', 'color picker: ' + msg); } catch (x) {}
+}
+
 export function init() {
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-cpk]'); if (!b) return;
-    e.preventDefault(); if (POP && POP.btn === b) return closePicker(); openPicker(b); if (POP) POP.btn = b;
+    e.preventDefault(); if (POP && POP.btn === b) return closePicker();
+    /* 開けなかったときは、理由を画面とログに出す（デスクトップ版で開かないことがあるため） */
+    try { openPicker(b); } catch (err) { report(err && err.message ? err.message : String(err)); if (POP && POP.el && !POP.el.isConnected) POP = null; return; }
+    if (POP) POP.btn = b;
   });
 }

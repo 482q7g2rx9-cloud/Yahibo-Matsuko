@@ -7152,7 +7152,10 @@ function previewPick(done) {
 function openPicker(btn2) {
   closePicker();
   var host = hostById(btn2.dataset.cid), key = btn2.dataset.k || "";
-  if (!host && !btn2._set) return;
+  if (!host && !btn2._set) {
+    report("色を付けるものが見つかりません（" + (btn2.dataset.cid || "") + "）");
+    return;
+  }
   var path = key.split("."), get = btn2._get || function() {
     var o = host;
     for (var i = 0; i < path.length; i++) {
@@ -7285,7 +7288,7 @@ function openPicker(btn2) {
       };
       var ed = null;
       try {
-        ed = window.EyeDropper ? new EyeDropper() : null;
+        ed = window.EyeDropper && !HOST ? new EyeDropper() : null;
       } catch (x) {
         ed = null;
       }
@@ -7335,13 +7338,26 @@ function openPicker(btn2) {
   addEventListener("keydown", p.key, true);
   paint();
 }
+function report(msg) {
+  toast("色を選ぶ画面を開けませんでした：" + msg);
+  try {
+    if (HOST && HOST.log) HOST.log.write("error", "color picker: " + msg);
+  } catch (x) {
+  }
+}
 function init$o() {
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
     e.preventDefault();
     if (POP && POP.btn === b) return closePicker();
-    openPicker(b);
+    try {
+      openPicker(b);
+    } catch (err) {
+      report(err && err.message ? err.message : String(err));
+      if (POP && POP.el && !POP.el.isConnected) POP = null;
+      return;
+    }
     if (POP) POP.btn = b;
   });
 }
@@ -9105,7 +9121,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.1（ブラウザ版）"], ["更新日時", "2026/12/02 21:03"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.1（ブラウザ版）"], ["更新日時", "2026/12/02 21:59"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11824,6 +11840,19 @@ function init$f() {
   }, true);
   if (HOST) {
     HOST.media.onJob(onJob);
+    addEventListener("error", function(e) {
+      try {
+        HOST.log.write("error", "ui: " + (e.message || "") + " @ " + (e.filename || "") + ":" + (e.lineno || ""));
+      } catch (x) {
+      }
+    });
+    addEventListener("unhandledrejection", function(e) {
+      try {
+        var r = e.reason;
+        HOST.log.write("error", "ui promise: " + (r && r.message ? r.message : String(r)));
+      } catch (x) {
+      }
+    });
     if (HOST.systemFonts) HOST.systemFonts().then(function(v) {
       setSystemFonts(v || []);
       if (S.page === "edit") draw();
@@ -13025,7 +13054,7 @@ function contentBox(c) {
   var bw = c.offsetWidth, bh = c.offsetHeight, a = c.width / c.height, w = Math.min(bw, bh * a), h2 = w / a;
   return [c.offsetLeft + (bw - w) / 2, c.offsetTop + (bh - h2) / 2, w, h2];
 }
-function topCanvas(c) {
+function topCanvas(c, cap) {
   var o = c.nextElementSibling;
   if (!o || !o.hasAttribute("data-progtop")) {
     o = document.createElement("canvas");
@@ -13038,7 +13067,7 @@ function topCanvas(c) {
   o.style.top = b[1] + "px";
   o.style.width = b[2] + "px";
   o.style.height = b[3] + "px";
-  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = Math.min(Math.max(1, 3840 / c.width), Math.max(1, r.width * b[2] / Math.max(1, c.offsetWidth) * d / c.width)), w = Math.round(c.width * sc), h2 = Math.round(c.height * sc);
+  var r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1, sc = Math.min(Math.max(1, (cap || 3840) / c.width), Math.max(1, r.width * b[2] / Math.max(1, c.offsetWidth) * d / c.width)), w = Math.round(c.width * sc), h2 = Math.round(c.height * sc);
   if (o.width !== w || o.height !== h2) {
     o.width = w;
     o.height = h2;
@@ -13050,6 +13079,17 @@ function clearTops() {
     o.getContext("2d").clearRect(0, 0, o.width, o.height);
   });
 }
+function buriedTitle(t, tt) {
+  var top = {};
+  tt.forEach(function(c) {
+    top[c.id] = 1;
+  });
+  return vTracks().some(function(tr) {
+    return !tr.hide && P.clips.some(function(c) {
+      return c.tr === tr.id && c.type === "title" && !top[c.id] && t >= c.start - 1e-9 && t < cEnd(c);
+    });
+  });
+}
 function redrawProg() {
   if (X && X.run && !X.desk) {
     clearTops();
@@ -13059,6 +13099,20 @@ function redrawProg() {
   tt.forEach(function(c) {
     skip[c.id] = 1;
   });
+  if (!E.playing && buriedTitle(t, tt)) {
+    [].forEach.call(document.querySelectorAll("canvas[data-prog]"), function(c) {
+      var o = topCanvas(c, 2560), x = o.getContext("2d");
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      drawFrame(x, o.width, o.height, t, null);
+    });
+    AFTER.forEach(function(f) {
+      try {
+        f();
+      } catch (e) {
+      }
+    });
+    return;
+  }
   [].forEach.call(document.querySelectorAll("canvas[data-prog]"), function(c) {
     drawFrame(c.getContext("2d"), c.width, c.height, t, skip);
     var o = topCanvas(c), x = o.getContext("2d");

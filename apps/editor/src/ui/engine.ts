@@ -327,12 +327,17 @@ export function topTitles(t){var L=vTracks(),out=[];
   return out;}
 /* プレビューの canvas の絵が実際に映っている範囲（object-fit: contain。枠が狭いと上下か左右に余白ができる）：[左, 上, 幅, 高さ]（レイアウトの px） */
 export function contentBox(c){var bw=c.offsetWidth,bh=c.offsetHeight,a=c.width/c.height,w=Math.min(bw,bh*a),h=w/a;return [c.offsetLeft+(bw-w)/2,c.offsetTop+(bh-h)/2,w,h];}
-function topCanvas(c){var o=c.nextElementSibling;if(!o||!o.hasAttribute('data-progtop')){o=document.createElement('canvas');o.setAttribute('data-progtop','');o.style.cssText='position:absolute;pointer-events:none';c.parentNode.insertBefore(o,c.nextSibling);}
+function topCanvas(c,cap){var o=c.nextElementSibling;if(!o||!o.hasAttribute('data-progtop')){o=document.createElement('canvas');o.setAttribute('data-progtop','');o.style.cssText='position:absolute;pointer-events:none';c.parentNode.insertBefore(o,c.nextSibling);}
   var b=contentBox(c);o.style.left=b[0]+'px';o.style.top=b[1]+'px';o.style.width=b[2]+'px';o.style.height=b[3]+'px';
   /* 縦横の比はプレビューの canvas と同じにする（片方だけ大きくすると、図形やテロップがゆがむ） */
-  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,sc=Math.min(Math.max(1,3840/c.width),Math.max(1,r.width*b[2]/Math.max(1,c.offsetWidth)*d/c.width)), /* プレビューを拡大したときは細かく描く（重くなりすぎないよう横 3840 まで） */w=Math.round(c.width*sc),h=Math.round(c.height*sc);if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
+  var r=c.getBoundingClientRect(),d=window.devicePixelRatio||1,sc=Math.min(Math.max(1,(cap||3840)/c.width),Math.max(1,r.width*b[2]/Math.max(1,c.offsetWidth)*d/c.width)), /* プレビューを拡大したときは細かく描く（重くなりすぎないよう横 3840 まで） */w=Math.round(c.width*sc),h=Math.round(c.height*sc);if(o.width!==w||o.height!==h){o.width=w;o.height=h;}return o;}
 export function clearTops(){[].forEach.call(document.querySelectorAll('canvas[data-progtop]'),function(o){o.getContext('2d').clearRect(0,0,o.width,o.height);});}
+/* 止めているとき、いちばん上でないテロップ（上に映像などが重なっている）があれば、そのテロップもくっきり見えるよう、
+   画面全体を表示の細かさ（横 2560 まで）で上の canvas に描く */
+function buriedTitle(t,tt){var top={};tt.forEach(function(c){top[c.id]=1;});return vTracks().some(function(tr){return !tr.hide&&P.clips.some(function(c){return c.tr===tr.id&&c.type==='title'&&!top[c.id]&&t>=c.start-1e-9&&t<cEnd(c);});});}
 export function redrawProg(){if(X&&X.run&&!X.desk){clearTops();return;}var t=S.t.edit,tt=topTitles(t),skip={};tt.forEach(function(c){skip[c.id]=1;});
+  if(!E.playing&&buriedTitle(t,tt)){[].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){var o=topCanvas(c,2560),x=o.getContext('2d');x.setTransform(1,0,0,1,0,0);drawFrame(x,o.width,o.height,t,null);});
+    AFTER.forEach(function(f){try{f();}catch(e){}});return;}
   [].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){drawFrame(c.getContext('2d'),c.width,c.height,t,skip);
     var o=topCanvas(c),x=o.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,o.width,o.height);tt.forEach(function(tc0){mbDraw(drawTitleClip,x,o.width,o.height,tc0,t);});});
   AFTER.forEach(function(f){try{f();}catch(e){}});}
