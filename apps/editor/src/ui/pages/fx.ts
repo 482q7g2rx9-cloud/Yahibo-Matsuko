@@ -7,7 +7,7 @@
    - 右：エフェクトコントロール（モーション・色補正・ぼかし／モザイク・周辺を暗く・開始トランジション）
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
-import { pw, splitter } from '../panels';
+import { pvh, pw, splitter, vsplitter } from '../panels';
 import { C, M, P, T, cEnd, cLen, vTracks } from '../project';
 import { S } from '../state';
 import { A, TRI, btn, diamond, fsec, h, ibtn, ic, ph, playBtn, tc } from '../util';
@@ -466,8 +466,8 @@ export function init() {
     return '<div class="pn l" style="width:' + pw('fxL') + 'px">' + splitter('fxL', 'l') + ph('エフェクト') +
       '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || '') + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div>' +
       '<div class="pc">' + ph('プレビュー', '<span class="x">' + h(clipName(c)) + '</span><span class="seg">' + btn('適用前', 'ba', 'before', 's' + (after ? '' : ' on')) + btn('適用後', 'ba', 'after', 's' + (after ? ' on' : '')) + '</span>') +
-      '<div class="mon" style="height:calc(290px + var(--xh,0px)*.5)"><canvas data-prog ' + canvasAttrs() + ' style="height:calc(270px + var(--xh,0px)*.5);width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
-      (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + '</div>' +
+      '<div class="mon" ' + pvh('fxP', 290) + '"><canvas data-prog ' + canvasAttrs() + ' ' + pvh('fxP', 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
+      (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
       '<div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
       kfBar(c) + kfTimeline(c) + '</div>' +
       (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :

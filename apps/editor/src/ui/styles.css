@@ -422,6 +422,7 @@ body.native-menu #mb{display:none}
 .split.l{right:-5px}.split.r{left:-5px}
 .split::after{content:'';position:absolute;top:0;bottom:0;left:3px;width:3px;background:transparent;transition:background-color .12s}
 .split:hover::after,.split.on::after{background:var(--ac)}
+.split.v{top:auto;bottom:0;left:0;right:0;width:auto;height:9px;cursor:row-resize}.split.v::after{top:auto;bottom:0;left:0;right:0;width:auto;height:3px}
 body.resizing,body.resizing *{cursor:col-resize!important;user-select:none!important}
 
 /* テロップのスタイルの一覧（テロップタブ）。見本は角の丸くない黒い地に描き、下に名前を出す */
@@ -636,6 +637,7 @@ html.touch .tl2 .trx .tre{width:16px}
 html.touch .tl2 .trx .tre.l{left:-8px}html.touch .tl2 .trx .tre.r{right:-8px}
 html.touch .tl2 .ci.snd .fhd{width:18px;height:18px;opacity:1}
 html.touch .split{width:21px}html.touch .split.l{right:-11px}html.touch .split.r{left:-11px}
+html.touch .split.v{width:auto;height:17px;left:0;right:0}
 html.touch .tl2 .trsz{height:14px}
 html.touch .kd::before{content:'';position:absolute;inset:-6px}
 

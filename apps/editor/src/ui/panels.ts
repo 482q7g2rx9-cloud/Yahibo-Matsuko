@@ -16,6 +16,16 @@ export function splitter(k, side) {
   return '<div class="split ' + side + '" data-split="' + k + '" role="separator" aria-orientation="vertical" aria-label="パネルの幅" title="ドラッグで幅を変える（ダブルクリックで元に戻す）"></div>';
 }
 
+/* プレビューの高さ（上下の境目をドラッグ）。k は editP・fxP。覚えるのは元の高さとの差（px） */
+export function pvd(k) { return PW[k] || 0; }
+/** 高さが変わる部品の高さ（base：元の高さ px） */
+export function pvh(k, base) { return 'data-pvh="' + k + '" data-pvb="' + base + '" style="height:calc(' + base + 'px + var(--xh,0px)*.5 + ' + pvd(k) + 'px)'; }
+/** プレビューの下の境目（つかむところ） */
+export function vsplitter(k) {
+  return '<div class="split v" data-split="' + k + '" role="separator" aria-orientation="horizontal" aria-label="プレビューの高さ" title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>';
+}
+function setPv(k, d) { PW[k] = d; [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function (el) { el.style.height = 'calc(' + el.dataset.pvb + 'px + var(--xh,0px)*.5 + ' + d + 'px)'; }); }
+
 /* 狭すぎ・広すぎにしない：左のパネルは 240px、右のパネルは 280px から（タブや数値の欄が切れないように）、
    画面の幅の 36%（最大 560px）まで */
 function clamp(k, w) {
@@ -25,7 +35,7 @@ function clamp(k, w) {
 function save() { try { localStorage.setItem('matsuko.panels', JSON.stringify(PW)); } catch (e) {} }
 
 export function init() {
-  PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320 };
+  PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320, editP: 0, fxP: 0 };
   PW = {};
   try {
     var o = JSON.parse(localStorage.getItem('matsuko.panels') || '{}');
@@ -39,11 +49,17 @@ export function init() {
     /* 同じ端を素早く2回押したら、元の幅に戻す（ダブルクリック） */
     if (LAST && LAST.k === h.dataset.split && now - LAST.t < 400) { LAST = null; delete PW[h.dataset.split]; save(); draw(); return; }
     LAST = { k: h.dataset.split, t: now };
+    if (h.classList.contains('v')) {
+      /* 上下：プレビューは 150px 縮めるまで、下（タイムライン）は 200px 残るまで */
+      var pc = h.closest('.pc'), rest = pc ? (pc.getBoundingClientRect().bottom - h.getBoundingClientRect().bottom) / SCALE : 300, d0 = pvd(h.dataset.split);
+      DRAG = { k: h.dataset.split, v: true, y: e.clientY, d0: d0, lo: -150, hi: d0 + Math.max(0, rest - 200), h: h };
+    } else
     DRAG = { k: h.dataset.split, x: e.clientX, w: pn.getBoundingClientRect().width / SCALE, pn: pn, h: h, left: h.classList.contains('l') };
     h.classList.add('on'); document.body.classList.add('resizing');
   }, true);
   document.addEventListener('pointermove', function (e) {
     if (!DRAG) return;
+    if (DRAG.v) { var dy = (e.clientY - DRAG.y) / SCALE; if (Math.abs(dy) > 2) DRAG.moved = true; setPv(DRAG.k, Math.round(Math.max(DRAG.lo, Math.min(DRAG.hi, DRAG.d0 + dy)))); return; }
     var dx = (e.clientX - DRAG.x) / SCALE, w = clamp(DRAG.k, DRAG.w + (DRAG.left ? dx : -dx));
     if (Math.abs(dx) > 2) DRAG.moved = true;
     DRAG.pn.style.width = w + 'px'; PW[DRAG.k] = w;
