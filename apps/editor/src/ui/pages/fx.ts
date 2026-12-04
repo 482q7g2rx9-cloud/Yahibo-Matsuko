@@ -7,6 +7,7 @@
    - 右：エフェクトコントロール（モーション・色補正・ぼかし／モザイク・周辺を暗く・開始トランジション）
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
+import { tlInner } from './edit';
 import { IC_MODES } from '../fxExtra';
 import { pvh, pw, splitter, vsplitter } from '../panels';
 import { C, M, P, T, cEnd, cLen, vTracks } from '../project';
@@ -173,6 +174,23 @@ function trackForm(c) {
       '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + '</span></div>') +
     (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function (x) { return '<option value="' + x.id + '"' + (S.trTarget === x.id ? ' selected' : '') + '>' + h(name(x)) + '</option>'; }).join('') + '</select></div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn('追従させる', 'trFollow', '', 's') + btn('モザイクで隠す', 'trHide', 'mosaic', 's') + btn('ぼかしで隠す', 'trHide', 'blur', 's') + btn('追跡を消す', 'trClear', '', 's') + '</div>' : '') + '</div>';
+}
+
+/* 下の段：キーフレームのタイムライン（kf）・通常のタイムライン（tl）・両方を上下に（split）。右上のアイコンで切り替える */
+function tlMode() { return S.fxTl === 'tl' || S.fxTl === 'split' ? S.fxTl : 'kf'; }
+function tlModeBtns() {
+  var m = tlMode(), b = function (v, label, svg) { return '<button class="ib' + (m === v ? ' on' : '') + '" aria-label="' + label + '" title="' + label + '" aria-pressed="' + (m === v) + '"' + A('fxTl', v) + ' style="' + (m === v ? 'color:var(--ac);background:var(--bg4)' : '') + '">' + svg + '</button>'; };
+  var sv = function (p) { return '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' + p + '</svg>'; };
+  return '<span class="row" style="gap:2px;justify-content:flex-end">' +
+    b('kf', 'キーフレーム', sv('<path d="M8 3l4 5-4 5-4-5z"/>')) +
+    b('tl', 'タイムライン', sv('<rect x="2" y="3" width="12" height="3"/><rect x="2" y="10" width="8" height="3"/>')) +
+    b('split', '両方を表示', sv('<rect x="2" y="2" width="12" height="12"/><path d="M2 8h12"/>')) + '</span>';
+}
+function lowerArea(c) {
+  var m = tlMode(), kf = kfBar(c) + kfTimeline(c), tl = '<div class="tl tl2" data-tlwrap style="flex:1;min-height:0">' + tlInner() + '</div>';
+  if (m === 'kf') return kf;
+  if (m === 'tl') return tl;
+  return '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + kf + '</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + tl + '</div>';
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
@@ -481,8 +499,8 @@ export function init() {
       '<div class="pc">' + ph('プレビュー', '<span class="x">' + h(clipName(c)) + '</span><span class="seg">' + btn('適用前', 'ba', 'before', 's' + (after ? '' : ' on')) + btn('適用後', 'ba', 'after', 's' + (after ? ' on' : '')) + '</span>') +
       '<div class="mon" ' + pvh('fxP', 290) + '"><canvas data-prog ' + canvasAttrs() + ' ' + pvh('fxP', 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
       (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
-      '<div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
-      kfBar(c) + kfTimeline(c) + '</div>' +
+      '<div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end">' + tlModeBtns() + '</span></div>' +
+      lowerArea(c) + '</div>' +
       (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :
       '<div class="pn r" style="width:' + insWidth() + 'px">' + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A('insToggle') + '>' + ic('chevR', 16) + '</button>') + '<div class="scroll">' + controls(c) + '</div></div>');
   };

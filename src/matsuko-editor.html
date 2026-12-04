@@ -1302,6 +1302,13 @@ function init$B() {
     linked: false,
     savedAt: null,
     t: { cut: 0, edit: 0, fx: 0 },
+    fxTl: (function() {
+      try {
+        return localStorage.getItem("matsuko.fxTl") || "kf";
+      } catch (e) {
+        return "kf";
+      }
+    })(),
     rec: 24.27
   };
   TOTAL = { cut: 130, fx: 120 };
@@ -6831,6 +6838,24 @@ function trackForm(c) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
+function tlMode() {
+  return S.fxTl === "tl" || S.fxTl === "split" ? S.fxTl : "kf";
+}
+function tlModeBtns() {
+  var m = tlMode(), b = function(v, label, svg) {
+    return '<button class="ib' + (m === v ? " on" : "") + '" aria-label="' + label + '" title="' + label + '" aria-pressed="' + (m === v) + '"' + A("fxTl", v) + ' style="' + (m === v ? "color:var(--ac);background:var(--bg4)" : "") + '">' + svg + "</button>";
+  };
+  var sv2 = function(p) {
+    return '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' + p + "</svg>";
+  };
+  return '<span class="row" style="gap:2px;justify-content:flex-end">' + b("kf", "キーフレーム", sv2('<path d="M8 3l4 5-4 5-4-5z"/>')) + b("tl", "タイムライン", sv2('<rect x="2" y="3" width="12" height="3"/><rect x="2" y="10" width="8" height="3"/>')) + b("split", "両方を表示", sv2('<rect x="2" y="2" width="12" height="12"/><path d="M2 8h12"/>')) + "</span>";
+}
+function lowerArea(c) {
+  var m = tlMode(), kf = kfBar(c) + kfTimeline(c), tl = '<div class="tl tl2" data-tlwrap style="flex:1;min-height:0">' + tlInner() + "</div>";
+  if (m === "kf") return kf;
+  if (m === "tl") return tl;
+  return '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + kf + '</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + tl + "</div>";
+}
 var UNIT_TITLE = { glow: "発光", flash: "閃光", dclip: "斜めクリッピング", sharp: "シャープ", mono: "単色化", icomp: "画像・動画合成", fade: "フェード", chroma: "クロマキー", rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
 var UNIT_KEYS = {
   glow: ["glS", "glR"],
@@ -7393,7 +7418,7 @@ function init$p() {
     var c = fxClip(), after = S.ba !== "before";
     E.noFx = after || !c ? null : c.id;
     if (c && S.sel.indexOf(c.id) < 0) S.sel = [c.id];
-    return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" ' + pvh("fxP", 290) + '"><canvas data-prog ' + canvasAttrs() + " " + pvh("fxP", 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : "pointer-events:none") + '"></canvas>' : "") + vsplitter("fxP") + '</div><div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end"></span></div>' + kfBar(c) + kfTimeline(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
+    return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" ' + pvh("fxP", 290) + '"><canvas data-prog ' + canvasAttrs() + " " + pvh("fxP", 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : "pointer-events:none") + '"></canvas>' : "") + vsplitter("fxP") + '</div><div class="tp"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end">' + tlModeBtns() + "</span></div>" + lowerArea(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
   };
 }
 function styleArray(label, runs) {
@@ -9577,7 +9602,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:25"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 21:00"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9683,6 +9708,14 @@ function init$l() {
       mark();
       delete c.xin;
       changed();
+    },
+    fxTl: function(v) {
+      S.fxTl = v;
+      try {
+        localStorage.setItem("matsuko.fxTl", v);
+      } catch (e) {
+      }
+      draw();
     },
     tSplit: function(v) {
       var c = v ? C(v) : primary();
@@ -14184,7 +14217,7 @@ function draw() {
     var el = m && srcEl(m);
     if (el) box.appendChild(el);
   }
-  if (S.page === "edit") tlAfter();
+  if (S.page === "edit" || S.page === "fx" && document.querySelector("[data-tlwrap]")) tlAfter();
   if (X && X.run && X.cv) [].forEach.call(pg.querySelectorAll("canvas[data-prog]"), function(c) {
     c.getContext("2d").drawImage(X.cv, 0, 0, c.width, c.height);
   });
