@@ -7,6 +7,7 @@
    - 右：エフェクトコントロール（モーション・色補正・ぼかし／モザイク・周辺を暗く・開始トランジション）
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
+import { IC_MODES } from '../fxExtra';
 import { pvh, pw, splitter, vsplitter } from '../panels';
 import { C, M, P, T, cEnd, cLen, vTracks } from '../project';
 import { S } from '../state';
@@ -41,10 +42,12 @@ export function fxLib() {
     ['色補正', COLOR_PRESETS.map(function (p) { return ['cc:' + p.id, p.name, { warm: 'linear-gradient(135deg,#f6c27a,#e07b39)', cool: 'linear-gradient(135deg,#9fd3f5,#3b7bd1)', vivid: 'linear-gradient(135deg,#ff5f6d,#ffc371)', soft: 'linear-gradient(135deg,#c9bfb2,#8e8a84)', bright: 'linear-gradient(135deg,#fff3c4,#f5c542)', night: 'linear-gradient(135deg,#3a4a7a,#141a33)', mono: 'linear-gradient(135deg,#eee,#333)' }[p.id]]; })],
     ['ブラー', [['rblur', '放射ブラー', 'repeating-conic-gradient(#9ab 0 6deg,#cde 6deg 12deg)'], ['lblur', 'レンズブラー', 'radial-gradient(circle at 30% 40%,#fff8 0 12%,transparent 13%),radial-gradient(circle at 65% 60%,#fff6 0 16%,transparent 17%),#7a8a9a'], ['mb', 'モーションブラー', 'linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)']]],
     ['変形', [['rsz', 'リサイズ', 'linear-gradient(#8ab,#8ab) center/80% 45% no-repeat,#2a3a4a'], ['flip', '左右反転', 'linear-gradient(90deg,#8ab 0 50%,#456 50%)'], ['loop', '画像ループ', 'repeating-linear-gradient(90deg,#8ab 0 30%,#456 30% 50%) 0 0/50% 50%']]],
-    ['合成', [['chroma', 'クロマキー', 'linear-gradient(90deg,#3c4 0 50%,#456 50%)']]],
+    ['光', [['glow', '発光', 'radial-gradient(circle,#fff 0,#9cf 30%,#234 70%)'], ['flash', '閃光', 'radial-gradient(circle,#fff 0 40%,#ddd 70%,#888)']]],
+    ['色・質感', [['mono', '単色化', 'linear-gradient(90deg,#3a2a1a,#d8b48a)'], ['sharp', 'シャープ', 'repeating-linear-gradient(90deg,#222 0 3px,#ddd 3px 6px)']]],
+    ['合成', [['chroma', 'クロマキー', 'linear-gradient(90deg,#3c4 0 50%,#456 50%)'], ['icomp', '画像・動画合成', 'linear-gradient(135deg,#f6c27a 0 50%,#3b7bd1 50%)'], ['fade', 'フェード', 'linear-gradient(90deg,#000,#8ab 50%,#000)']]],
     ['ぼかし・モザイク', [['blur', 'ぼかし', 'radial-gradient(circle,#9ab 0,#cde 70%)'], ['mosaic', 'モザイク', 'repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px']]],
     ['スタイル', [['vig', '周辺を暗く', 'radial-gradient(circle,#ddd 30%,#222 100%)'], ['st:border', '縁取り', 'linear-gradient(#888,#888) padding-box,#fff'], ['st:shadow', 'シャドー', 'linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333'],
-      ['st:crop', 'クリッピング', 'linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)'], ['st:maskRect', 'マスク（四角）', 'linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222'], ['st:maskEllipse', 'マスク（円）', 'radial-gradient(circle,#8ab 0 45%,#222 47%)'],
+      ['st:crop', 'クリッピング', 'linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)'], ['dclip', '斜めクリッピング', 'linear-gradient(135deg,#8ab 0 55%,transparent 55%)'], ['st:maskRect', 'マスク（四角）', 'linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222'], ['st:maskEllipse', 'マスク（円）', 'radial-gradient(circle,#8ab 0 45%,#222 47%)'],
       ['st:grad', 'グラデーション', 'linear-gradient(90deg,#ff8a00,#6a00ff)'], ['st:bevel', '凸エッジ', 'linear-gradient(135deg,#eee 0 20%,#999 20% 80%,#444 80%)']]],
     ['テロップの登場', TITLE_IN.slice(1).map(function (x) { return ['ti:' + x[0], x[1], 'linear-gradient(90deg,transparent 0 20%,var(--ac) 20% 80%,transparent 80%),var(--bg4)']; })],
     ['テロップの退場', TITLE_OUT.slice(1).map(function (x) { return ['to:' + x[0], x[1], 'linear-gradient(90deg,var(--ac) 0 60%,transparent 60%),var(--bg4)']; })],
@@ -74,7 +77,8 @@ export function canFx(c, id) {
   /* テロップには、凸エッジ以外のスタイルと、色補正・ぼかし・周辺を暗くを付けられる（縁取りは文字のふち、グラデーションは文字の色） */
   if (id.indexOf('st:') === 0) return pic || tit;
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
-  if (id === 'chroma') return pic;
+  if (id === 'chroma' || id === 'icomp') return pic;
+  if (id === 'glow' || id === 'flash' || id === 'dclip' || id === 'sharp' || id === 'mono' || id === 'fade') return pic || tit;
   if (id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop') return pic || tit;
   return pic || c.type === 'adj' || tit;
 }
@@ -172,8 +176,8 @@ function trackForm(c) {
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
-var UNIT_TITLE = { chroma: 'クロマキー', rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { chroma: ['ckOn', 'ckC', 'ckT', 'ckB', 'ckSp'], rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
+var UNIT_TITLE = { glow: '発光', flash: '閃光', dclip: '斜めクリッピング', sharp: 'シャープ', mono: '単色化', icomp: '画像・動画合成', fade: 'フェード', chroma: 'クロマキー', rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { glow: ['glS', 'glR'], flash: ['flA', 'flC'], dclip: ['dcOn', 'dcA', 'dcP', 'dcF'], sharp: ['srA'], mono: ['moS', 'moC'], icomp: ['icM', 'icO', 'icB'], fade: ['fdI', 'fdO'], chroma: ['ckOn', 'ckC', 'ckT', 'ckB', 'ckSp'], rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
@@ -186,6 +190,15 @@ function unitBody(c, u) {
     /* 左右・上下のチェックは 1 行に横に並べる */
     case 'flip': var fc = function (k, label, aria) { return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? ' checked' : '') + ' aria-label="' + aria + '">' + label + '</label>'; };
       return '<div class="fg"><span>反転</span><div class="row" style="gap:84px">' + fc('flH', '左右', '左右に反転') + fc('flV', '上下', '上下に反転') + '</div></div>';
+    case 'glow': return numRow('強さ', c, 'glS') + numRow('半径', c, 'glR');
+    case 'flash': return numRow('量', c, 'flA') + colorRow('色', c, 'flC');
+    case 'dclip': return numRow('角度', c, 'dcA') + numRow('位置', c, 'dcP') + numRow('境界のぼかし', c, 'dcF');
+    case 'sharp': return numRow('量', c, 'srA');
+    case 'mono': return numRow('強さ', c, 'moS') + colorRow('色', c, 'moC');
+    case 'fade': return numRow('イン', c, 'fdI') + numRow('アウト', c, 'fdO');
+    case 'icomp': var ms = P.media.filter(function (m) { return (m.k === '画像' || m.k === '映像') && (m.url || m.file); });
+      return '<div class="fg"><span>素材</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icM" aria-label="重ねる素材"><option value="">（選ぶ）</option>' + ms.map(function (m) { return '<option value="' + m.id + '"' + (dv(c, 'icM') === m.id ? ' selected' : '') + '>' + h(m.n) + '</option>'; }).join('') + '</select></div>' +
+        numRow('不透明度', c, 'icO') + '<div class="fg"><span>合成</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icB" aria-label="合成のしかた">' + IC_MODES.map(function (q) { return '<option value="' + q[0] + '"' + (dv(c, 'icB') === q[0] ? ' selected' : '') + '>' + q[1] + '</option>'; }).join('') + '</select></div>';
     case 'chroma': return colorRow('キーの色', c, 'ckC') + numRow('許容量', c, 'ckT') + numRow('境界のぼかし', c, 'ckB') + numRow('色かぶり除去', c, 'ckSp');
     case 'loop': return numRow('枚数', c, 'lpN') + numRow('ずらし X', c, 'lpX') + numRow('ずらし Y', c, 'lpY');
     case 'mblur': return numRow('シャッター角', c, 'mb');

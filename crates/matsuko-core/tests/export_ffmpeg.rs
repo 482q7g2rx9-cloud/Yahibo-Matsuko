@@ -2181,3 +2181,284 @@ fn blend_modes() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 発光・閃光・単色化・シャープ・斜めクリッピング・フェード・画像合成：画面（fxExtra.ts）と同じ式の色になる
+#[test]
+fn more_effects() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-fx2", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = |name: &str, col: &str| -> String {
+        let f = dir.join(name);
+        ff(
+            &ffmpeg,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={col}:s=640x360"),
+                "-frames:v",
+                "1",
+                &f.to_string_lossy(),
+            ],
+        );
+        f.to_string_lossy().into_owned()
+    };
+    let (base, top) = (pic("base.png", "0x6496C8"), pic("top.png", "0xC86432"));
+    let media = |id: &str, path: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(path.into()),
+        ..Default::default()
+    };
+    let run = |key: &str, c: Clip, name: &str| -> PathBuf {
+        let project = Project {
+            v: 2,
+            media: vec![media("a", &base), media("b", &top)],
+            tracks: vec![Track {
+                id: "V1".into(),
+                kind: TrackKind::Video,
+                h: 40.0,
+                ..Default::default()
+            }],
+            clips: vec![Clip {
+                id: "c".into(),
+                tr: "V1".into(),
+                kind: ClipType::Media,
+                m: Some("a".into()),
+                src_out: 2.0,
+                ..c
+            }],
+            ..Default::default()
+        };
+        let mut st = settings(0.0, 2.0);
+        st.decos.insert(
+            "c".into(),
+            Deco {
+                order: vec![key.into()],
+                ..Default::default()
+            },
+        );
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &st,
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap_or_else(|e| panic!("{key}: {e}"));
+        out
+    };
+    let px = |out: &Path, t: f64, x: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-ss", &format!("{t:.3}"), "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=8:8:{x}:176,scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let near = |a: [u8; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (*x as f64 - y).abs() <= 8.0);
+    let check = |name: &str, got: [u8; 3], want: [f64; 3]| {
+        assert!(near(got, want), "{name}：{got:?}（{want:?}）")
+    };
+    let l = 0.299 * 100.0 + 0.587 * 150.0 + 0.114 * 200.0;
+    let o = run(
+        "mono",
+        Clip {
+            mo_s: Some(100.0),
+            ..Default::default()
+        },
+        "mono.mp4",
+    );
+    check("単色化", px(&o, 0.5, 316), [l, l, l]);
+    let o = run(
+        "flash",
+        Clip {
+            fl_a: Some(50.0),
+            ..Default::default()
+        },
+        "flash.mp4",
+    );
+    check("閃光", px(&o, 0.5, 316), [177.5, 202.5, 227.5]);
+    let o = run(
+        "sharp",
+        Clip {
+            sr_a: Some(100.0),
+            ..Default::default()
+        },
+        "sharp.mp4",
+    );
+    check(
+        "シャープ（平らな色は変わらない）",
+        px(&o, 0.5, 316),
+        [100.0, 150.0, 200.0],
+    );
+    let o = run(
+        "glow",
+        Clip {
+            gl_s: Some(100.0),
+            gl_r: Some(20.0),
+            ..Default::default()
+        },
+        "glow.mp4",
+    );
+    check("発光", px(&o, 0.5, 316), [200.0, 255.0, 255.0]);
+    let o = run(
+        "dclip",
+        Clip {
+            dc_on: Some(1.0),
+            dc_a: Some(0.0),
+            ..Default::default()
+        },
+        "dclip.mp4",
+    );
+    check(
+        "斜めクリッピング（残る側）",
+        px(&o, 0.5, 100),
+        [100.0, 150.0, 200.0],
+    );
+    check(
+        "斜めクリッピング（消える側）",
+        px(&o, 0.5, 520),
+        [0.0, 0.0, 0.0],
+    );
+    let o = run(
+        "fade",
+        Clip {
+            fd_i: Some(1.0),
+            ..Default::default()
+        },
+        "fade.mp4",
+    );
+    check("フェード（途中）", px(&o, 0.5, 316), [50.0, 75.0, 100.0]);
+    check("フェード（後）", px(&o, 1.5, 316), [100.0, 150.0, 200.0]);
+    let o = run(
+        "icomp",
+        Clip {
+            ic_m: Some("b".into()),
+            ic_b: Some("multiply".into()),
+            ..Default::default()
+        },
+        "icm.mp4",
+    );
+    check(
+        "画像合成（乗算）",
+        px(&o, 0.5, 316),
+        [
+            100.0 * 200.0 / 255.0,
+            150.0 * 100.0 / 255.0,
+            200.0 * 50.0 / 255.0,
+        ],
+    );
+    let o = run(
+        "icomp",
+        Clip {
+            ic_m: Some("b".into()),
+            ic_o: Some(50.0),
+            ..Default::default()
+        },
+        "icn.mp4",
+    );
+    check(
+        "画像合成（通常 50%）",
+        px(&o, 0.5, 316),
+        [150.0, 125.0, 125.0],
+    );
+    // 動画合成：1 秒の動画（赤）を 2 秒のクリップにくり返して重ねる（スクリーン）
+    let vid = dir.join("v.mp4");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x180:d=1:r=30",
+            "-pix_fmt",
+            "yuv420p",
+            &vid.to_string_lossy(),
+        ],
+    );
+    let project = Project {
+        v: 2,
+        media: vec![
+            media("a", &base),
+            Media {
+                id: "v".into(),
+                n: "v".into(),
+                k: "映像".into(),
+                d: 1.0,
+                file: 1,
+                path: Some(vid.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+        ],
+        tracks: vec![Track {
+            id: "V1".into(),
+            kind: TrackKind::Video,
+            h: 40.0,
+            ..Default::default()
+        }],
+        clips: vec![Clip {
+            id: "c".into(),
+            tr: "V1".into(),
+            kind: ClipType::Media,
+            m: Some("a".into()),
+            src_out: 2.0,
+            ic_m: Some("v".into()),
+            ic_b: Some("screen".into()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut st = settings(0.0, 2.0);
+    st.decos.insert(
+        "c".into(),
+        Deco {
+            order: vec!["icomp".into()],
+            ..Default::default()
+        },
+    );
+    let out = dir.join("icv.mp4");
+    let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+    export(
+        &ffmpeg,
+        &project,
+        &[],
+        &st,
+        &dir.join("w"),
+        &out,
+        &encs,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    for t in [0.5, 1.5] {
+        check(
+            "動画合成（スクリーン・くり返し）",
+            px(&out, t, 316),
+            [255.0, 150.0, 200.0],
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

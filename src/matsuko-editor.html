@@ -3828,6 +3828,846 @@ function init$u() {
     put2("error", "Promise: " + (r && r.stack ? r.stack : String(r)));
   });
 }
+function chromaOpt(hex, t, b, sp) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 65280;
+  return {
+    key: [v >> 16 & 255, v >> 8 & 255, v & 255],
+    sim: Math.max(0.01, Math.min(1, (+t || 0) / 100)),
+    blend: Math.max(0, Math.min(1, (+b || 0) / 100)),
+    spill: Math.max(0, Math.min(1, (+sp || 0) / 100))
+  };
+}
+function blueKey(o) {
+  return o.key[2] > o.key[1];
+}
+function chromaKey(d, o) {
+  const [kr, kg, kb] = o.key, ib = o.blend > 0 ? 1 / o.blend : 0, blue = blueKey(o), am = o.spill;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const dr = r - kr, dg = g - kg, db = b - kb;
+    const diff = Math.sqrt((dr * dr + dg * dg + db * db) / (255 * 255 * 3));
+    const ka = ib ? Math.trunc(Math.max(0, Math.min(1, (diff - o.sim) * ib)) * 255) : diff > o.sim ? 255 : 0;
+    d[i + 3] = Math.round(d[i + 3] * ka / 255);
+    if (am > 0) {
+      if (blue) {
+        const s = Math.max(b - (r + g) / 2, 0);
+        d[i + 2] = Math.max(0, Math.round(b - am * s));
+      } else {
+        const s = Math.max(g - (r + b) / 2, 0);
+        d[i + 1] = Math.max(0, Math.round(g - am * s));
+      }
+    }
+  }
+}
+var MULTI = { rblur: 1, lblur: 1, fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
+function baseOf(key) {
+  return String(key).split("~")[0];
+}
+function paramsOf(c, key) {
+  return key.indexOf("~") < 0 ? c : c.fxx && c.fxx[key] || null;
+}
+function hostById(cid) {
+  cid = String(cid);
+  var i = cid.indexOf("::");
+  if (i < 0) return C(cid);
+  var c = C(cid.slice(0, i));
+  return c && c.fxx ? c.fxx[cid.slice(i + 2)] || null : null;
+}
+function addInstance(c, u, init2) {
+  c.fxx = c.fxx || {};
+  var n = 2;
+  while (c.fxx[u + "~" + n]) n++;
+  var key = u + "~" + n;
+  c.fxx[key] = Object.assign({}, init2 || {});
+  return key;
+}
+var DECO_DEF = {
+  bdW: 0,
+  bdC: "#ffffff",
+  bdT: "color",
+  bdC2: "#ff8a00",
+  bdAng: 90,
+  bdImg: "",
+  shOp: 0,
+  shX: 12,
+  shY: 12,
+  shB: 16,
+  shC: "#000000",
+  cpL: 0,
+  cpR: 0,
+  cpT: 0,
+  cpB: 0,
+  mkS: "",
+  mkX: 0,
+  mkY: 0,
+  mkW: 60,
+  mkH: 60,
+  mkF: 20,
+  mkInv: 0,
+  grOp: 0,
+  grA: "#ff8a00",
+  grB: "#6a00ff",
+  grAng: 90,
+  grT: "linear",
+  grX: 0,
+  grY: 0,
+  grS: 100,
+  grAo: 100,
+  grBo: 100,
+  bvW: 0,
+  bvL: 60,
+  rbA: 0,
+  rbX: 0,
+  rbY: 0,
+  lbR: 0,
+  rsOn: 0,
+  rsW: 100,
+  rsH: 100,
+  flOn: 0,
+  flH: 1,
+  flV: 0,
+  lpOn: 0,
+  lpX: 0,
+  lpY: 0,
+  lpN: 2,
+  ckOn: 0,
+  ckC: "#00ff00",
+  ckT: 30,
+  ckB: 10,
+  ckSp: 50,
+  glS: 0,
+  glR: 20,
+  flA: 0,
+  flC: "#ffffff",
+  dcOn: 0,
+  dcA: 0,
+  dcP: 0,
+  dcF: 0,
+  srA: 0,
+  fdI: 0,
+  fdO: 0,
+  moS: 0,
+  moC: "#ffffff",
+  icM: "",
+  icO: 100,
+  icB: "normal"
+};
+function dv(c, k) {
+  var v = c && c[k];
+  return v == null || v === "" ? DECO_DEF[k] : v;
+}
+function hasOver(c) {
+  return dv(c, "bdW") > 0 || dv(c, "grOp") > 0 || dv(c, "bvW") > 0;
+}
+function hasMask(c) {
+  return !!dv(c, "mkS") || dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0;
+}
+function hasShadow(c) {
+  return dv(c, "shOp") > 0;
+}
+function needsOrder(c) {
+  return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || (+c.glS || 0) > 0 || (+c.flA || 0) > 0 || !!+c.dcOn || (+c.srA || 0) > 0 || (+c.moS || 0) > 0 || !!c.icM || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
+}
+function rgb$1(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  var v = m ? parseInt(m[1], 16) : 0;
+  return [v >> 16 & 255, v >> 8 & 255, v & 255];
+}
+function rgba(hex, a) {
+  var c = rgb$1(hex);
+  return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
+}
+var CACHE = {}, KEYS = [];
+function cached(key, make) {
+  if (CACHE[key]) return CACHE[key];
+  var v = make();
+  CACHE[key] = v;
+  KEYS.push(key);
+  if (KEYS.length > 40) delete CACHE[KEYS.shift()];
+  return v;
+}
+var UNITS = ["color", "fxblur", "rblur", "lblur", "mblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow", "rsz", "flip", "loop", "chroma", "glow", "flash", "dclip", "sharp", "mono", "icomp", "fade"];
+var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
+function styleOn(c, key) {
+  return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
+}
+function unitOn(c, key, colorOn) {
+  var u = baseOf(key);
+  c = paramsOf(c, key);
+  if (!c) return false;
+  if (u === "color") return !!colorOn;
+  if (u === "fxblur") return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
+  if (u === "vig") return (+c.fxVig || 0) >= 0.5;
+  if (u === "rblur") return (+c.rbA || 0) >= 0.5;
+  if (u === "mblur") return (+c.mb || 0) > 0;
+  if (u === "lblur") return (+c.lbR || 0) >= 0.5;
+  if (u === "rsz") return !!+c.rsOn;
+  if (u === "flip") return !!+c.flOn;
+  if (u === "loop") return !!+c.lpOn;
+  if (u === "chroma") return !!+c.ckOn;
+  if (u === "glow") return (+c.glS || 0) > 0;
+  if (u === "flash") return (+c.flA || 0) > 0;
+  if (u === "dclip") return !!+c.dcOn;
+  if (u === "sharp") return (+c.srA || 0) > 0;
+  if (u === "mono") return (+c.moS || 0) > 0;
+  if (u === "icomp") return !!c.icM;
+  if (u === "fade") return (+c.fdI || 0) > 0 || (+c.fdO || 0) > 0;
+  return styleOn(c, u);
+}
+function fxOrder(c) {
+  var extra = Object.keys(c && c.fxx || {});
+  var o = (c && c.fxOrder || []).filter(function(u, i, a) {
+    return (UNITS.indexOf(u) >= 0 || extra.indexOf(u) >= 0) && a.indexOf(u) === i;
+  });
+  UNITS.concat(extra).forEach(function(u) {
+    if (o.indexOf(u) < 0) o.push(u);
+  });
+  return o;
+}
+function activeOrder(c, colorOn) {
+  return fxOrder(c).filter(function(u) {
+    return unitOn(c, u, colorOn);
+  });
+}
+function moveLast(c, u) {
+  var o = fxOrder(c).filter(function(x) {
+    return x !== u;
+  });
+  o.push(u);
+  c.fxOrder = o;
+}
+function moveBefore(c, u, before) {
+  var o = fxOrder(c).filter(function(x) {
+    return x !== u;
+  }), i = before ? o.indexOf(before) : -1;
+  if (i < 0) o.push(u);
+  else o.splice(i, 0, u);
+  c.fxOrder = o;
+}
+var OVER_KEYS = { stBorder: ["bdW", "bdC", "bdT", "bdC2", "bdAng", "bdImg"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
+function keyOf$2(c, keys, w, h2, k) {
+  return keys.map(function(x) {
+    return dv(c, x);
+  }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
+}
+function borderImg(c) {
+  var id = dv(c, "bdImg"), m = id && M(id);
+  if (!m || !m.url) return null;
+  var im = imgFor(m);
+  return im.complete && im.naturalWidth ? im : null;
+}
+function paintBorder(ctx2, c, x0, y0, w, h2) {
+  var t = dv(c, "bdT");
+  if (t === "image") {
+    var im = borderImg(c);
+    if (im) {
+      var s = Math.max(w / im.naturalWidth, h2 / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+      ctx2.drawImage(im, x0 + (w - iw) / 2, y0 + (h2 - ih) / 2, iw, ih);
+      return;
+    }
+  }
+  if (t === "grad") {
+    var a = dv(c, "bdAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy), cx0 = x0 + w / 2, cy0 = y0 + h2 / 2;
+    var g = ctx2.createLinearGradient(cx0 - dx * L / 2, cy0 - dy * L / 2, cx0 + dx * L / 2, cy0 + dy * L / 2);
+    g.addColorStop(0, rgba(dv(c, "bdC"), 1));
+    g.addColorStop(1, rgba(dv(c, "bdC2"), 1));
+    ctx2.fillStyle = g;
+    ctx2.fillRect(x0, y0, w, h2);
+    return;
+  }
+  ctx2.fillStyle = rgba(dv(c, "bdC"), 1);
+  ctx2.fillRect(x0, y0, w, h2);
+}
+function overCanvas(c, u, w, h2, k) {
+  w = Math.max(1, Math.round(w));
+  h2 = Math.max(1, Math.round(h2));
+  return cached("o" + u + keyOf$2(c, OVER_KEYS[u], w, h2, k) + (u === "stBorder" && dv(c, "bdT") === "image" ? borderImg(c) ? "+" : "-" : ""), function() {
+    var bp = u === "stBorder" ? borderPad(c, k) : 0;
+    var cv = document.createElement("canvas");
+    cv.width = w + 2 * bp;
+    cv.height = h2 + 2 * bp;
+    var x = cv.getContext("2d");
+    if (u === "stGrad") {
+      x.putImageData(gradData(x, c, w, h2), 0, 0);
+    } else if (u === "stBevel") {
+      var bw = Math.min(dv(c, "bvW") * k, w / 2, h2 / 2), bl = dv(c, "bvL") / 100;
+      var poly = function(pts, col) {
+        x.beginPath();
+        pts.forEach(function(p, i) {
+          if (i) x.lineTo(p[0], p[1]);
+          else x.moveTo(p[0], p[1]);
+        });
+        x.closePath();
+        x.fillStyle = col;
+        x.fill();
+      };
+      poly([[0, 0], [w, 0], [w - bw, bw], [bw, bw]], "rgba(255,255,255," + 0.75 * bl + ")");
+      poly([[0, 0], [bw, bw], [bw, h2 - bw], [0, h2]], "rgba(255,255,255," + 0.45 * bl + ")");
+      poly([[w, 0], [w, h2], [w - bw, h2 - bw], [w - bw, bw]], "rgba(0,0,0," + 0.45 * bl + ")");
+      poly([[0, h2], [bw, h2 - bw], [w - bw, h2 - bw], [w, h2]], "rgba(0,0,0," + 0.75 * bl + ")");
+    } else {
+      x.lineWidth = bp;
+      x.lineJoin = "miter";
+      x.strokeStyle = "#fff";
+      x.strokeRect(bp / 2, bp / 2, w + bp, h2 + bp);
+      x.globalCompositeOperation = "source-in";
+      paintBorder(x, c, 0, 0, w + 2 * bp, h2 + 2 * bp);
+      x.globalCompositeOperation = "source-over";
+    }
+    return cv;
+  });
+}
+function maskCanvas(c, u, w, h2, k, gray2) {
+  w = Math.max(1, Math.round(w));
+  h2 = Math.max(1, Math.round(h2));
+  return cached((gray2 ? "g" : "m") + u + keyOf$2(c, MASK_KEYS[u], w, h2, k), function() {
+    var s = Math.min(1, 4096 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
+    var sm = document.createElement("canvas");
+    sm.width = mw;
+    sm.height = mh;
+    var sx = sm.getContext("2d"), im = sx.createImageData(mw, mh), d = im.data;
+    var shape = u === "stMask" ? dv(c, "mkS") : "", cx = (0.5 + dv(c, "mkX") / 100) * w, cy = (0.5 + dv(c, "mkY") / 100) * h2, rx = Math.max(1, dv(c, "mkW") / 200 * w), ry = Math.max(1, dv(c, "mkH") / 200 * h2);
+    var f = Math.max(0.5, dv(c, "mkF") * k), inv = !!+dv(c, "mkInv");
+    var cp = u === "stCrop", l = cp ? dv(c, "cpL") / 100 * w : 0, r = cp ? w - dv(c, "cpR") / 100 * w : w, t = cp ? dv(c, "cpT") / 100 * h2 : 0, b = cp ? h2 - dv(c, "cpB") / 100 * h2 : h2;
+    var sstep = function(e) {
+      return e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
+    };
+    for (var j = 0; j < mh; j++) for (var i = 0; i < mw; i++) {
+      var px = (i + 0.5) / s, py = (j + 0.5) / s, v = px >= l && px < r && py >= t && py < b ? 1 : 0;
+      if (v && shape) {
+        var dist;
+        if (shape === "ellipse") {
+          var ex = (px - cx) / rx, ey = (py - cy) / ry, rr = Math.sqrt(ex * ex + ey * ey);
+          dist = (rr - 1) * Math.min(rx, ry);
+        } else {
+          var qx = Math.abs(px - cx) - rx, qy = Math.abs(py - cy) - ry;
+          dist = qx > 0 || qy > 0 ? Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0)) : Math.max(qx, qy);
+        }
+        var a = sstep(0.5 - dist / f);
+        v *= inv ? 1 - a : a;
+      }
+      var o = (j * mw + i) * 4, g = Math.round(v * 255);
+      if (gray2) {
+        d[o] = d[o + 1] = d[o + 2] = g;
+        d[o + 3] = 255;
+      } else {
+        d[o] = d[o + 1] = d[o + 2] = 255;
+        d[o + 3] = g;
+      }
+    }
+    sx.putImageData(im, 0, 0);
+    if (mw === w && mh === h2) return sm;
+    var cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h2;
+    var x = cv.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    x.drawImage(sm, 0, 0, w, h2);
+    return cv;
+  });
+}
+function applyUnit(buf, c0, key, k, title, rect) {
+  var u = baseOf(key), c = paramsOf(c0, key);
+  if (!c) return;
+  var x = buf.getContext("2d"), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
+  if (u === "stShadow") return shadowUnit(buf, x, c, k);
+  if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
+  if (u === "mblur" || u === "rsz" || u === "fade") return;
+  if (extraUnit(buf, x, c, u, k, r, c0)) return;
+  if (u === "chroma") {
+    var im = x.getImageData(0, 0, buf.width, buf.height);
+    chromaKey(im.data, chromaOpt(dv(c, "ckC"), dv(c, "ckT"), dv(c, "ckB"), dv(c, "ckSp")));
+    x.putImageData(im, 0, 0);
+    return;
+  }
+  if (u === "flip" || u === "loop") {
+    if (title) {
+      var bb = alphaBox(x, buf.width, buf.height);
+      if (!bb) return;
+      r = { x: bb[0], y: bb[1], w: bb[2], h: bb[3] };
+    }
+    return geoUnit(buf, x, c, u, r);
+  }
+  if (u === "rblur" || u === "lblur") return blurUnit(buf, x, c, u, k, title, r);
+  x.save();
+  if (OVER_UNITS[u]) {
+    var bp = u === "stBorder" ? borderPad(c, k) : 0;
+    x.globalCompositeOperation = "source-over";
+    x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp);
+  } else if (MASK_UNITS[u]) {
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y);
+  }
+  x.restore();
+}
+function lin(v) {
+  v /= 255;
+  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+function gam(v) {
+  return v <= 31308e-7 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+}
+var GAM = null;
+function gamT() {
+  if (!GAM) {
+    GAM = new Float32Array(4097);
+    for (var i = 0; i <= 4096; i++) GAM[i] = 255 * gam(i / 4096);
+  }
+  return GAM;
+}
+function gradData(x, c, w, h2) {
+  var im = x.createImageData(w, h2), d = im.data, A2 = rgb$1(dv(c, "grA")), B = rgb$1(dv(c, "grB"));
+  var op = Math.max(0, Math.min(1, dv(c, "grOp") / 100)), aA = op * Math.max(0, Math.min(1, dv(c, "grAo") / 100)), aB = op * Math.max(0, Math.min(1, dv(c, "grBo") / 100));
+  var la = A2.map(lin), lb = B.map(lin), G2 = gamT();
+  var radial = dv(c, "grT") === "radial", sc = Math.max(0.05, dv(c, "grS") / 100);
+  var cx = w * (0.5 + dv(c, "grX") / 100), cy = h2 * (0.5 + dv(c, "grY") / 100);
+  var an = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), L = (Math.abs(w * dx) + Math.abs(h2 * dy)) * sc, R2 = Math.hypot(w, h2) / 2 * sc;
+  for (var j = 0; j < h2; j++) for (var i = 0; i < w; i++) {
+    var px = i + 0.5 - cx, py = j + 0.5 - cy, t = radial ? Math.hypot(px, py) / R2 : (px * dx + py * dy) / L + 0.5;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    var n = 52.9829189 * ((0.06711056 * i + 583715e-8 * j) % 1) % 1 - 0.5, o = (j * w + i) * 4;
+    d[o] = Math.round(G2[Math.round((la[0] + (lb[0] - la[0]) * t) * 4096)] + n);
+    d[o + 1] = Math.round(G2[Math.round((la[1] + (lb[1] - la[1]) * t) * 4096)] + n);
+    d[o + 2] = Math.round(G2[Math.round((la[2] + (lb[2] - la[2]) * t) * 4096)] + n);
+    d[o + 3] = Math.round(255 * (aA + (aB - aA) * t) + n);
+  }
+  return im;
+}
+var RB_N = 12;
+function rbScale(c, i) {
+  return 1 + +dv(c, "rbA") / 100 * 0.5 * i / (RB_N - 1);
+}
+function lbOffsets(c, k) {
+  var R2 = Math.max(0, +dv(c, "lbR") * k), o = [[0, 0]];
+  [[0.5, 6], [1, 12]].forEach(function(q) {
+    for (var i = 0; i < q[1]; i++) {
+      var a = i / q[1] * Math.PI * 2 + (q[1] === 6 ? Math.PI / 6 : 0);
+      o.push([Math.round(Math.cos(a) * R2 * q[0]), Math.round(Math.sin(a) * R2 * q[0])]);
+    }
+  });
+  return o;
+}
+var BT = null, BP = null;
+function blurUnit(buf, x, c, u, k, title, r) {
+  var w = buf.width, h2 = buf.height;
+  BT = BT || document.createElement("canvas");
+  if (BT.width !== w || BT.height !== h2) {
+    BT.width = w;
+    BT.height = h2;
+  }
+  var t = BT.getContext("2d");
+  t.clearRect(0, 0, w, h2);
+  t.drawImage(buf, 0, 0);
+  x.save();
+  x.clearRect(0, 0, w, h2);
+  x.globalCompositeOperation = "lighter";
+  if (u === "rblur") {
+    var px = r.x + r.w * (0.5 + dv(c, "rbX") / 100), py = r.y + r.h * (0.5 + dv(c, "rbY") / 100);
+    x.globalAlpha = 1 / RB_N;
+    for (var i = 0; i < RB_N; i++) {
+      var s = rbScale(c, i);
+      x.drawImage(BT, px - px * s, py - py * s, w * s, h2 * s);
+    }
+  } else {
+    var L = lbOffsets(c, k), P2 = 0;
+    L.forEach(function(o) {
+      P2 = Math.max(P2, Math.abs(o[0]), Math.abs(o[1]));
+    });
+    BP = BP || document.createElement("canvas");
+    if (BP.width !== w + 2 * P2 || BP.height !== h2 + 2 * P2) {
+      BP.width = w + 2 * P2;
+      BP.height = h2 + 2 * P2;
+    }
+    var b = BP.getContext("2d");
+    b.clearRect(0, 0, BP.width, BP.height);
+    b.drawImage(BT, P2, P2);
+    if (P2 > 0) {
+      b.drawImage(BT, 0, 0, 1, h2, 0, P2, P2, h2);
+      b.drawImage(BT, w - 1, 0, 1, h2, w + P2, P2, P2, h2);
+      b.drawImage(BP, 0, P2, w + 2 * P2, 1, 0, 0, w + 2 * P2, P2);
+      b.drawImage(BP, 0, h2 + P2 - 1, w + 2 * P2, 1, 0, h2 + P2, w + 2 * P2, P2);
+    }
+    x.globalAlpha = 1 / L.length;
+    L.forEach(function(o) {
+      x.drawImage(BP, -P2 - o[0], -P2 - o[1]);
+    });
+  }
+  x.restore();
+  if (!title) {
+    x.save();
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(BT, 0, 0);
+    x.restore();
+  }
+}
+function rsScale(c) {
+  return c && +c.rsOn ? [Math.max(0.01, dv(c, "rsW") / 100), Math.max(0.01, dv(c, "rsH") / 100)] : [1, 1];
+}
+function loopN(c) {
+  return Math.max(1, Math.min(5, Math.round(+dv(c, "lpN") || 1)));
+}
+function geoUnit(buf, x, c, u, r) {
+  var w = buf.width, h2 = buf.height;
+  TMP$1 = TMP$1 || document.createElement("canvas");
+  if (TMP$1.width !== w || TMP$1.height !== h2) {
+    TMP$1.width = w;
+    TMP$1.height = h2;
+  }
+  var t = TMP$1.getContext("2d");
+  t.clearRect(0, 0, w, h2);
+  t.drawImage(buf, 0, 0);
+  x.save();
+  x.clearRect(0, 0, w, h2);
+  if (u === "flip") {
+    var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    x.translate(cx, cy);
+    x.scale(+dv(c, "flH") ? -1 : 1, +dv(c, "flV") ? -1 : 1);
+    x.translate(-cx, -cy);
+    x.drawImage(TMP$1, 0, 0);
+  } else {
+    var N = loopN(c), T2 = r.w / N, U2 = r.h / N, mod = function(a, b) {
+      return (a % b + b) % b;
+    };
+    var sx = mod(-dv(c, "lpX") / 100 * r.w, T2), sy = mod(-dv(c, "lpY") / 100 * r.h, U2);
+    x.beginPath();
+    x.rect(r.x, r.y, r.w, r.h);
+    x.clip();
+    for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) x.drawImage(TMP$1, r.x, r.y, r.w, r.h, r.x - sx + i * T2, r.y - sy + j * U2, T2, U2);
+  }
+  x.restore();
+}
+function borderPad(c, k) {
+  return Math.max(0, Math.round(dv(c, "bdW") * k));
+}
+function shadowPad(c, k) {
+  var dx = Math.round(dv(c, "shX") * k), dy = Math.round(dv(c, "shY") * k), sig = Math.max(0, dv(c, "shB") * k / 2);
+  return Math.floor((Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) + 3 * sig) + 2) / 2) * 2;
+}
+function shadowUnit(buf, x, c, k) {
+  var w = buf.width, h2 = buf.height;
+  TMP$1 = TMP$1 || document.createElement("canvas");
+  if (TMP$1.width !== w || TMP$1.height !== h2) {
+    TMP$1.width = w;
+    TMP$1.height = h2;
+  }
+  var t = TMP$1.getContext("2d");
+  t.clearRect(0, 0, w, h2);
+  t.drawImage(buf, 0, 0);
+  x.save();
+  x.clearRect(0, 0, w, h2);
+  setShadow(x, c, k);
+  x.shadowOffsetX = Math.round(dv(c, "shX") * k);
+  x.shadowOffsetY = Math.round(dv(c, "shY") * k);
+  x.drawImage(TMP$1, 0, 0);
+  x.restore();
+}
+var TMP$1 = null, BR = null;
+function alphaBox(ctx2, w, h2) {
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4)), sm = document.createElement("canvas");
+  sm.width = q;
+  sm.height = qh;
+  var sx = sm.getContext("2d");
+  sx.drawImage(ctx2.canvas, 0, 0, q, qh);
+  var d = sx.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i = 0; i < q; i++) if (d[(j * q + i) * 4 + 3] > 8) {
+    if (i < x0) x0 = i;
+    if (i > x1) x1 = i;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  return x1 < 0 ? null : [x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4];
+}
+function titleUnit(buf, x, c, u, k) {
+  var w = buf.width, h2 = buf.height;
+  TMP$1 = TMP$1 || document.createElement("canvas");
+  if (TMP$1.width !== w || TMP$1.height !== h2) {
+    TMP$1.width = w;
+    TMP$1.height = h2;
+  }
+  var t = TMP$1.getContext("2d");
+  if (u === "stBorder") {
+    var r = dv(c, "bdW") * k;
+    if (r < 0.25) return;
+    t.save();
+    t.clearRect(0, 0, w, h2);
+    t.drawImage(buf, 0, 0);
+    t.globalCompositeOperation = "source-in";
+    t.fillStyle = "#fff";
+    t.fillRect(0, 0, w, h2);
+    t.restore();
+    BR = BR || document.createElement("canvas");
+    if (BR.width !== w || BR.height !== h2) {
+      BR.width = w;
+      BR.height = h2;
+    }
+    var rb = BR.getContext("2d");
+    rb.save();
+    rb.clearRect(0, 0, w, h2);
+    var n = Math.max(16, Math.min(48, Math.round(r * 2)));
+    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) {
+      var a = i / n * Math.PI * 2;
+      rb.drawImage(TMP$1, Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    var bb = alphaBox(rb, w, h2);
+    rb.globalCompositeOperation = "source-in";
+    if (bb) paintBorder(rb, c, bb[0], bb[1], bb[2], bb[3]);
+    else paintBorder(rb, c, 0, 0, w, h2);
+    rb.restore();
+    x.save();
+    x.globalCompositeOperation = "destination-over";
+    x.drawImage(BR, 0, 0);
+    x.restore();
+    return;
+  }
+  if (u === "stBevel") {
+    var bw = dv(c, "bvW") * k, bl = dv(c, "bvL") / 100;
+    if (bw < 0.5) return;
+    var rim = function(dx, dy, col, a2) {
+      t.save();
+      t.clearRect(0, 0, w, h2);
+      t.drawImage(buf, 0, 0);
+      t.globalCompositeOperation = "source-in";
+      t.fillStyle = col;
+      t.fillRect(0, 0, w, h2);
+      t.globalCompositeOperation = "destination-out";
+      t.drawImage(buf, dx, dy);
+      t.restore();
+      x.save();
+      x.globalCompositeOperation = "source-atop";
+      x.globalAlpha = a2;
+      x.drawImage(TMP$1, 0, 0);
+      x.restore();
+    };
+    rim(bw, bw, "#ffffff", 0.75 * bl);
+    rim(-bw, -bw, "#000000", 0.75 * bl);
+    return;
+  }
+  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4));
+  t.clearRect(0, 0, w, h2);
+  t.drawImage(buf, 0, 0, q, qh);
+  var d = t.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
+  for (var j = 0; j < qh; j++) for (var i2 = 0; i2 < q; i2++) if (d[(j * q + i2) * 4 + 3] > 8) {
+    if (i2 < x0) x0 = i2;
+    if (i2 > x1) x1 = i2;
+    if (j < y0) y0 = j;
+    if (j > y1) y1 = j;
+  }
+  if (x1 < 0) return;
+  var bx = x0 * 4, by = y0 * 4, bw = (x1 - x0 + 1) * 4, bh = (y1 - y0 + 1) * 4;
+  x.save();
+  x.globalCompositeOperation = "source-atop";
+  x.drawImage(overCanvas(c, "stGrad", bw, bh, k), bx, by);
+  x.restore();
+}
+function setShadow(cx, c, k) {
+  if (!hasShadow(c)) return;
+  cx.shadowColor = rgba(dv(c, "shC"), dv(c, "shOp") / 100);
+  cx.shadowBlur = dv(c, "shB") * k;
+  cx.shadowOffsetX = dv(c, "shX") * k;
+  cx.shadowOffsetY = dv(c, "shY") * k;
+}
+function decoImages(c, w, h2, k, colorOn) {
+  var order = activeOrder(c, colorOn), files = {}, extra = {}, pads = {};
+  order.forEach(function(key) {
+    var u = baseOf(key), p = paramsOf(c, key);
+    if (key !== u) extra[key] = p;
+    if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h2, k).toDataURL("image/png");
+    if (u === "stBorder") pads[key] = borderPad(p, k);
+    else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h2, k, true).toDataURL("image/png");
+  });
+  return { order, files, extra, pads };
+}
+function rgb(hex) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
+  return [v >> 16 & 255, v >> 8 & 255, v & 255];
+}
+var TMP = null, SM = null;
+function tmpCopy(buf) {
+  TMP = TMP || document.createElement("canvas");
+  if (TMP.width !== buf.width || TMP.height !== buf.height) {
+    TMP.width = buf.width;
+    TMP.height = buf.height;
+  }
+  var t = TMP.getContext("2d");
+  t.setTransform(1, 0, 0, 1, 0, 0);
+  t.globalCompositeOperation = "copy";
+  t.globalAlpha = 1;
+  t.drawImage(buf, 0, 0);
+  t.globalCompositeOperation = "source-over";
+  return TMP;
+}
+var IC_MODES = [["normal", "通常", "source-over"], ["multiply", "乗算", "multiply"], ["screen", "スクリーン", "screen"], ["add", "加算", "lighter"], ["overlay", "オーバーレイ", "overlay"]];
+function blurred(src, w, h2, r) {
+  var s = Math.max(1, r / 2.5), sw = Math.max(1, Math.round(w / s)), sh = Math.max(1, Math.round(h2 / s));
+  SM = SM || document.createElement("canvas");
+  if (SM.width !== sw || SM.height !== sh) {
+    SM.width = sw;
+    SM.height = sh;
+  }
+  var x = SM.getContext("2d");
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, sw, sh);
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = "high";
+  x.drawImage(src, 0, 0, sw, sh);
+  var B = document.createElement("canvas");
+  B.width = w;
+  B.height = h2;
+  var bx = B.getContext("2d");
+  bx.imageSmoothingQuality = "high";
+  bx.drawImage(SM, 0, 0, w, h2);
+  x.clearRect(0, 0, sw, sh);
+  x.drawImage(B, 0, 0, sw, sh);
+  bx.clearRect(0, 0, w, h2);
+  bx.drawImage(SM, 0, 0, w, h2);
+  return B;
+}
+var VEL = {};
+function videoFor(m) {
+  var v = VEL[m.id];
+  if (!v || v._src !== m.url) {
+    v = document.createElement("video");
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    if (HOST) v.crossOrigin = "anonymous";
+    v.src = m.url;
+    v._src = m.url;
+    v.addEventListener("seeked", idleRedraw);
+    v.addEventListener("loadeddata", idleRedraw);
+    VEL[m.id] = v;
+  }
+  return v;
+}
+function extraUnit(buf, x, c, u, k, r, clip) {
+  var w = buf.width, h2 = buf.height;
+  if (u === "mono" || u === "flash") {
+    var im = x.getImageData(0, 0, w, h2), d = im.data;
+    if (u === "mono") {
+      var s = Math.max(0, Math.min(1, dv(c, "moS") / 100)), cc = rgb(dv(c, "moC")), cr = cc[0] / 255, cg = cc[1] / 255, cb = cc[2] / 255;
+      for (var i = 0; i < d.length; i += 4) {
+        var L = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        d[i] = d[i] * (1 - s) + s * cr * L;
+        d[i + 1] = d[i + 1] * (1 - s) + s * cg * L;
+        d[i + 2] = d[i + 2] * (1 - s) + s * cb * L;
+      }
+    } else {
+      var a = Math.max(0, Math.min(1, dv(c, "flA") / 100)), fc = rgb(dv(c, "flC"));
+      for (var j = 0; j < d.length; j += 4) {
+        d[j] += (fc[0] - d[j]) * a;
+        d[j + 1] += (fc[1] - d[j + 1]) * a;
+        d[j + 2] += (fc[2] - d[j + 2]) * a;
+      }
+    }
+    x.putImageData(im, 0, 0);
+    return true;
+  }
+  if (u === "sharp") {
+    var am = Math.max(0, dv(c, "srA") / 100);
+    if (!am) return true;
+    var im2 = x.getImageData(0, 0, w, h2), s0 = new Uint8ClampedArray(im2.data), o = im2.data, cl = function(v, n) {
+      return v < 0 ? 0 : v >= n ? n - 1 : v;
+    };
+    for (var yy = 0; yy < h2; yy++) for (var xx = 0; xx < w; xx++) {
+      var p = (yy * w + xx) * 4;
+      for (var ch = 0; ch < 3; ch++) {
+        var sum = 0;
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) sum += s0[(cl(yy + dy, h2) * w + cl(xx + dx, w)) * 4 + ch];
+        o[p + ch] = s0[p + ch] + am * (s0[p + ch] - sum / 9);
+      }
+    }
+    x.putImageData(im2, 0, 0);
+    return true;
+  }
+  if (u === "glow") {
+    var st = Math.max(0, dv(c, "glS") / 100), rr = Math.max(1, dv(c, "glR") * k);
+    if (!st) return true;
+    var B = blurred(buf, w, h2, rr);
+    x.save();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalCompositeOperation = "lighter";
+    while (st > 0) {
+      x.globalAlpha = Math.min(1, st);
+      x.drawImage(B, 0, 0);
+      st -= 1;
+    }
+    x.restore();
+    return true;
+  }
+  if (u === "dclip") {
+    var ang = dv(c, "dcA") * Math.PI / 180, nx = Math.cos(ang), ny = Math.sin(ang), off = dv(c, "dcP") * k, f = Math.max(1, dv(c, "dcF") * k), cx0 = w / 2, cy0 = h2 / 2;
+    var g = x.createLinearGradient(cx0 + nx * (off - f / 2), cy0 + ny * (off - f / 2), cx0 + nx * (off + f / 2), cy0 + ny * (off + f / 2));
+    g.addColorStop(0, "rgba(0,0,0,1)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    x.save();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalCompositeOperation = "destination-in";
+    x.fillStyle = g;
+    x.fillRect(0, 0, w, h2);
+    x.restore();
+    return true;
+  }
+  if (u === "icomp") {
+    var m = M(dv(c, "icM"));
+    if (!m || !m.url || m.loading) return true;
+    var src = null;
+    if (m.k === "画像") {
+      src = imgFor(m);
+      if (!src.complete || !src.naturalWidth) return true;
+    } else if (m.k === "映像") {
+      src = videoFor(m);
+      var dur = src.duration || m.d || 0, lt = clip ? Math.max(0, S.t.edit - clip.start) : 0;
+      if (dur > 0) lt = lt % dur;
+      if (E.playing) {
+        if (src.paused) {
+          try {
+            src.currentTime = lt;
+          } catch (e) {
+          }
+          var pr = src.play();
+          if (pr && pr.catch) pr.catch(function() {
+          });
+        }
+      } else {
+        if (!src.paused) src.pause();
+        if (Math.abs(src.currentTime - lt) > 0.05 && !src.seeking) {
+          try {
+            src.currentTime = lt;
+          } catch (e) {
+          }
+        }
+      }
+      if (src.readyState < 2) return true;
+    } else return true;
+    var keep = tmpCopy(buf), mode = (IC_MODES.filter(function(q) {
+      return q[0] === dv(c, "icB");
+    })[0] || IC_MODES[0])[2];
+    x.save();
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.globalAlpha = Math.max(0, Math.min(1, dv(c, "icO") / 100));
+    x.globalCompositeOperation = mode;
+    x.imageSmoothingQuality = "high";
+    x.drawImage(src, 0, 0, w, h2);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(keep, 0, 0);
+    x.restore();
+    return true;
+  }
+  return false;
+}
+var NOFADE = false;
+function setNoFade(v) {
+  NOFADE = !!v;
+}
+function fadeOp(c, lt, len) {
+  if (NOFADE) return 1;
+  var fi = +dv(c, "fdI") || 0, fo = +dv(c, "fdO") || 0, g = 1;
+  if (fi > 0) g = Math.min(g, Math.max(0, lt / fi));
+  if (fo > 0) g = Math.min(g, Math.max(0, (len - lt) / fo));
+  return g;
+}
 var GL = null, GLC = null, PROG = null, IMG = null, BAD = false, U = null, FB = [];
 var LUTS = {};
 var CUBES = {};
@@ -4159,6 +4999,15 @@ var FX_KF = {
   grS: "グラデーションの広がり",
   grAo: "グラデーションの始まりの不透明度",
   grBo: "グラデーションの終わりの不透明度",
+  glS: "発光の強さ",
+  glR: "発光の半径",
+  flA: "閃光の量",
+  dcA: "斜めクリッピングの角度",
+  dcP: "斜めクリッピングの位置",
+  dcF: "斜めクリッピングのぼかし",
+  srA: "シャープの量",
+  moS: "単色化の強さ",
+  icO: "合成の不透明度",
   bvW: "凸エッジの幅",
   bvL: "凸エッジの光の強さ",
   spW: "図形の幅",
@@ -4210,631 +5059,6 @@ function instValue(c, k) {
   var i = k.indexOf("/");
   var o = c.fxx && c.fxx[k.slice(0, i)];
   return o ? o[k.slice(i + 1)] : null;
-}
-function chromaOpt(hex, t, b, sp) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 65280;
-  return {
-    key: [v >> 16 & 255, v >> 8 & 255, v & 255],
-    sim: Math.max(0.01, Math.min(1, (+t || 0) / 100)),
-    blend: Math.max(0, Math.min(1, (+b || 0) / 100)),
-    spill: Math.max(0, Math.min(1, (+sp || 0) / 100))
-  };
-}
-function blueKey(o) {
-  return o.key[2] > o.key[1];
-}
-function chromaKey(d, o) {
-  const [kr, kg, kb] = o.key, ib = o.blend > 0 ? 1 / o.blend : 0, blue = blueKey(o), am = o.spill;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    const dr = r - kr, dg = g - kg, db = b - kb;
-    const diff = Math.sqrt((dr * dr + dg * dg + db * db) / (255 * 255 * 3));
-    const ka = ib ? Math.trunc(Math.max(0, Math.min(1, (diff - o.sim) * ib)) * 255) : diff > o.sim ? 255 : 0;
-    d[i + 3] = Math.round(d[i + 3] * ka / 255);
-    if (am > 0) {
-      if (blue) {
-        const s = Math.max(b - (r + g) / 2, 0);
-        d[i + 2] = Math.max(0, Math.round(b - am * s));
-      } else {
-        const s = Math.max(g - (r + b) / 2, 0);
-        d[i + 1] = Math.max(0, Math.round(g - am * s));
-      }
-    }
-  }
-}
-var MULTI = { rblur: 1, lblur: 1, fxblur: 1, vig: 1, stBorder: 1, stGrad: 1, stBevel: 1, stCrop: 1, stMask: 1, stShadow: 1 };
-function baseOf(key) {
-  return String(key).split("~")[0];
-}
-function paramsOf(c, key) {
-  return key.indexOf("~") < 0 ? c : c.fxx && c.fxx[key] || null;
-}
-function hostById(cid) {
-  cid = String(cid);
-  var i = cid.indexOf("::");
-  if (i < 0) return C(cid);
-  var c = C(cid.slice(0, i));
-  return c && c.fxx ? c.fxx[cid.slice(i + 2)] || null : null;
-}
-function addInstance(c, u, init2) {
-  c.fxx = c.fxx || {};
-  var n = 2;
-  while (c.fxx[u + "~" + n]) n++;
-  var key = u + "~" + n;
-  c.fxx[key] = Object.assign({}, init2 || {});
-  return key;
-}
-var DECO_DEF = {
-  bdW: 0,
-  bdC: "#ffffff",
-  bdT: "color",
-  bdC2: "#ff8a00",
-  bdAng: 90,
-  bdImg: "",
-  shOp: 0,
-  shX: 12,
-  shY: 12,
-  shB: 16,
-  shC: "#000000",
-  cpL: 0,
-  cpR: 0,
-  cpT: 0,
-  cpB: 0,
-  mkS: "",
-  mkX: 0,
-  mkY: 0,
-  mkW: 60,
-  mkH: 60,
-  mkF: 20,
-  mkInv: 0,
-  grOp: 0,
-  grA: "#ff8a00",
-  grB: "#6a00ff",
-  grAng: 90,
-  grT: "linear",
-  grX: 0,
-  grY: 0,
-  grS: 100,
-  grAo: 100,
-  grBo: 100,
-  bvW: 0,
-  bvL: 60,
-  rbA: 0,
-  rbX: 0,
-  rbY: 0,
-  lbR: 0,
-  rsOn: 0,
-  rsW: 100,
-  rsH: 100,
-  flOn: 0,
-  flH: 1,
-  flV: 0,
-  lpOn: 0,
-  lpX: 0,
-  lpY: 0,
-  lpN: 2,
-  ckOn: 0,
-  ckC: "#00ff00",
-  ckT: 30,
-  ckB: 10,
-  ckSp: 50
-};
-function dv(c, k) {
-  var v = c && c[k];
-  return v == null || v === "" ? DECO_DEF[k] : v;
-}
-function hasOver(c) {
-  return dv(c, "bdW") > 0 || dv(c, "grOp") > 0 || dv(c, "bvW") > 0;
-}
-function hasMask(c) {
-  return !!dv(c, "mkS") || dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0;
-}
-function hasShadow(c) {
-  return dv(c, "shOp") > 0;
-}
-function needsOrder(c) {
-  return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
-}
-function rgb(hex) {
-  var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
-  var v = m ? parseInt(m[1], 16) : 0;
-  return [v >> 16 & 255, v >> 8 & 255, v & 255];
-}
-function rgba(hex, a) {
-  var c = rgb(hex);
-  return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
-}
-var CACHE = {}, KEYS = [];
-function cached(key, make) {
-  if (CACHE[key]) return CACHE[key];
-  var v = make();
-  CACHE[key] = v;
-  KEYS.push(key);
-  if (KEYS.length > 40) delete CACHE[KEYS.shift()];
-  return v;
-}
-var UNITS = ["color", "fxblur", "rblur", "lblur", "mblur", "vig", "stBorder", "stGrad", "stBevel", "stCrop", "stMask", "stShadow", "rsz", "flip", "loop", "chroma"];
-var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
-function styleOn(c, key) {
-  return key === "stBorder" ? dv(c, "bdW") > 0 : key === "stShadow" ? dv(c, "shOp") > 0 : key === "stCrop" ? dv(c, "cpL") > 0 || dv(c, "cpR") > 0 || dv(c, "cpT") > 0 || dv(c, "cpB") > 0 : key === "stMask" ? !!dv(c, "mkS") : key === "stGrad" ? dv(c, "grOp") > 0 : key === "stBevel" ? dv(c, "bvW") > 0 : false;
-}
-function unitOn(c, key, colorOn) {
-  var u = baseOf(key);
-  c = paramsOf(c, key);
-  if (!c) return false;
-  if (u === "color") return !!colorOn;
-  if (u === "fxblur") return (+c.fxBlur || 0) >= 0.05 || (+c.fxMosaic || 0) >= 1;
-  if (u === "vig") return (+c.fxVig || 0) >= 0.5;
-  if (u === "rblur") return (+c.rbA || 0) >= 0.5;
-  if (u === "mblur") return (+c.mb || 0) > 0;
-  if (u === "lblur") return (+c.lbR || 0) >= 0.5;
-  if (u === "rsz") return !!+c.rsOn;
-  if (u === "flip") return !!+c.flOn;
-  if (u === "loop") return !!+c.lpOn;
-  if (u === "chroma") return !!+c.ckOn;
-  return styleOn(c, u);
-}
-function fxOrder(c) {
-  var extra = Object.keys(c && c.fxx || {});
-  var o = (c && c.fxOrder || []).filter(function(u, i, a) {
-    return (UNITS.indexOf(u) >= 0 || extra.indexOf(u) >= 0) && a.indexOf(u) === i;
-  });
-  UNITS.concat(extra).forEach(function(u) {
-    if (o.indexOf(u) < 0) o.push(u);
-  });
-  return o;
-}
-function activeOrder(c, colorOn) {
-  return fxOrder(c).filter(function(u) {
-    return unitOn(c, u, colorOn);
-  });
-}
-function moveLast(c, u) {
-  var o = fxOrder(c).filter(function(x) {
-    return x !== u;
-  });
-  o.push(u);
-  c.fxOrder = o;
-}
-function moveBefore(c, u, before) {
-  var o = fxOrder(c).filter(function(x) {
-    return x !== u;
-  }), i = before ? o.indexOf(before) : -1;
-  if (i < 0) o.push(u);
-  else o.splice(i, 0, u);
-  c.fxOrder = o;
-}
-var OVER_KEYS = { stBorder: ["bdW", "bdC", "bdT", "bdC2", "bdAng", "bdImg"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
-function keyOf$2(c, keys, w, h2, k) {
-  return keys.map(function(x) {
-    return dv(c, x);
-  }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
-}
-function borderImg(c) {
-  var id = dv(c, "bdImg"), m = id && M(id);
-  if (!m || !m.url) return null;
-  var im = imgFor(m);
-  return im.complete && im.naturalWidth ? im : null;
-}
-function paintBorder(ctx2, c, x0, y0, w, h2) {
-  var t = dv(c, "bdT");
-  if (t === "image") {
-    var im = borderImg(c);
-    if (im) {
-      var s = Math.max(w / im.naturalWidth, h2 / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
-      ctx2.drawImage(im, x0 + (w - iw) / 2, y0 + (h2 - ih) / 2, iw, ih);
-      return;
-    }
-  }
-  if (t === "grad") {
-    var a = dv(c, "bdAng") * Math.PI / 180, dx = Math.cos(a), dy = Math.sin(a), L = Math.abs(w * dx) + Math.abs(h2 * dy), cx0 = x0 + w / 2, cy0 = y0 + h2 / 2;
-    var g = ctx2.createLinearGradient(cx0 - dx * L / 2, cy0 - dy * L / 2, cx0 + dx * L / 2, cy0 + dy * L / 2);
-    g.addColorStop(0, rgba(dv(c, "bdC"), 1));
-    g.addColorStop(1, rgba(dv(c, "bdC2"), 1));
-    ctx2.fillStyle = g;
-    ctx2.fillRect(x0, y0, w, h2);
-    return;
-  }
-  ctx2.fillStyle = rgba(dv(c, "bdC"), 1);
-  ctx2.fillRect(x0, y0, w, h2);
-}
-function overCanvas(c, u, w, h2, k) {
-  w = Math.max(1, Math.round(w));
-  h2 = Math.max(1, Math.round(h2));
-  return cached("o" + u + keyOf$2(c, OVER_KEYS[u], w, h2, k) + (u === "stBorder" && dv(c, "bdT") === "image" ? borderImg(c) ? "+" : "-" : ""), function() {
-    var bp = u === "stBorder" ? borderPad(c, k) : 0;
-    var cv = document.createElement("canvas");
-    cv.width = w + 2 * bp;
-    cv.height = h2 + 2 * bp;
-    var x = cv.getContext("2d");
-    if (u === "stGrad") {
-      x.putImageData(gradData(x, c, w, h2), 0, 0);
-    } else if (u === "stBevel") {
-      var bw = Math.min(dv(c, "bvW") * k, w / 2, h2 / 2), bl = dv(c, "bvL") / 100;
-      var poly = function(pts, col) {
-        x.beginPath();
-        pts.forEach(function(p, i) {
-          if (i) x.lineTo(p[0], p[1]);
-          else x.moveTo(p[0], p[1]);
-        });
-        x.closePath();
-        x.fillStyle = col;
-        x.fill();
-      };
-      poly([[0, 0], [w, 0], [w - bw, bw], [bw, bw]], "rgba(255,255,255," + 0.75 * bl + ")");
-      poly([[0, 0], [bw, bw], [bw, h2 - bw], [0, h2]], "rgba(255,255,255," + 0.45 * bl + ")");
-      poly([[w, 0], [w, h2], [w - bw, h2 - bw], [w - bw, bw]], "rgba(0,0,0," + 0.45 * bl + ")");
-      poly([[0, h2], [bw, h2 - bw], [w - bw, h2 - bw], [w, h2]], "rgba(0,0,0," + 0.75 * bl + ")");
-    } else {
-      x.lineWidth = bp;
-      x.lineJoin = "miter";
-      x.strokeStyle = "#fff";
-      x.strokeRect(bp / 2, bp / 2, w + bp, h2 + bp);
-      x.globalCompositeOperation = "source-in";
-      paintBorder(x, c, 0, 0, w + 2 * bp, h2 + 2 * bp);
-      x.globalCompositeOperation = "source-over";
-    }
-    return cv;
-  });
-}
-function maskCanvas(c, u, w, h2, k, gray2) {
-  w = Math.max(1, Math.round(w));
-  h2 = Math.max(1, Math.round(h2));
-  return cached((gray2 ? "g" : "m") + u + keyOf$2(c, MASK_KEYS[u], w, h2, k), function() {
-    var s = Math.min(1, 4096 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
-    var sm = document.createElement("canvas");
-    sm.width = mw;
-    sm.height = mh;
-    var sx = sm.getContext("2d"), im = sx.createImageData(mw, mh), d = im.data;
-    var shape = u === "stMask" ? dv(c, "mkS") : "", cx = (0.5 + dv(c, "mkX") / 100) * w, cy = (0.5 + dv(c, "mkY") / 100) * h2, rx = Math.max(1, dv(c, "mkW") / 200 * w), ry = Math.max(1, dv(c, "mkH") / 200 * h2);
-    var f = Math.max(0.5, dv(c, "mkF") * k), inv = !!+dv(c, "mkInv");
-    var cp = u === "stCrop", l = cp ? dv(c, "cpL") / 100 * w : 0, r = cp ? w - dv(c, "cpR") / 100 * w : w, t = cp ? dv(c, "cpT") / 100 * h2 : 0, b = cp ? h2 - dv(c, "cpB") / 100 * h2 : h2;
-    var sstep = function(e) {
-      return e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
-    };
-    for (var j = 0; j < mh; j++) for (var i = 0; i < mw; i++) {
-      var px = (i + 0.5) / s, py = (j + 0.5) / s, v = px >= l && px < r && py >= t && py < b ? 1 : 0;
-      if (v && shape) {
-        var dist;
-        if (shape === "ellipse") {
-          var ex = (px - cx) / rx, ey = (py - cy) / ry, rr = Math.sqrt(ex * ex + ey * ey);
-          dist = (rr - 1) * Math.min(rx, ry);
-        } else {
-          var qx = Math.abs(px - cx) - rx, qy = Math.abs(py - cy) - ry;
-          dist = qx > 0 || qy > 0 ? Math.sqrt(Math.max(qx, 0) * Math.max(qx, 0) + Math.max(qy, 0) * Math.max(qy, 0)) : Math.max(qx, qy);
-        }
-        var a = sstep(0.5 - dist / f);
-        v *= inv ? 1 - a : a;
-      }
-      var o = (j * mw + i) * 4, g = Math.round(v * 255);
-      if (gray2) {
-        d[o] = d[o + 1] = d[o + 2] = g;
-        d[o + 3] = 255;
-      } else {
-        d[o] = d[o + 1] = d[o + 2] = 255;
-        d[o + 3] = g;
-      }
-    }
-    sx.putImageData(im, 0, 0);
-    if (mw === w && mh === h2) return sm;
-    var cv = document.createElement("canvas");
-    cv.width = w;
-    cv.height = h2;
-    var x = cv.getContext("2d");
-    x.imageSmoothingQuality = "high";
-    x.drawImage(sm, 0, 0, w, h2);
-    return cv;
-  });
-}
-function applyUnit(buf, c0, key, k, title, rect) {
-  var u = baseOf(key), c = paramsOf(c0, key);
-  if (!c) return;
-  var x = buf.getContext("2d"), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
-  if (u === "stShadow") return shadowUnit(buf, x, c, k);
-  if (title && (u === "stBorder" || u === "stGrad" || u === "stBevel")) return titleUnit(buf, x, c, u, k);
-  if (u === "mblur" || u === "rsz") return;
-  if (u === "chroma") {
-    var im = x.getImageData(0, 0, buf.width, buf.height);
-    chromaKey(im.data, chromaOpt(dv(c, "ckC"), dv(c, "ckT"), dv(c, "ckB"), dv(c, "ckSp")));
-    x.putImageData(im, 0, 0);
-    return;
-  }
-  if (u === "flip" || u === "loop") {
-    if (title) {
-      var bb = alphaBox(x, buf.width, buf.height);
-      if (!bb) return;
-      r = { x: bb[0], y: bb[1], w: bb[2], h: bb[3] };
-    }
-    return geoUnit(buf, x, c, u, r);
-  }
-  if (u === "rblur" || u === "lblur") return blurUnit(buf, x, c, u, k, title, r);
-  x.save();
-  if (OVER_UNITS[u]) {
-    var bp = u === "stBorder" ? borderPad(c, k) : 0;
-    x.globalCompositeOperation = "source-over";
-    x.drawImage(overCanvas(c, u, r.w, r.h, k), r.x - bp, r.y - bp);
-  } else if (MASK_UNITS[u]) {
-    x.globalCompositeOperation = "destination-in";
-    x.drawImage(maskCanvas(c, u, r.w, r.h, k, false), r.x, r.y);
-  }
-  x.restore();
-}
-function lin(v) {
-  v /= 255;
-  return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-}
-function gam(v) {
-  return v <= 31308e-7 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
-}
-var GAM = null;
-function gamT() {
-  if (!GAM) {
-    GAM = new Float32Array(4097);
-    for (var i = 0; i <= 4096; i++) GAM[i] = 255 * gam(i / 4096);
-  }
-  return GAM;
-}
-function gradData(x, c, w, h2) {
-  var im = x.createImageData(w, h2), d = im.data, A2 = rgb(dv(c, "grA")), B = rgb(dv(c, "grB"));
-  var op = Math.max(0, Math.min(1, dv(c, "grOp") / 100)), aA = op * Math.max(0, Math.min(1, dv(c, "grAo") / 100)), aB = op * Math.max(0, Math.min(1, dv(c, "grBo") / 100));
-  var la = A2.map(lin), lb = B.map(lin), G2 = gamT();
-  var radial = dv(c, "grT") === "radial", sc = Math.max(0.05, dv(c, "grS") / 100);
-  var cx = w * (0.5 + dv(c, "grX") / 100), cy = h2 * (0.5 + dv(c, "grY") / 100);
-  var an = dv(c, "grAng") * Math.PI / 180, dx = Math.cos(an), dy = Math.sin(an), L = (Math.abs(w * dx) + Math.abs(h2 * dy)) * sc, R2 = Math.hypot(w, h2) / 2 * sc;
-  for (var j = 0; j < h2; j++) for (var i = 0; i < w; i++) {
-    var px = i + 0.5 - cx, py = j + 0.5 - cy, t = radial ? Math.hypot(px, py) / R2 : (px * dx + py * dy) / L + 0.5;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    var n = 52.9829189 * ((0.06711056 * i + 583715e-8 * j) % 1) % 1 - 0.5, o = (j * w + i) * 4;
-    d[o] = Math.round(G2[Math.round((la[0] + (lb[0] - la[0]) * t) * 4096)] + n);
-    d[o + 1] = Math.round(G2[Math.round((la[1] + (lb[1] - la[1]) * t) * 4096)] + n);
-    d[o + 2] = Math.round(G2[Math.round((la[2] + (lb[2] - la[2]) * t) * 4096)] + n);
-    d[o + 3] = Math.round(255 * (aA + (aB - aA) * t) + n);
-  }
-  return im;
-}
-var RB_N = 12;
-function rbScale(c, i) {
-  return 1 + +dv(c, "rbA") / 100 * 0.5 * i / (RB_N - 1);
-}
-function lbOffsets(c, k) {
-  var R2 = Math.max(0, +dv(c, "lbR") * k), o = [[0, 0]];
-  [[0.5, 6], [1, 12]].forEach(function(q) {
-    for (var i = 0; i < q[1]; i++) {
-      var a = i / q[1] * Math.PI * 2 + (q[1] === 6 ? Math.PI / 6 : 0);
-      o.push([Math.round(Math.cos(a) * R2 * q[0]), Math.round(Math.sin(a) * R2 * q[0])]);
-    }
-  });
-  return o;
-}
-var BT = null, BP = null;
-function blurUnit(buf, x, c, u, k, title, r) {
-  var w = buf.width, h2 = buf.height;
-  BT = BT || document.createElement("canvas");
-  if (BT.width !== w || BT.height !== h2) {
-    BT.width = w;
-    BT.height = h2;
-  }
-  var t = BT.getContext("2d");
-  t.clearRect(0, 0, w, h2);
-  t.drawImage(buf, 0, 0);
-  x.save();
-  x.clearRect(0, 0, w, h2);
-  x.globalCompositeOperation = "lighter";
-  if (u === "rblur") {
-    var px = r.x + r.w * (0.5 + dv(c, "rbX") / 100), py = r.y + r.h * (0.5 + dv(c, "rbY") / 100);
-    x.globalAlpha = 1 / RB_N;
-    for (var i = 0; i < RB_N; i++) {
-      var s = rbScale(c, i);
-      x.drawImage(BT, px - px * s, py - py * s, w * s, h2 * s);
-    }
-  } else {
-    var L = lbOffsets(c, k), P2 = 0;
-    L.forEach(function(o) {
-      P2 = Math.max(P2, Math.abs(o[0]), Math.abs(o[1]));
-    });
-    BP = BP || document.createElement("canvas");
-    if (BP.width !== w + 2 * P2 || BP.height !== h2 + 2 * P2) {
-      BP.width = w + 2 * P2;
-      BP.height = h2 + 2 * P2;
-    }
-    var b = BP.getContext("2d");
-    b.clearRect(0, 0, BP.width, BP.height);
-    b.drawImage(BT, P2, P2);
-    if (P2 > 0) {
-      b.drawImage(BT, 0, 0, 1, h2, 0, P2, P2, h2);
-      b.drawImage(BT, w - 1, 0, 1, h2, w + P2, P2, P2, h2);
-      b.drawImage(BP, 0, P2, w + 2 * P2, 1, 0, 0, w + 2 * P2, P2);
-      b.drawImage(BP, 0, h2 + P2 - 1, w + 2 * P2, 1, 0, h2 + P2, w + 2 * P2, P2);
-    }
-    x.globalAlpha = 1 / L.length;
-    L.forEach(function(o) {
-      x.drawImage(BP, -P2 - o[0], -P2 - o[1]);
-    });
-  }
-  x.restore();
-  if (!title) {
-    x.save();
-    x.globalCompositeOperation = "destination-in";
-    x.drawImage(BT, 0, 0);
-    x.restore();
-  }
-}
-function rsScale(c) {
-  return c && +c.rsOn ? [Math.max(0.01, dv(c, "rsW") / 100), Math.max(0.01, dv(c, "rsH") / 100)] : [1, 1];
-}
-function loopN(c) {
-  return Math.max(1, Math.min(5, Math.round(+dv(c, "lpN") || 1)));
-}
-function geoUnit(buf, x, c, u, r) {
-  var w = buf.width, h2 = buf.height;
-  TMP = TMP || document.createElement("canvas");
-  if (TMP.width !== w || TMP.height !== h2) {
-    TMP.width = w;
-    TMP.height = h2;
-  }
-  var t = TMP.getContext("2d");
-  t.clearRect(0, 0, w, h2);
-  t.drawImage(buf, 0, 0);
-  x.save();
-  x.clearRect(0, 0, w, h2);
-  if (u === "flip") {
-    var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-    x.translate(cx, cy);
-    x.scale(+dv(c, "flH") ? -1 : 1, +dv(c, "flV") ? -1 : 1);
-    x.translate(-cx, -cy);
-    x.drawImage(TMP, 0, 0);
-  } else {
-    var N = loopN(c), T2 = r.w / N, U2 = r.h / N, mod = function(a, b) {
-      return (a % b + b) % b;
-    };
-    var sx = mod(-dv(c, "lpX") / 100 * r.w, T2), sy = mod(-dv(c, "lpY") / 100 * r.h, U2);
-    x.beginPath();
-    x.rect(r.x, r.y, r.w, r.h);
-    x.clip();
-    for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) x.drawImage(TMP, r.x, r.y, r.w, r.h, r.x - sx + i * T2, r.y - sy + j * U2, T2, U2);
-  }
-  x.restore();
-}
-function borderPad(c, k) {
-  return Math.max(0, Math.round(dv(c, "bdW") * k));
-}
-function shadowPad(c, k) {
-  var dx = Math.round(dv(c, "shX") * k), dy = Math.round(dv(c, "shY") * k), sig = Math.max(0, dv(c, "shB") * k / 2);
-  return Math.floor((Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) + 3 * sig) + 2) / 2) * 2;
-}
-function shadowUnit(buf, x, c, k) {
-  var w = buf.width, h2 = buf.height;
-  TMP = TMP || document.createElement("canvas");
-  if (TMP.width !== w || TMP.height !== h2) {
-    TMP.width = w;
-    TMP.height = h2;
-  }
-  var t = TMP.getContext("2d");
-  t.clearRect(0, 0, w, h2);
-  t.drawImage(buf, 0, 0);
-  x.save();
-  x.clearRect(0, 0, w, h2);
-  setShadow(x, c, k);
-  x.shadowOffsetX = Math.round(dv(c, "shX") * k);
-  x.shadowOffsetY = Math.round(dv(c, "shY") * k);
-  x.drawImage(TMP, 0, 0);
-  x.restore();
-}
-var TMP = null, BR = null;
-function alphaBox(ctx2, w, h2) {
-  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4)), sm = document.createElement("canvas");
-  sm.width = q;
-  sm.height = qh;
-  var sx = sm.getContext("2d");
-  sx.drawImage(ctx2.canvas, 0, 0, q, qh);
-  var d = sx.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
-  for (var j = 0; j < qh; j++) for (var i = 0; i < q; i++) if (d[(j * q + i) * 4 + 3] > 8) {
-    if (i < x0) x0 = i;
-    if (i > x1) x1 = i;
-    if (j < y0) y0 = j;
-    if (j > y1) y1 = j;
-  }
-  return x1 < 0 ? null : [x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4];
-}
-function titleUnit(buf, x, c, u, k) {
-  var w = buf.width, h2 = buf.height;
-  TMP = TMP || document.createElement("canvas");
-  if (TMP.width !== w || TMP.height !== h2) {
-    TMP.width = w;
-    TMP.height = h2;
-  }
-  var t = TMP.getContext("2d");
-  if (u === "stBorder") {
-    var r = dv(c, "bdW") * k;
-    if (r < 0.25) return;
-    t.save();
-    t.clearRect(0, 0, w, h2);
-    t.drawImage(buf, 0, 0);
-    t.globalCompositeOperation = "source-in";
-    t.fillStyle = "#fff";
-    t.fillRect(0, 0, w, h2);
-    t.restore();
-    BR = BR || document.createElement("canvas");
-    if (BR.width !== w || BR.height !== h2) {
-      BR.width = w;
-      BR.height = h2;
-    }
-    var rb = BR.getContext("2d");
-    rb.save();
-    rb.clearRect(0, 0, w, h2);
-    var n = Math.max(16, Math.min(48, Math.round(r * 2)));
-    for (var rr = r; rr > 0; rr -= Math.max(1, r / 3)) for (var i = 0; i < n; i++) {
-      var a = i / n * Math.PI * 2;
-      rb.drawImage(TMP, Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    var bb = alphaBox(rb, w, h2);
-    rb.globalCompositeOperation = "source-in";
-    if (bb) paintBorder(rb, c, bb[0], bb[1], bb[2], bb[3]);
-    else paintBorder(rb, c, 0, 0, w, h2);
-    rb.restore();
-    x.save();
-    x.globalCompositeOperation = "destination-over";
-    x.drawImage(BR, 0, 0);
-    x.restore();
-    return;
-  }
-  if (u === "stBevel") {
-    var bw = dv(c, "bvW") * k, bl = dv(c, "bvL") / 100;
-    if (bw < 0.5) return;
-    var rim = function(dx, dy, col, a2) {
-      t.save();
-      t.clearRect(0, 0, w, h2);
-      t.drawImage(buf, 0, 0);
-      t.globalCompositeOperation = "source-in";
-      t.fillStyle = col;
-      t.fillRect(0, 0, w, h2);
-      t.globalCompositeOperation = "destination-out";
-      t.drawImage(buf, dx, dy);
-      t.restore();
-      x.save();
-      x.globalCompositeOperation = "source-atop";
-      x.globalAlpha = a2;
-      x.drawImage(TMP, 0, 0);
-      x.restore();
-    };
-    rim(bw, bw, "#ffffff", 0.75 * bl);
-    rim(-bw, -bw, "#000000", 0.75 * bl);
-    return;
-  }
-  var q = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h2 / 4));
-  t.clearRect(0, 0, w, h2);
-  t.drawImage(buf, 0, 0, q, qh);
-  var d = t.getImageData(0, 0, q, qh).data, x0 = q, y0 = qh, x1 = -1, y1 = -1;
-  for (var j = 0; j < qh; j++) for (var i2 = 0; i2 < q; i2++) if (d[(j * q + i2) * 4 + 3] > 8) {
-    if (i2 < x0) x0 = i2;
-    if (i2 > x1) x1 = i2;
-    if (j < y0) y0 = j;
-    if (j > y1) y1 = j;
-  }
-  if (x1 < 0) return;
-  var bx = x0 * 4, by = y0 * 4, bw = (x1 - x0 + 1) * 4, bh = (y1 - y0 + 1) * 4;
-  x.save();
-  x.globalCompositeOperation = "source-atop";
-  x.drawImage(overCanvas(c, "stGrad", bw, bh, k), bx, by);
-  x.restore();
-}
-function setShadow(cx, c, k) {
-  if (!hasShadow(c)) return;
-  cx.shadowColor = rgba(dv(c, "shC"), dv(c, "shOp") / 100);
-  cx.shadowBlur = dv(c, "shB") * k;
-  cx.shadowOffsetX = dv(c, "shX") * k;
-  cx.shadowOffsetY = dv(c, "shY") * k;
-}
-function decoImages(c, w, h2, k, colorOn) {
-  var order = activeOrder(c, colorOn), files = {}, extra = {}, pads = {};
-  order.forEach(function(key) {
-    var u = baseOf(key), p = paramsOf(c, key);
-    if (key !== u) extra[key] = p;
-    if (OVER_UNITS[u]) files[key] = overCanvas(p, u, w, h2, k).toDataURL("image/png");
-    if (u === "stBorder") pads[key] = borderPad(p, k);
-    else if (MASK_UNITS[u]) files[key] = maskCanvas(p, u, w, h2, k, true).toDataURL("image/png");
-  });
-  return { order, files, extra, pads };
 }
 var TRK = { job: null };
 function srcDims(c) {
@@ -5352,6 +5576,7 @@ function fpsNum(v) {
 function titleImages(from, to, W2, H, fps) {
   var out = [];
   setNoPh(true);
+  setNoFade(true);
   try {
     P.clips.forEach(function(c) {
       if (c.type !== "title" || c.st !== "shape" && !String(c.label || "").trim() || cEnd(c) <= from || c.start >= to) return;
@@ -5404,6 +5629,7 @@ function titleImages(from, to, W2, H, fps) {
     });
   } finally {
     setNoPh(false);
+    setNoFade(false);
   }
   return out;
 }
@@ -6291,7 +6517,7 @@ function fxApply(c, id) {
     changed();
     return;
   }
-  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop" || id === "chroma" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
+  var unit = id.indexOf("cc:") === 0 ? "color" : id === "blur" || id === "mosaic" ? "fxblur" : id === "vig" || id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop" || id === "chroma" || id === "glow" || id === "flash" || id === "dclip" || id === "sharp" || id === "mono" || id === "icomp" || id === "fade" ? id : { "st:shadow": "stShadow", "st:border": "stBorder", "st:crop": "stCrop", "st:maskRect": "stMask", "st:maskEllipse": "stMask", "st:grad": "stGrad", "st:bevel": "stBevel" }[id];
   var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, "st:border": { bdW: 8 }, "st:shadow": { shOp: 60 }, "st:crop": { cpL: 10, cpR: 10 }, "st:maskRect": { mkS: "rect" }, "st:maskEllipse": { mkS: "ellipse" }, "st:grad": { grOp: 40 }, "st:bevel": { bvW: 12 } };
   if (unit && MULTI[unit] && (c.type === "media" || c.type === "title") && unitOn(c, unit, false)) {
     mark();
@@ -6327,6 +6553,46 @@ function fxApply(c, id) {
       c.flV = 0;
     }
     S.open.flip = 1;
+  } else if (id === "glow") {
+    if (!(+c.glS > 0)) {
+      c.glS = 60;
+      c.glR = c.glR || 20;
+    }
+    S.open.glow = 1;
+  } else if (id === "flash") {
+    if (!(+c.flA > 0)) c.flA = 60;
+    S.open.flash = 1;
+  } else if (id === "dclip") {
+    if (!+c.dcOn) {
+      c.dcOn = 1;
+      c.dcA = c.dcA != null ? c.dcA : 30;
+      c.dcF = c.dcF || 0;
+    }
+    S.open.dclip = 1;
+  } else if (id === "sharp") {
+    if (!(+c.srA > 0)) c.srA = 80;
+    S.open.sharp = 1;
+  } else if (id === "mono") {
+    if (!(+c.moS > 0)) {
+      c.moS = 100;
+      c.moC = c.moC || "#ffffff";
+    }
+    S.open.mono = 1;
+  } else if (id === "icomp") {
+    S.open.icomp = 1;
+    if (!c.icM) {
+      var cand = P.media.filter(function(m) {
+        return (m.k === "画像" || m.k === "映像") && m.id !== c.m && (m.url || m.file);
+      })[0];
+      if (cand) c.icM = cand.id;
+      else toast("重ねる画像・動画を読み込んでください");
+    }
+  } else if (id === "fade") {
+    if (!(+c.fdI > 0) && !(+c.fdO > 0)) {
+      c.fdI = 1;
+      c.fdO = 1;
+    }
+    S.open.fade = 1;
   } else if (id === "chroma") {
     if (!+c.ckOn) c.ckOn = 1;
     S.open.chroma = 1;
@@ -6382,13 +6648,16 @@ function fxLib() {
     })],
     ["ブラー", [["rblur", "放射ブラー", "repeating-conic-gradient(#9ab 0 6deg,#cde 6deg 12deg)"], ["lblur", "レンズブラー", "radial-gradient(circle at 30% 40%,#fff8 0 12%,transparent 13%),radial-gradient(circle at 65% 60%,#fff6 0 16%,transparent 17%),#7a8a9a"], ["mb", "モーションブラー", "linear-gradient(90deg,transparent,var(--ac) 45%,var(--ac) 55%,transparent),var(--bg4)"]]],
     ["変形", [["rsz", "リサイズ", "linear-gradient(#8ab,#8ab) center/80% 45% no-repeat,#2a3a4a"], ["flip", "左右反転", "linear-gradient(90deg,#8ab 0 50%,#456 50%)"], ["loop", "画像ループ", "repeating-linear-gradient(90deg,#8ab 0 30%,#456 30% 50%) 0 0/50% 50%"]]],
-    ["合成", [["chroma", "クロマキー", "linear-gradient(90deg,#3c4 0 50%,#456 50%)"]]],
+    ["光", [["glow", "発光", "radial-gradient(circle,#fff 0,#9cf 30%,#234 70%)"], ["flash", "閃光", "radial-gradient(circle,#fff 0 40%,#ddd 70%,#888)"]]],
+    ["色・質感", [["mono", "単色化", "linear-gradient(90deg,#3a2a1a,#d8b48a)"], ["sharp", "シャープ", "repeating-linear-gradient(90deg,#222 0 3px,#ddd 3px 6px)"]]],
+    ["合成", [["chroma", "クロマキー", "linear-gradient(90deg,#3c4 0 50%,#456 50%)"], ["icomp", "画像・動画合成", "linear-gradient(135deg,#f6c27a 0 50%,#3b7bd1 50%)"], ["fade", "フェード", "linear-gradient(90deg,#000,#8ab 50%,#000)"]]],
     ["ぼかし・モザイク", [["blur", "ぼかし", "radial-gradient(circle,#9ab 0,#cde 70%)"], ["mosaic", "モザイク", "repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px"]]],
     ["スタイル", [
       ["vig", "周辺を暗く", "radial-gradient(circle,#ddd 30%,#222 100%)"],
       ["st:border", "縁取り", "linear-gradient(#888,#888) padding-box,#fff"],
       ["st:shadow", "シャドー", "linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333"],
       ["st:crop", "クリッピング", "linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)"],
+      ["dclip", "斜めクリッピング", "linear-gradient(135deg,#8ab 0 55%,transparent 55%)"],
       ["st:maskRect", "マスク（四角）", "linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222"],
       ["st:maskEllipse", "マスク（円）", "radial-gradient(circle,#8ab 0 45%,#222 47%)"],
       ["st:grad", "グラデーション", "linear-gradient(90deg,#ff8a00,#6a00ff)"],
@@ -6433,7 +6702,8 @@ function canFx(c, id) {
   var tit = c.type === "title" && c.st !== "credit";
   if (id.indexOf("st:") === 0) return pic || tit;
   if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return tit;
-  if (id === "chroma") return pic;
+  if (id === "chroma" || id === "icomp") return pic;
+  if (id === "glow" || id === "flash" || id === "dclip" || id === "sharp" || id === "mono" || id === "fade") return pic || tit;
   if (id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop") return pic || tit;
   return pic || c.type === "adj" || tit;
 }
@@ -6561,8 +6831,15 @@ function trackForm(c) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
-var UNIT_TITLE = { chroma: "クロマキー", rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
+var UNIT_TITLE = { glow: "発光", flash: "閃光", dclip: "斜めクリッピング", sharp: "シャープ", mono: "単色化", icomp: "画像・動画合成", fade: "フェード", chroma: "クロマキー", rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
 var UNIT_KEYS = {
+  glow: ["glS", "glR"],
+  flash: ["flA", "flC"],
+  dclip: ["dcOn", "dcA", "dcP", "dcF"],
+  sharp: ["srA"],
+  mono: ["moS", "moC"],
+  icomp: ["icM", "icO", "icB"],
+  fade: ["fdI", "fdO"],
   chroma: ["ckOn", "ckC", "ckT", "ckB", "ckSp"],
   rsz: ["rsOn", "rsW", "rsH"],
   flip: ["flOn", "flH", "flV"],
@@ -6600,6 +6877,27 @@ function unitBody(c, u) {
         return '<label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="' + k + '"' + (+dv(c, k) ? " checked" : "") + ' aria-label="' + aria + '">' + label + "</label>";
       };
       return '<div class="fg"><span>反転</span><div class="row" style="gap:84px">' + fc("flH", "左右", "左右に反転") + fc("flV", "上下", "上下に反転") + "</div></div>";
+    case "glow":
+      return numRow("強さ", c, "glS") + numRow("半径", c, "glR");
+    case "flash":
+      return numRow("量", c, "flA") + colorRow("色", c, "flC");
+    case "dclip":
+      return numRow("角度", c, "dcA") + numRow("位置", c, "dcP") + numRow("境界のぼかし", c, "dcF");
+    case "sharp":
+      return numRow("量", c, "srA");
+    case "mono":
+      return numRow("強さ", c, "moS") + colorRow("色", c, "moC");
+    case "fade":
+      return numRow("イン", c, "fdI") + numRow("アウト", c, "fdO");
+    case "icomp":
+      var ms = P.media.filter(function(m) {
+        return (m.k === "画像" || m.k === "映像") && (m.url || m.file);
+      });
+      return '<div class="fg"><span>素材</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icM" aria-label="重ねる素材"><option value="">（選ぶ）</option>' + ms.map(function(m) {
+        return '<option value="' + m.id + '"' + (dv(c, "icM") === m.id ? " selected" : "") + ">" + h(m.n) + "</option>";
+      }).join("") + "</select></div>" + numRow("不透明度", c, "icO") + '<div class="fg"><span>合成</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icB" aria-label="合成のしかた">' + IC_MODES.map(function(q) {
+        return '<option value="' + q[0] + '"' + (dv(c, "icB") === q[0] ? " selected" : "") + ">" + q[1] + "</option>";
+      }).join("") + "</select></div>";
     case "chroma":
       return colorRow("キーの色", c, "ckC") + numRow("許容量", c, "ckT") + numRow("境界のぼかし", c, "ckB") + numRow("色かぶり除去", c, "ckSp");
     case "loop":
@@ -9279,7 +9577,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:12"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:25"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10808,6 +11106,17 @@ function init$j() {
     ckT: { min: 0, max: 100, step: 1, unit: "%", def: 30, dec: 0 },
     ckB: { min: 0, max: 100, step: 1, unit: "%", def: 10, dec: 0 },
     ckSp: { min: 0, max: 100, step: 1, unit: "%", def: 50, dec: 0 },
+    glS: { min: 0, max: 300, step: 1, unit: "%", def: 60, dec: 0 },
+    glR: { min: 1, max: 200, step: 1, unit: "px", def: 20, dec: 0 },
+    flA: { min: 0, max: 100, step: 1, unit: "%", def: 60, dec: 0 },
+    dcA: { min: -180, max: 180, step: 1, unit: "°", def: 30, dec: 0 },
+    dcP: { min: -1500, max: 1500, step: 1, unit: "px", def: 0, dec: 0 },
+    dcF: { min: 0, max: 500, step: 1, unit: "px", def: 0, dec: 0 },
+    srA: { min: 0, max: 300, step: 1, unit: "%", def: 80, dec: 0 },
+    moS: { min: 0, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    icO: { min: 0, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    fdI: { min: 0, max: 30, step: 0.1, unit: "s", def: 1, dec: 1 },
+    fdO: { min: 0, max: 30, step: 0.1, unit: "s", def: 1, dec: 1 },
     grX: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
     grY: { min: -100, max: 100, step: 0.5, unit: "%", def: 0, dec: 1 },
     grS: { min: 5, max: 400, step: 1, unit: "%", def: 100, dec: 0 },
@@ -12752,7 +13061,7 @@ function drawClip(cx, W2, H, c, t) {
   }
   var sc = Math.max(0, valueAt(c, "scale", t)) / 100;
   cx.save();
-  cx.globalAlpha = Math.max(0, Math.min(1, valueAt(c, "op", t) / 100));
+  cx.globalAlpha = Math.max(0, Math.min(1, valueAt(c, "op", t) / 100)) * fadeOp(c, t - c.start, cLen(c));
   cx.translate(W2 / 2 + valueAt(c, "x", t) / 100 * W2, H / 2 + valueAt(c, "y", t) / 100 * H);
   cx.rotate(valueAt(c, "rot", t) * Math.PI / 180);
   if (!w && m.k === "映像" && m.url && !m.loading) {
@@ -12853,7 +13162,7 @@ function titleInfo(c) {
 }
 function drawTitleClip(cx, W2, H, c, t) {
   c = fxEval(c, t == null ? S.t.edit : t);
-  var T0 = t == null ? S.t.edit : t, sc = Math.max(0, valueAt(c, "scale", T0)) / 100, op = Math.max(0, Math.min(1, valueAt(c, "op", T0) / 100));
+  var T0 = t == null ? S.t.edit : t, sc = Math.max(0, valueAt(c, "scale", T0)) / 100, op = Math.max(0, Math.min(1, valueAt(c, "op", T0) / 100)) * fadeOp(c, T0 - c.start, cLen(c));
   cx.save();
   cx.globalAlpha *= op;
   cx.translate(W2 / 2 + valueAt(c, "x", T0) / 100 * W2, H / 2 + valueAt(c, "y", T0) / 100 * H);

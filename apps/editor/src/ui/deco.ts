@@ -10,6 +10,7 @@
    ================================================================ */
 
 import { chromaKey, chromaOpt } from '../core/chroma';
+import { extraUnit } from './fxExtra';
 import { C, M } from './project';
 import { imgFor } from './engine';
 
@@ -45,6 +46,7 @@ export var DECO_DEF = {
   rbA: 0, rbX: 0, rbY: 0, lbR: 0,
   rsOn: 0, rsW: 100, rsH: 100, flOn: 0, flH: 1, flV: 0, lpOn: 0, lpX: 0, lpY: 0, lpN: 2,
   ckOn: 0, ckC: '#00ff00', ckT: 30, ckB: 10, ckSp: 50,
+  glS: 0, glR: 20, flA: 0, flC: '#ffffff', dcOn: 0, dcA: 0, dcP: 0, dcF: 0, srA: 0, fdI: 0, fdO: 0, moS: 0, moC: '#ffffff', icM: '', icO: 100, icB: 'normal',
 };
 export function dv(c, k) { var v = c && c[k]; return v == null || v === '' ? DECO_DEF[k] : v; }
 export function hasOver(c) { return dv(c, 'bdW') > 0 || dv(c, 'grOp') > 0 || dv(c, 'bvW') > 0; }
@@ -52,7 +54,7 @@ export function hasMask(c) { return !!dv(c, 'mkS') || dv(c, 'cpL') > 0 || dv(c, 
 export function hasShadow(c) { return dv(c, 'shOp') > 0; }
 export function hasDeco(c) { return !!c && (hasOver(c) || hasMask(c) || hasShadow(c)); }
 /** 掛ける順を変えた・スタイルがある（書き出しに順を渡す） */
-export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length)); }
+export function needsOrder(c) { return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || (+c.glS || 0) > 0 || (+c.flA || 0) > 0 || !!+c.dcOn || (+c.srA || 0) > 0 || (+c.moS || 0) > 0 || !!c.icM || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length)); }
 
 function rgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); var v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 function rgba(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -65,7 +67,7 @@ function cached(key, make) { if (CACHE[key]) return CACHE[key]; var v = make(); 
    c.fxOrder の順に掛ける（エフェクトコントロールでドラッグして変える）。モーションとシャドーは最後（拡大・回転のあと） */
 /* 変形：リサイズ（rsz）は拡大率と同じくエフェクトのあと（モーションの段。engine.ts・書き出しの scale）に掛けるので、順番の欄には並ぶが絵の上では何もしない。
    左右反転（flip）・画像ループ（loop）は、ほかのエフェクトと同じく順に掛ける（絵の大きさは変えない） */
-export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'mblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow', 'rsz', 'flip', 'loop', 'chroma'];
+export var UNITS = ['color', 'fxblur', 'rblur', 'lblur', 'mblur', 'vig', 'stBorder', 'stGrad', 'stBevel', 'stCrop', 'stMask', 'stShadow', 'rsz', 'flip', 'loop', 'chroma', 'glow', 'flash', 'dclip', 'sharp', 'mono', 'icomp', 'fade'];
 export var OVER_UNITS = { stBorder: 1, stGrad: 1, stBevel: 1 }, MASK_UNITS = { stCrop: 1, stMask: 1 };
 export function styleOn(c, key) {
   return key === 'stBorder' ? dv(c, 'bdW') > 0 : key === 'stShadow' ? dv(c, 'shOp') > 0 : key === 'stCrop' ? (dv(c, 'cpL') > 0 || dv(c, 'cpR') > 0 || dv(c, 'cpT') > 0 || dv(c, 'cpB') > 0) :
@@ -84,6 +86,14 @@ export function unitOn(c, key, colorOn) {
   if (u === 'flip') return !!+c.flOn;
   if (u === 'loop') return !!+c.lpOn;
   if (u === 'chroma') return !!+c.ckOn;
+  if (u === 'glow') return (+c.glS || 0) > 0;
+  if (u === 'flash') return (+c.flA || 0) > 0;
+  if (u === 'dclip') return !!+c.dcOn;
+  if (u === 'sharp') return (+c.srA || 0) > 0;
+  if (u === 'mono') return (+c.moS || 0) > 0;
+  if (u === 'icomp') return !!c.icM;
+  /* フェードは不透明度に掛ける（engine.ts）。順番の欄には並ぶが、絵の上では何もしない */
+  if (u === 'fade') return (+c.fdI || 0) > 0 || (+c.fdO || 0) > 0;
   return styleOn(c, u);
 }
 /** 掛ける順（付いていないものも含む） */
@@ -176,7 +186,8 @@ export function applyUnit(buf, c0, key, k, title, rect) {
   var x = buf.getContext('2d'), r = rect || { x: 0, y: 0, w: buf.width, h: buf.height };
   if (u === 'stShadow') return shadowUnit(buf, x, c, k);
   if (title && (u === 'stBorder' || u === 'stGrad' || u === 'stBevel')) return titleUnit(buf, x, c, u, k);
-  if (u === 'mblur' || u === 'rsz') return;
+  if (u === 'mblur' || u === 'rsz' || u === 'fade') return;
+  if (extraUnit(buf, x, c, u, k, r, c0)) return;
   if (u === 'chroma') { var im = x.getImageData(0, 0, buf.width, buf.height); chromaKey(im.data, chromaOpt(dv(c, 'ckC'), dv(c, 'ckT'), dv(c, 'ckB'), dv(c, 'ckSp'))); x.putImageData(im, 0, 0); return; }
   if (u === 'flip' || u === 'loop') {
     /* テロップは、文字のある範囲を中心に反転・敷き詰める（画面全体で反転すると、位置まで反対側へ動くため） */

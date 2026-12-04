@@ -520,7 +520,8 @@ fn stack(
                     if c.animated() && !img.scroll {
                         // キーフレームのあるテロップ：画面と同じ大きさの画像（動きなしで描いたもの）を、フレームごとに動かす
                         let s0 = c.src_in + (ta - c.start).max(0.0);
-                        let base = format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba,setsar=1");
+                        let fd = fade_expr(c, ta - c.start).unwrap_or_default();
+                        let base = format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba,setsar=1{fd}");
                         let (f, used) = anim_chain(c, &base, s0, len + 1.0, n + 1, st, args);
                         graph.push(format!("{f}[t{k}]"));
                         place(
@@ -545,7 +546,8 @@ fn stack(
                     } else {
                         "0".into()
                     };
-                    graph.push(format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba[t{k}]"));
+                    let fd = fade_expr(c, ta - c.start).unwrap_or_default();
+                    graph.push(format!("[{n}:v]setpts=PTS-STARTPTS,format=rgba{fd}[t{k}]"));
                     place(
                         graph,
                         &cur,
@@ -989,7 +991,7 @@ fn clip_input(
             fps.arg()
         ));
     }
-    let (fx, dn) = units_chain(c, st, n, len, args);
+    let (fx, dn) = units_chain(p, c, st, n, len, src - c.src_in, args);
     let head = format!("[{n}:v]setpts=PTS-STARTPTS,fps={}", fps.arg());
     // キーフレームがあるとき：画面いっぱいの透明な画像に、フレームごとの位置・大きさ・回転・不透明度で置いたものを返す
     if c.animated() {
@@ -1037,11 +1039,15 @@ fn clip_input(
 /// - 重ねる絵：PNG を scale2ref で絵の大きさに合わせて overlay
 /// - 見える範囲：PNG の明るさを、今の不透明度に掛ける（alphaextract・blend の multiply・alphamerge。プレビューの destination-in と同じ）
 /// - 見える範囲のあとに色やぼかしを掛けるときは、不透明度を残す（alphaextract して、あとで戻す）
+///
+/// t0：この区間の最初のフレームが、クリップの頭から何秒か（フェード・動画合成の時刻）
 fn units_chain(
+    p: &Project,
     c: &Clip,
     st: &Settings,
     n: usize,
     len: f64,
+    t0: f64,
     args: &mut Vec<String>,
 ) -> (String, usize) {
     let deco = st.decos.get(&c.id);
@@ -1122,6 +1128,99 @@ fn units_chain(
                         f.push_str(&format!(",{}", v.join(",")));
                     }
                 }
+            }
+            "glow" => {
+                let s0 = c.gl_s.unwrap_or(0.0).clamp(0.0, 300.0) / 100.0;
+                if s0 > 0.0 {
+                    f.push_str(&glow(c, k, &t));
+                    alpha = true;
+                }
+            }
+            "flash" => {
+                let a = c.fl_a.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+                if a > 0.0 {
+                    let (r, g, b) = hex3(c.fl_c.as_deref(), (255, 255, 255));
+                    f.push_str(&pixel(
+                        &format!("lutrgb=r='val+({r}-val)*{a:.4}':g='val+({g}-val)*{a:.4}':b='val+({b}-val)*{a:.4}'"),
+                        alpha,
+                    ));
+                }
+            }
+            "mono" => {
+                let s0 = c.mo_s.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+                if s0 > 0.0 {
+                    f.push_str(&pixel(&mono(c, s0), alpha));
+                }
+            }
+            "sharp" => {
+                let a = c.sr_a.unwrap_or(0.0).clamp(0.0, 300.0).round();
+                if a > 0.0 {
+                    let (cc, o) = (900.0 + 8.0 * a, -a);
+                    let m = format!("{o} {o} {o} {o} {cc} {o} {o} {o} {o}");
+                    f.push_str(&pixel(
+                        &format!("format=gbrp,convolution=0m='{m}':1m='{m}':2m='{m}':0rdiv=1/900:1rdiv=1/900:2rdiv=1/900"),
+                        alpha,
+                    ));
+                }
+            }
+            "dclip" => {
+                if c.dc_on.unwrap_or(0.0) >= 0.5 {
+                    let a = c.dc_a.unwrap_or(0.0).to_radians();
+                    let off = c.dc_p.unwrap_or(0.0) * k;
+                    let fw = (c.dc_f.unwrap_or(0.0) * k).max(1.0);
+                    f.push_str(&format!(
+                        ",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*clip(0.5-((X-W/2)*{:.6}+(Y-H/2)*{:.6}-({off:.3}))/{fw:.3},0,1)'",
+                        a.cos(),
+                        a.sin()
+                    ));
+                    alpha = true;
+                }
+            }
+            "fade" => {
+                if let Some(e) = fade_expr(c, t0) {
+                    f.push_str(&e);
+                    alpha = true;
+                }
+            }
+            "icomp" => {
+                let Some(m) = c.ic_m.as_deref().and_then(|id| p.media(id)) else {
+                    continue;
+                };
+                if !has_file(m) || (m.k != "画像" && m.k != "映像") {
+                    continue;
+                }
+                let path = m.path.clone().unwrap_or_default();
+                if m.k == "画像" {
+                    args.extend(["-loop", "1", "-framerate"].map(s));
+                    args.push(st.fps.arg());
+                } else {
+                    let d = if m.d > 0.0 { m.d } else { 1e9 };
+                    // くり返すとき、つなぎ目でフィルターを作り直さない
+                    args.extend(["-reinit_filter", "0", "-stream_loop", "-1", "-ss"].map(s));
+                    args.push(f3(t0.max(0.0) % d));
+                }
+                args.push("-t".into());
+                args.push(f3(len + 1.0));
+                args.push("-i".into());
+                args.push(path);
+                used += 1;
+                let i = n + used;
+                let o = (c.ic_o.unwrap_or(100.0).clamp(0.0, 100.0)) / 100.0;
+                // 先に決まった大きさにしておく（動画の大きさが途中で変わったとき、scale2ref がそろえ直せないため）
+                let head = format!(",format=rgba,split[{t}b][{t}k];[{t}k]alphaextract[{t}m];[{i}:v]scale={}:{},setpts=PTS-STARTPTS,fps={},format=rgba[{t}o];[{t}o][{t}b]scale2ref=w=main_w:h=main_h[{t}p][{t}q];", st.width, st.height, st.fps.arg());
+                let mix = match c.ic_b.as_deref() {
+                    Some("multiply") => Some("multiply"),
+                    Some("screen") => Some("screen"),
+                    Some("add") => Some("addition"),
+                    Some("overlay") => Some("overlay"),
+                    _ => None,
+                };
+                f.push_str(&head);
+                match mix {
+                    None => f.push_str(&format!("[{t}p]colorchannelmixer=aa={o:.4}[{t}r];[{t}q][{t}r]overlay=format=auto,format=rgba[{t}s];[{t}s][{t}m]alphamerge")),
+                    Some(m) => f.push_str(&format!("[{t}q]format=gbrp[{t}r];[{t}p]format=gbrp[{t}s];[{t}r][{t}s]blend=all_mode={m}:all_opacity={o:.4},format=rgba[{t}u];[{t}u][{t}m]alphamerge")),
+                }
+                alpha = true;
             }
             "chroma" => {
                 if c.ck_on.unwrap_or(0.0) >= 0.5 {
@@ -1215,6 +1314,65 @@ fn units_chain(
 
 /// 画像ループ：絵を 1/枚数 に縮めて（枚数＋1）×（枚数＋1）に敷き詰め、ずらしの分だけ回した位置から元の大きさに切り出す。
 /// 端数で大きさがずれないよう、元の絵の大きさ（透明な絵）に合わせて置く（画面の geoUnit と同じ並べ方）
+/// #rrggbb → (r, g, b)
+fn hex3(v: Option<&str>, def: (u8, u8, u8)) -> (u8, u8, u8) {
+    let h = v.unwrap_or("").trim_start_matches('#');
+    match u32::from_str_radix(h, 16) {
+        Ok(x) if h.len() == 6 => ((x >> 16) as u8, (x >> 8) as u8, x as u8),
+        _ => def,
+    }
+}
+
+/// 単色化：明るさ（0.299R+0.587G+0.114B）× 色に、強さの分だけ寄せる（画面の fxExtra.ts と同じ 1 次式）
+fn mono(c: &Clip, s: f64) -> String {
+    let (r, g, b) = hex3(c.mo_c.as_deref(), (255, 255, 255));
+    let row = |cc: u8, i: usize| {
+        let k = s * cc as f64 / 255.0;
+        let v = [k * 0.299, k * 0.587, k * 0.114];
+        let mut v2 = v;
+        v2[i] += 1.0 - s;
+        (v2[0], v2[1], v2[2])
+    };
+    let (rr, rg, rb) = row(r, 0);
+    let (gr, gg, gb) = row(g, 1);
+    let (br, bg, bb) = row(b, 2);
+    format!("colorchannelmixer=rr={rr:.5}:rg={rg:.5}:rb={rb:.5}:gr={gr:.5}:gg={gg:.5}:gb={gb:.5}:br={br:.5}:bg={bg:.5}:bb={bb:.5}")
+}
+
+/// 発光：ぼかした絵（透明度も）を強さ倍して足す
+fn glow(c: &Clip, k: f64, t: &str) -> String {
+    let s0 = c.gl_s.unwrap_or(0.0).clamp(0.0, 300.0) / 100.0;
+    let sig = (c.gl_r.unwrap_or(20.0).max(1.0) * k / 2.0).max(0.5);
+    format!(
+        ",format=gbrap,split[{t}g1][{t}g2];[{t}g2]gblur=sigma={sig:.3}:planes=15,lutrgb=r='val*{s0:.4}':g='val*{s0:.4}':b='val*{s0:.4}':a='val*{s0:.4}',format=gbrap[{t}g3];[{t}g1][{t}g3]blend=all_mode=addition"
+    )
+}
+
+/// フェード：クリップの頭からの時刻（t0 + t）で透明にする。フェードの間だけ geq を掛ける
+pub fn fade_expr(c: &Clip, t0: f64) -> Option<String> {
+    let (fi, fo, l) = (
+        c.fd_i.unwrap_or(0.0).max(0.0),
+        c.fd_o.unwrap_or(0.0).max(0.0),
+        c.len(),
+    );
+    if fi <= 0.0 && fo <= 0.0 {
+        return None;
+    }
+    let tt = format!("(T+{t0:.6})");
+    let a_in = if fi > 0.0 {
+        format!("clip({tt}/{fi:.4},0,1)")
+    } else {
+        "1".into()
+    };
+    let a_out = if fo > 0.0 {
+        format!("clip(({l:.6}-{tt})/{fo:.4},0,1)")
+    } else {
+        "1".into()
+    };
+    let en = format!("lt(t+{t0:.6},{fi:.4})+gt(t+{t0:.6},{:.6})", l - fo);
+    Some(format!(",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*{a_in}*{a_out}':enable='{en}'"))
+}
+
 /// クロマキー：colorkey で透明度を作って元の透明度に掛け合わせ（blend の multiply）、despill で色かぶりを抑える。
 /// 画面の core/chroma.ts と同じ計算
 fn chroma_key(c: &Clip, t: &str) -> String {

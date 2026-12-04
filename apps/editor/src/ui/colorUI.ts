@@ -2,7 +2,7 @@
 /* 色補正（M6）の操作：プリセット・元に戻す・LUT の読み込み。値の計算は core/color.ts、プレビューは colorGL.ts */
 import { ADJ_DEFAULT, COLOR_KEYS, COLOR_PRESETS, parseCube } from '../core/color';
 import { CUBES, cubeId } from './colorGL';
-import { C } from './project';
+import { C, P } from './project';
 import { changed, mark } from './store';
 import { HOST } from './desktop';
 import { toast } from './menus';
@@ -51,7 +51,7 @@ export function fxApply(c, id) {
   if (!c) return toast('クリップを選んでください');
   if (!canFx(c, id)) return toast('このクリップには適用できません');
   if (id === 'mb') { mark(); if (!(+c.mb > 0)) { c.mb = 180; moveLast(c, 'mblur'); } S.open.mblur = 1; changed(); return; }
-  var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' || id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop' || id === 'chroma' ? id : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
+  var unit = id.indexOf('cc:') === 0 ? 'color' : id === 'blur' || id === 'mosaic' ? 'fxblur' : id === 'vig' || id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop' || id === 'chroma' || id === 'glow' || id === 'flash' || id === 'dclip' || id === 'sharp' || id === 'mono' || id === 'icomp' || id === 'fade' ? id : { 'st:shadow': 'stShadow', 'st:border': 'stBorder', 'st:crop': 'stCrop', 'st:maskRect': 'stMask', 'st:maskEllipse': 'stMask', 'st:grad': 'stGrad', 'st:bevel': 'stBevel' }[id];
   /* もう付いているエフェクトなら、もう 1 つ重ねる（2 つ目からは c.fxx に持つ） */
   var INIT = { rblur: { rbA: 30 }, lblur: { lbR: 12 }, blur: { fxBlur: 8 }, mosaic: { fxMosaic: 24 }, vig: { fxVig: 40 }, 'st:border': { bdW: 8 }, 'st:shadow': { shOp: 60 }, 'st:crop': { cpL: 10, cpR: 10 }, 'st:maskRect': { mkS: 'rect' }, 'st:maskEllipse': { mkS: 'ellipse' }, 'st:grad': { grOp: 40 }, 'st:bevel': { bvW: 12 } };
   if (unit && MULTI[unit] && (c.type === 'media' || c.type === 'title') && unitOn(c, unit, false)) {
@@ -68,6 +68,13 @@ export function fxApply(c, id) {
   else if (id === 'lblur') { c.lbR = c.lbR || 12; S.open.lblur = 1; }
   else if (id === 'rsz') { if (!+c.rsOn) { c.rsOn = 1; c.rsW = c.rsW || 100; c.rsH = c.rsH || 100; } S.open.rsz = 1; }
   else if (id === 'flip') { if (!+c.flOn) { c.flOn = 1; c.flH = 1; c.flV = 0; } S.open.flip = 1; }
+  else if (id === 'glow') { if (!(+c.glS > 0)) { c.glS = 60; c.glR = c.glR || 20; } S.open.glow = 1; }
+  else if (id === 'flash') { if (!(+c.flA > 0)) c.flA = 60; S.open.flash = 1; }
+  else if (id === 'dclip') { if (!+c.dcOn) { c.dcOn = 1; c.dcA = c.dcA != null ? c.dcA : 30; c.dcF = c.dcF || 0; } S.open.dclip = 1; }
+  else if (id === 'sharp') { if (!(+c.srA > 0)) c.srA = 80; S.open.sharp = 1; }
+  else if (id === 'mono') { if (!(+c.moS > 0)) { c.moS = 100; c.moC = c.moC || '#ffffff'; } S.open.mono = 1; }
+  else if (id === 'icomp') { S.open.icomp = 1; if (!c.icM) { var cand = P.media.filter(function (m) { return (m.k === '画像' || m.k === '映像') && m.id !== c.m && (m.url || m.file); })[0]; if (cand) c.icM = cand.id; else toast('重ねる画像・動画を読み込んでください'); } }
+  else if (id === 'fade') { if (!(+c.fdI > 0) && !(+c.fdO > 0)) { c.fdI = 1; c.fdO = 1; } S.open.fade = 1; }
   else if (id === 'chroma') { if (!+c.ckOn) c.ckOn = 1; S.open.chroma = 1; }
   else if (id === 'loop') { if (!+c.lpOn) { c.lpOn = 1; c.lpN = c.lpN || 2; } S.open.loop = 1; }
   else if (id.indexOf('mo:') === 0) applyMotionPreset(c, id.slice(3));

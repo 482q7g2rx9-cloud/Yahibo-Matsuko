@@ -332,6 +332,50 @@ pub struct Clip {
     pub ck_b: Option<f64>,
     #[serde(rename = "ckSp", skip_serializing_if = "Option::is_none")]
     pub ck_sp: Option<f64>,
+    /// 発光：強さ（%）・半径（1080p の px）
+    #[serde(rename = "glS", skip_serializing_if = "Option::is_none")]
+    pub gl_s: Option<f64>,
+    #[serde(rename = "glR", skip_serializing_if = "Option::is_none")]
+    pub gl_r: Option<f64>,
+    /// 閃光：量（%）・色
+    #[serde(rename = "flA", skip_serializing_if = "Option::is_none")]
+    pub fl_a: Option<f64>,
+    #[serde(rename = "flC", skip_serializing_if = "Option::is_none")]
+    pub fl_c: Option<String>,
+    /// 斜めクリッピング：付いているか・角度（度）・位置（px）・境界のぼかし（px）
+    #[serde(
+        rename = "dcOn",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub dc_on: Option<f64>,
+    #[serde(rename = "dcA", skip_serializing_if = "Option::is_none")]
+    pub dc_a: Option<f64>,
+    #[serde(rename = "dcP", skip_serializing_if = "Option::is_none")]
+    pub dc_p: Option<f64>,
+    #[serde(rename = "dcF", skip_serializing_if = "Option::is_none")]
+    pub dc_f: Option<f64>,
+    /// シャープ：量（%）
+    #[serde(rename = "srA", skip_serializing_if = "Option::is_none")]
+    pub sr_a: Option<f64>,
+    /// フェード：イン・アウトの長さ（秒）
+    #[serde(rename = "fdI", skip_serializing_if = "Option::is_none")]
+    pub fd_i: Option<f64>,
+    #[serde(rename = "fdO", skip_serializing_if = "Option::is_none")]
+    pub fd_o: Option<f64>,
+    /// 単色化：強さ（%）・色
+    #[serde(rename = "moS", skip_serializing_if = "Option::is_none")]
+    pub mo_s: Option<f64>,
+    #[serde(rename = "moC", skip_serializing_if = "Option::is_none")]
+    pub mo_c: Option<String>,
+    /// 画像・動画合成：素材の id・不透明度（%）・合成のしかた
+    #[serde(rename = "icM", skip_serializing_if = "Option::is_none")]
+    pub ic_m: Option<String>,
+    #[serde(rename = "icO", skip_serializing_if = "Option::is_none")]
+    pub ic_o: Option<f64>,
+    #[serde(rename = "icB", skip_serializing_if = "Option::is_none")]
+    pub ic_b: Option<String>,
 }
 
 /// 0/1 の印：数のほか、true/false・"1" でも受け取る（画面のチェックボックスの値）
