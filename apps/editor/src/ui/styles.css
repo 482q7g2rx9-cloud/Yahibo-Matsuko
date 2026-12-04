@@ -652,3 +652,5 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 /* エフェクトページ（両方を表示）：キーフレームの時刻・目盛りは出さず、行を上に詰める */
 .kfnoru .tch,.kfnoru .ru,.kfnoru .rl{display:none}
 .kfnoru [data-fxar],.kfnoru .hd:not(.tch){transform:translateY(-36px)}
+/* 見出しの幅を上のタイムラインと同じにして、横の位置をそろえる */
+.kfnoru .tl .hd{width:150px}.kfnoru .tl .ar{left:150px}

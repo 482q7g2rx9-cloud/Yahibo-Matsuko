@@ -115,6 +115,9 @@ function kfTimeline(c) {
   /* 見えている範囲（拡大・スクロール）：S.fxv = { z 拡大率（1 でクリップ全体）, o 左端（クリップの長さに対する割合） } */
   if (S.fxvC !== c.id) { S.fxv = { z: 1, o: 0 }; S.fxvC = c.id; S.fxvy = 0; }
   var ca = c.start, cb = cEnd(c), clen = Math.max(0.01, cb - ca), vw = fxView(), a = ca + vw.o * clen, len = clen / vw.z, b = a + len;
+  /* 両方を表示：上のタイムラインと同じ範囲・同じ目盛り（見えている横幅と、左のスクロール位置から） */
+  var SW = 0;
+  if (tlMode() === 'split') { var bd = document.querySelector('[data-tlwrap] [data-body]'), pps = S.pps || 10; SW = bd ? bd.clientWidth : 700; a = (bd ? bd.scrollLeft : S.tlx || 0) / pps; len = Math.max(0.01, SW / pps); b = a + len; }
   var pct = function (t) { return (t - a) / len * 100; };
   var oy = S.fxvy || 0, y = 36 - oy, hd = '<div class="hd tch" data-time="fx">' + tc(S.t.edit) + '</div>', ar = '', ru = '<div class="ru"></div>', props = kfPropsOf(c), cur = curProp(c);
   for (var i = 0; i <= 4; i++) ru += '<div class="rl" style="left:' + (i * 25) + '%">' + tc(a + len * i / 4) + '</div>';
@@ -142,7 +145,7 @@ function kfTimeline(c) {
   ar += '<div class="phl" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div><div class="phk" data-fxhead data-a="' + a + '" data-b="' + b + '" style="' + phs + '"></div>';
   /* 下のスクロールバー（つまみの幅が見えている割合） */
   var sb = vw.z > 1.0001 ? '<div class="fxsb" data-fxsb><i style="left:' + (vw.o * 100) + '%;width:' + (100 / vw.z) + '%"></i></div>' : '';
-  return '<div class="tl" data-fxtl data-h="' + tot + '" data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden">' + ru + ar + '</div>' + sb + '</div>';
+  return '<div class="tl" data-fxtl data-h="' + tot + '" data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden' + (SW ? ';right:auto;width:' + SW + 'px' : '') + '">' + ru + ar + '</div>' + sb + '</div>';
 }
 
 /* キーフレームの操作の列 */
@@ -177,6 +180,12 @@ function trackForm(c) {
 }
 
 /* 下の段：キーフレームのタイムライン（kf）・通常のタイムライン（tl）・両方を上下に（split）。右上のアイコンで切り替える */
+/** 上のタイムラインを動かしたとき（スクロール・拡大）：下のキーフレームを同じ範囲で描き直す */
+var KFR = 0;
+export function refreshKfSplit() {
+  if (S.page !== 'fx' || tlMode() !== 'split' || KFR) return;
+  KFR = requestAnimationFrame(function () { KFR = 0; var el = document.querySelector('.kfnoru [data-fxtl]'); if (el) el.outerHTML = kfTimeline(fxClip()); });
+}
 function tlMode() { return S.fxTl === 'tl' || S.fxTl === 'split' ? S.fxTl : 'kf'; }
 function tlModeBtns() {
   /* 素材の一覧の表示切り替え（リスト・グリッド）と同じ、枠でまとめたボタン */
