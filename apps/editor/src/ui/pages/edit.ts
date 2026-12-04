@@ -147,7 +147,7 @@ export function titleForm(c){return '<div style="display:flex;flex-direction:col
   ringRows(c)+
   '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div>'+
   '<div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="'+cLen(c).toFixed(1)+'" aria-label="長さ（秒）"></div>'+
-  '<div class="row" style="gap:8px;flex-wrap:wrap">'+btn('再生ヘッドへ移動','tToHead','','s')+(c.st!=='credit'&&c.st!=='q'&&c.st!=='sub'?btn('文字ごとに分ける','tSplit','','s'):'')+btn('削除','delSel','','s')+'</div></div>';}
+  '<div class="row" style="gap:8px;flex-wrap:wrap">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div></div>';}
 /* フォントの選択。アプリのフォント（同梱）と PC のフォント（titleStyles.ts の systemFonts）を分けて出す */
 function fontRow(c){var cur=c.font||'gothic',sys=systemFonts(),st=systemFontsState(),desk=!!HOST;
   var opt=function(id,name){return '<option value="'+h(id)+'"'+(cur===id?' selected':'')+'>'+h(name)+'</option>';};

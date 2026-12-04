@@ -971,7 +971,7 @@ function splitList$1(x, list, t) {
   }
   return made;
 }
-function splittable(p, t, list) {
+function splittable$1(p, t, list) {
   return list.filter((c) => !locked$1(p, c) && t > c.start + MIN_SPLIT && t < cEnd$1(c) - MIN_SPLIT);
 }
 function closeRange$1(p, tid, a, b) {
@@ -3673,6 +3673,11 @@ function runAt$1(c, i) {
   for (var k = 0; k < R2.length; k++) if (i >= R2[k].s && i < R2[k].e) return R2[k].st;
   return null;
 }
+function splittable(c) {
+  return !!c && c.type === "title" && c.st !== "shape" && c.st !== "credit" && c.st !== "q" && c.st !== "sub" && Array.from(String(c.label || "")).filter(function(ch) {
+    return ch.trim();
+  }).length >= 2;
+}
 function splitChars(c) {
   if (!c || c.type !== "title" || locked(c)) return toast("テロップを選んでください");
   if (c.st === "shape" || c.st === "credit" || c.st === "q" || c.st === "sub") return toast("このテロップは文字ごとに分けられません");
@@ -3708,11 +3713,13 @@ function splitChars(c) {
   ["kf", "runs", "kfRep", "id", "label", "x", "y", "scale", "rot", "op", "ls"].forEach(function(k2) {
     delete base[k2];
   });
+  var grp = uid("L");
   var made = list.map(function(q, n) {
     var dx = (q.x - W2 / 2) * sc, dy = (q.y - H / 2) * sc;
     var o = JSON.parse(JSON.stringify(base));
     o.id = uid("c");
     o.tr = tracks[n];
+    o.link = grp;
     o.label = q.ch;
     o.st = "center";
     o.align = "center";
@@ -3739,7 +3746,7 @@ function splitChars(c) {
     return o.id;
   });
   changed();
-  toast(made.length + " 個のテロップに分けました");
+  toast(made.length + " 文字に分けて、グループにしました");
 }
 var U$1 = null;
 var AV = null;
@@ -7868,11 +7875,17 @@ function onDown$1(e) {
     openEditor(c, document.querySelector("canvas[data-prog]") || cv, e);
     return;
   }
-  if (S.sel[0] !== c.id) {
-    S.sel = selIds(c.id);
+  if (S.sel.indexOf(c.id) < 0 || e.altKey && S.sel.length > 1) {
+    S.sel = selIds(c.id, e.altKey);
     draw();
   }
-  var x0 = propVal(c, "x"), y0 = propVal(c, "y"), sx = e.clientX, sy = e.clientY, moved = false;
+  var grp = S.sel.map(C).filter(function(x) {
+    return x && editable(x) && S.t.edit >= x.start - 1e-9 && S.t.edit < cEnd(x);
+  });
+  if (grp.indexOf(c) < 0) grp = [c];
+  var p0 = grp.map(function(x) {
+    return [propVal(x, "x"), propVal(x, "y")];
+  }), sx = e.clientX, sy = e.clientY, moved = false;
   var mv = function(ev) {
     var dx = ev.clientX - sx, dy = ev.clientY - sy;
     if (!moved) {
@@ -7885,8 +7898,23 @@ function onDown$1(e) {
       if (Math.abs(dx) > Math.abs(dy)) dy = 0;
       else dx = 0;
     }
-    setProp(c.id, "x", +(x0 + dx / f.bw * 100).toFixed(2));
-    setProp(c.id, "y", +(y0 + dy / f.bh * 100).toFixed(2));
+    if (grp.length < 2) {
+      setProp(c.id, "x", +(p0[0][0] + dx / f.bw * 100).toFixed(2));
+      setProp(c.id, "y", +(p0[0][1] + dy / f.bh * 100).toFixed(2));
+      return;
+    }
+    var mx = Math.round(dx / f.bw * 1e3) / 10, my = Math.round(dy / f.bh * 1e3) / 10;
+    grp.forEach(function(x, i) {
+      var nx = +(p0[i][0] + mx).toFixed(2), ny = +(p0[i][1] + my).toFixed(2);
+      if (x.kf && (x.kf.x && x.kf.x.length || x.kf.y && x.kf.y.length)) {
+        setProp(x.id, "x", nx);
+        setProp(x.id, "y", ny);
+      } else {
+        x.x = nx;
+        x.y = ny;
+      }
+    });
+    redrawProg();
   };
   var up = function() {
     removeEventListener("pointermove", mv);
@@ -9251,7 +9279,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:07"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:12"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9358,8 +9386,8 @@ function init$l() {
       delete c.xin;
       changed();
     },
-    tSplit: function() {
-      var c = primary();
+    tSplit: function(v) {
+      var c = v ? C(v) : primary();
       if (c) splitChars(c);
     },
     tSet: function(v) {
@@ -10555,7 +10583,7 @@ function titleForm(c) {
   }).join("") + '</span></div><div class="fg"><span>書体</span><span class="seg">' + btn("<b>B</b>", "tSet", "bold|1", "s" + (+c.bold ? " on" : ""), "太字") + btn('<i style="font-family:serif">I</i>', "tSet", "italic|1", "s" + (+c.italic ? " on" : ""), "斜体") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>' + (c.look && !presetById(c.lookId) ? '<option value="custom" selected>カスタム</option>' : "") + TITLE_PRESETS.map(function(p) {
     return '<option value="' + p.id + '"' + (c.look && c.lookId === p.id ? " selected" : "") + ">" + h(p.name) + "</option>";
-  }).join("") + "</select></div>" + ringRows(c) + '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px;flex-wrap:wrap">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + (c.st !== "credit" && c.st !== "q" && c.st !== "sub" ? btn("文字ごとに分ける", "tSplit", "", "s") : "") + btn("削除", "delSel", "", "s") + "</div></div>";
+  }).join("") + "</select></div>" + ringRows(c) + '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px;flex-wrap:wrap">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
 }
 function fontRow(c) {
   var cur = c.font || "gothic", sys = systemFonts(), st = systemFontsState(), desk = !!HOST;
@@ -10944,7 +10972,7 @@ function splitList(L, t) {
   return made;
 }
 function splitAt(t, ids) {
-  var L = splittable(P, t, ids && ids.length ? ids.map(C).filter(Boolean) : activeAt(t));
+  var L = splittable$1(P, t, ids && ids.length ? ids.map(C).filter(Boolean) : activeAt(t));
   if (!L.length) return toast("再生ヘッドの位置に、分割できるクリップがありません");
   mark();
   var made = splitList(L, t);
@@ -15159,7 +15187,7 @@ function init$6() {
         draw();
       }
       var many = S.sel.length > 1;
-      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-"].concat(c.type === "title" && c.st !== "credit" ? [["テンプレートを作成", "tplNew@" + c.id], "-"] : []).concat([[selClips().some(function(x) {
+      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-"].concat(c.type === "title" && c.st !== "credit" ? [["テンプレートを作成", "tplNew@" + c.id]].concat(splittable(c) ? [["文字ごとに分ける", "tSplit@" + c.id]] : []).concat(["-"]) : []).concat([[selClips().some(function(x) {
         return x.link;
       }) ? "リンク解除" : many ? "リンク" : "リンク（2つ以上選んでください）", "lnk", "Ctrl+L", "", !many && !selClips().some(function(x) {
         return x.link;
@@ -15741,7 +15769,7 @@ function kfItems() {
 }
 function monitorItems() {
   if (S.page === "cut") return [playItem(), "-", ["イン点を設定", "setIn"], ["アウト点を設定", "setOut"], "-", ["インサート", "cutIns"], ["上書き", "cutOvr"]];
-  var st = C(S.sel[0]), tpl = st && st.type === "title" && st.st !== "credit" && (S.page === "edit" || S.page === "fx") ? ["-", ["テンプレートを作成", "tplNew@" + st.id]] : [];
+  var st = C(S.sel[0]), tpl = st && st.type === "title" && st.st !== "credit" && (S.page === "edit" || S.page === "fx") ? ["-", ["テンプレートを作成", "tplNew@" + st.id]].concat(splittable(st) && !st.link ? [["文字ごとに分ける", "tSplit@" + st.id]] : []) : [];
   var fo = ["-", ["現在のフレームを画像で書き出す…", "frameOut"]];
   if (S.page === "fx") return [playItem(), "-"].concat(kfItems().slice(0, 3), tpl, fo);
   if (S.page === "edit") return [playItem(), "-", ["イン点を設定", "pin"], ["アウト点を設定", "pout"], ["イン・アウトを消去", "pclear", "", "", P.pin == null && P.pout == null], "-", ["テロップを追加", "addTitle"], ["図形を追加", "shapeAdd@rect"]].concat(tpl, fo);

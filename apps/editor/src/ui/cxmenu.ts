@@ -17,6 +17,7 @@ import { moveBefore, moveLast } from './deco';
 import { links, linksOfRow } from './scriptLink';
 import { RC } from './recorder';
 import { canPreview, openPlayer } from './mediaPlayer';
+import { splittable } from './titleSplit';
 
 var TXT = null;
 var UNDO = [['元に戻す', 'undo'], ['やり直し', 'redo']];
@@ -65,7 +66,7 @@ export function kfItems() {
 /** プレビュー */
 function monitorItems() {
   if (S.page === 'cut') return [playItem(), '-', ['イン点を設定', 'setIn'], ['アウト点を設定', 'setOut'], '-', ['インサート', 'cutIns'], ['上書き', 'cutOvr']];
-  var st = C(S.sel[0]), tpl = st && st.type === 'title' && st.st !== 'credit' && (S.page === 'edit' || S.page === 'fx') ? ['-', ['テンプレートを作成', 'tplNew@' + st.id]] : [];
+  var st = C(S.sel[0]), tpl = st && st.type === 'title' && st.st !== 'credit' && (S.page === 'edit' || S.page === 'fx') ? ['-', ['テンプレートを作成', 'tplNew@' + st.id]].concat(splittable(st) && !st.link ? [['文字ごとに分ける', 'tSplit@' + st.id]] : []) : [];
   var fo = ['-', ['現在のフレームを画像で書き出す…', 'frameOut']];
   if (S.page === 'fx') return [playItem(), '-'].concat(kfItems().slice(0, 3), tpl, fo);
   if (S.page === 'edit') return [playItem(), '-', ['イン点を設定', 'pin'], ['アウト点を設定', 'pout'], ['イン・アウトを消去', 'pclear', '', '', P.pin == null && P.pout == null], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect']].concat(tpl, fo);

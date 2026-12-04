@@ -34,6 +34,9 @@ function charCenters(c, W, H) {
 /** 文字の一部だけの見た目（runs）のうち、i 文字目（改行を含む位置）のもの */
 function runAt(c, i) { var R = c.runs || []; for (var k = 0; k < R.length; k++) if (i >= R[k].s && i < R[k].e) return R[k].st; return null; }
 
+/** 文字ごとに分けられるテロップか（図形・クレジット・質問・字幕は分けない） */
+export function splittable(c) { return !!c && c.type === 'title' && c.st !== 'shape' && c.st !== 'credit' && c.st !== 'q' && c.st !== 'sub' && Array.from(String(c.label || '')).filter(function (ch) { return ch.trim(); }).length >= 2; }
+
 export function splitChars(c) {
   if (!c || c.type !== 'title' || locked(c)) return toast('テロップを選んでください');
   if (c.st === 'shape' || c.st === 'credit' || c.st === 'q' || c.st === 'sub') return toast('このテロップは文字ごとに分けられません');
@@ -56,10 +59,12 @@ export function splitChars(c) {
   while (tracks.length < list.length) tracks.push(addTrack('v').id);
   var base = JSON.parse(JSON.stringify(c));
   ['kf', 'runs', 'kfRep', 'id', 'label', 'x', 'y', 'scale', 'rot', 'op', 'ls'].forEach(function (k2) { delete base[k2]; });
+  /* 分けた文字は 1 つのグループ（リンク）にする：タイムラインでもプレビューでも一緒に選び、一緒に動く。Alt を押しながらなら 1 文字だけ */
+  var grp = uid('L');
   var made = list.map(function (q, n) {
     var dx = (q.x - W / 2) * sc, dy = (q.y - H / 2) * sc;
     var o = JSON.parse(JSON.stringify(base));
-    o.id = uid('c'); o.tr = tracks[n]; o.label = q.ch; o.st = 'center'; o.align = 'center';
+    o.id = uid('c'); o.tr = tracks[n]; o.link = grp; o.label = q.ch; o.st = 'center'; o.align = 'center';
     o.x = +(ox + (dx * ca - dy * sa) / W * 100).toFixed(2); o.y = +(oy + (dx * sa + dy * ca) / H * 100).toFixed(2);
     if (sc !== 1) o.scale = +(sc * 100).toFixed(1); if (rot) o.rot = +rot.toFixed(2); if (op !== 100) o.op = +op.toFixed(1);
     /* 文字の一部だけの見た目は、その文字のテロップの見た目にする */
@@ -75,5 +80,5 @@ export function splitChars(c) {
   P.clips.splice(P.clips.indexOf(c), 1);
   made.forEach(function (o) { P.clips.push(o); });
   S.sel = made.map(function (o) { return o.id; });
-  changed(); toast(made.length + ' 個のテロップに分けました');
+  changed(); toast(made.length + ' 文字に分けて、グループにしました');
 }

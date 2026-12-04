@@ -173,7 +173,7 @@ ACT={
   binAdd:function(){addBin();},binRen:function(v){S.binEdit=v;S.bin='b:'+v;draw();focusBinName();},binDel:function(v){deleteBin(v);},
   aview:function(v){S.aview=v;saveAview();draw();},
   trApply:function(v){applyTransition(v);},trDel:function(v){var c=C(v);if(!c||!c.xin)return;mark();delete c.xin;changed();},
-  tSplit:function(){var c=primary();if(c)splitChars(c);},
+  tSplit:function(v){var c=v?C(v):primary();if(c)splitChars(c);},
   tSet:function(v){var i=v.indexOf('|'),k=v.slice(0,i),x=v.slice(i+1),L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&!locked(c);});if(!L.length)return;mark();/* 太字・斜体は押すたびに切り替える（選んだテロップのうち 1 つでも付いていなければ、全部に付ける） */
     if(k==='bold'||k==='italic'){var on=!L.every(function(c){return +c[k];});L.forEach(function(c){if(on)c[k]=1;else delete c[k];});changed();return;}
     L.forEach(function(c){c[k]=k==='weight'?+x:x;});changed();},
