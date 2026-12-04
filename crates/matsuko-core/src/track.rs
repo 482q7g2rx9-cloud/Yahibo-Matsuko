@@ -9,6 +9,70 @@
 /// 1 フレームの結果：四角の中心（画素）。見失ったら、そのフレームから先は返さない
 pub type Point = (f64, f64);
 
+/// 1 フレームの結果（大きさ・向きも）：中心（画素）、最初の大きさに対する倍率、最初の向きからの回転（ラジアン）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    pub x: f64,
+    pub y: f64,
+    pub s: f64,
+    pub a: f64,
+}
+
+/// 小さな絵 1 つの結果：物の中での位置（最初の大きさ・向き）、見つけた位置、似ている度合い
+type Obs = ((f64, f64), (f64, f64), f64);
+
+/// 中心 (cx, cy)、倍率 s、回転 a で、tw×th の格子に絵を取り出す（双線形。外は端の色）
+#[allow(clippy::too_many_arguments)]
+fn sample(
+    f: &[u8],
+    w: usize,
+    h: usize,
+    tw: usize,
+    th: usize,
+    cx: f64,
+    cy: f64,
+    s: f64,
+    a: f64,
+) -> Vec<f64> {
+    let (ca, sa) = (a.cos() * s, a.sin() * s);
+    let px = |x: i64, y: i64| {
+        f[y.clamp(0, h as i64 - 1) as usize * w + x.clamp(0, w as i64 - 1) as usize] as f64
+    };
+    let mut v = Vec::with_capacity(tw * th);
+    for yy in 0..th {
+        for xx in 0..tw {
+            let (dx, dy) = (
+                xx as f64 + 0.5 - tw as f64 / 2.0,
+                yy as f64 + 0.5 - th as f64 / 2.0,
+            );
+            let (x, y) = (cx + dx * ca - dy * sa - 0.5, cy + dx * sa + dy * ca - 0.5);
+            let (x0, y0) = (x.floor(), y.floor());
+            let (fx, fy) = (x - x0, y - y0);
+            let (x0, y0) = (x0 as i64, y0 as i64);
+            let top = px(x0, y0) * (1.0 - fx) + px(x0 + 1, y0) * fx;
+            let bot = px(x0, y0 + 1) * (1.0 - fx) + px(x0 + 1, y0 + 1) * fx;
+            v.push(top * (1.0 - fy) + bot * fy);
+        }
+    }
+    v
+}
+/// 正規化相互相関（-1〜1）
+fn ncc(a: &[f64], b: &[f64]) -> f64 {
+    let n = a.len() as f64;
+    let (ma, mb) = (a.iter().sum::<f64>() / n, b.iter().sum::<f64>() / n);
+    let (mut c, mut va, mut vb) = (0.0, 0.0, 0.0);
+    for (x, y) in a.iter().zip(b) {
+        let (p, q) = (x - ma, y - mb);
+        c += p * q;
+        va += p * p;
+        vb += q * q;
+    }
+    if va < 1e-9 || vb < 1e-9 {
+        return -1.0;
+    }
+    c / (va * vb).sqrt()
+}
+
 /// 見失ったとみなす、似ている度合い
 pub const LOST: f64 = 0.35;
 
@@ -48,8 +112,24 @@ pub fn track(
     w: usize,
     h: usize,
     init: (f64, f64, f64, f64),
-    mut progress: impl FnMut(usize) -> bool,
+    progress: impl FnMut(usize) -> bool,
 ) -> Vec<Point> {
+    track_pose(frames, w, h, init, false, progress)
+        .into_iter()
+        .map(|p| (p.x, p.y))
+        .collect()
+}
+
+/// 追う（pose：大きさ・向きも追う）。位置は四角の絵を近くで探し、そのあと最初の絵と比べて、
+/// 少し大きく・小さく・回したもののうち、はっきり似ているほうへ倍率と回転を寄せる
+pub fn track_pose(
+    frames: &[Vec<u8>],
+    w: usize,
+    h: usize,
+    init: (f64, f64, f64, f64),
+    pose: bool,
+    mut progress: impl FnMut(usize) -> bool,
+) -> Vec<Pose> {
     let tw = (init.2.round() as usize).clamp(6, w.saturating_sub(2).max(6));
     let th = (init.3.round() as usize).clamp(6, h.saturating_sub(2).max(6));
     if frames.is_empty() || tw >= w || th >= h {
@@ -76,7 +156,29 @@ pub fn track(
     let (mut px, mut py) = (clampx(init.0), clampy(init.1));
     let mut tmpl = patch(&frames[0], px, py);
     let mut tn = center0(&mut tmpl);
-    let mut out = vec![(px as f64 + tw as f64 / 2.0, py as f64 + th as f64 / 2.0)];
+    let c0 = (px as f64 + tw as f64 / 2.0, py as f64 + th as f64 / 2.0);
+    // 大きさ・向き：四角の中の 3×3 の小さな絵を、前のフレームから追い、その動きに相似変換（倍率・回転）を当てはめる
+    let pw = (tw.min(th) / 3).max(6);
+    let offs: Vec<(f64, f64)> = [-1.0, 0.0, 1.0]
+        .iter()
+        .flat_map(|oy| [-1.0, 0.0, 1.0].map(|ox| (ox * tw as f64 * 0.3, oy * th as f64 * 0.3)))
+        .collect();
+    let (mut sc, mut an) = (1.0f64, 0.0f64);
+    let ref0 = sample(&frames[0], w, h, tw, th, c0.0, c0.1, 1.0, 0.0);
+    // 小さな絵の、前のフレームでの中心と、その絵
+    let mut subs: Vec<(f64, f64, Vec<f64>)> = offs
+        .iter()
+        .map(|o| {
+            let (x, y) = (c0.0 + o.0, c0.1 + o.1);
+            (x, y, sample(&frames[0], w, h, pw, pw, x, y, 1.0, 0.0))
+        })
+        .collect();
+    let mut out = vec![Pose {
+        x: c0.0,
+        y: c0.1,
+        s: 1.0,
+        a: 0.0,
+    }];
     let r = ((tw.max(th) as f64 * 0.6).round() as i64).clamp(8, 48);
     for (k, f) in frames.iter().enumerate().skip(1) {
         if !progress(k) {
@@ -126,7 +228,8 @@ pub fn track(
         look(2, r, px, py, &mut best, &mut bx, &mut by);
         let (cx, cy) = (bx, by);
         look(1, 2, cx, cy, &mut best, &mut bx, &mut by);
-        if best < LOST {
+        // 大きさ・向きも追うときは、見失ったかを下で（今の倍率・回転の絵で）決める
+        if best < LOST && !pose {
             break;
         }
         // 1 画素より細かい位置（放物線）
@@ -148,10 +251,149 @@ pub fn track(
         } else {
             0.0
         };
-        out.push((
+        let (cx, cy) = (
             bx as f64 + fx + tw as f64 / 2.0,
             by as f64 + fy + th as f64 / 2.0,
-        ));
+        );
+        if pose {
+            // 小さな絵を、前の位置＋全体の動きの近く（±6 画素）で探す
+            // 動きの見込み：前の 2 フレームの動きをそのまま続ける（まっすぐな四角の探し方は、回るとずれるため使わない）
+            let nl = out.len();
+            let (mx, my) = if nl >= 2 {
+                (out[nl - 1].x - out[nl - 2].x, out[nl - 1].y - out[nl - 2].y)
+            } else {
+                (cx - out[0].x, cy - out[0].y)
+            };
+            let mut obs: Vec<Obs> = vec![];
+            for (k2, sb) in subs.iter().enumerate() {
+                let (gx, gy) = (sb.0 + mx, sb.1 + my);
+                let (mut bv, mut bp) = (-2.0, (gx, gy));
+                for dy in -6..=6 {
+                    for dx in -6..=6 {
+                        let (x, y) = (gx + dx as f64, gy + dy as f64);
+                        let v = ncc(&sample(f, w, h, pw, pw, x, y, 1.0, 0.0), &sb.2);
+                        if v > bv {
+                            bv = v;
+                            bp = (x, y);
+                        }
+                    }
+                }
+                // 1 画素より細かい位置（放物線）
+                let sc3 = |x: f64, y: f64| ncc(&sample(f, w, h, pw, pw, x, y, 1.0, 0.0), &sb.2);
+                let par = |a: f64, b: f64, c: f64| {
+                    let d = a - 2.0 * b + c;
+                    if d.abs() < 1e-9 {
+                        0.0
+                    } else {
+                        (0.5 * (a - c) / d).clamp(-0.5, 0.5)
+                    }
+                };
+                let fx = par(sc3(bp.0 - 1.0, bp.1), bv, sc3(bp.0 + 1.0, bp.1));
+                let fy = par(sc3(bp.0, bp.1 - 1.0), bv, sc3(bp.0, bp.1 + 1.0));
+                // 物の中での位置（最初の大きさ・向きのとき）と、見つけた位置
+                obs.push((offs[k2], (bp.0 + fx, bp.1 + fy), bv));
+            }
+            // 似ているものだけで、相似変換を当てはめる（外れたものを除いてもう一度）
+            let fit = |use_: &[bool]| -> Option<(f64, f64, f64, f64)> {
+                let pts: Vec<_> = obs
+                    .iter()
+                    .zip(use_)
+                    .filter(|(o, u)| **u && o.2 > 0.5)
+                    .map(|(o, _)| *o)
+                    .collect();
+                if pts.len() < 3 {
+                    return None;
+                }
+                let n2 = pts.len() as f64;
+                let (ox, oy) = (
+                    pts.iter().map(|p| p.0 .0).sum::<f64>() / n2,
+                    pts.iter().map(|p| p.0 .1).sum::<f64>() / n2,
+                );
+                let (qx, qy) = (
+                    pts.iter().map(|p| p.1 .0).sum::<f64>() / n2,
+                    pts.iter().map(|p| p.1 .1).sum::<f64>() / n2,
+                );
+                let (mut a1, mut b1, mut d1) = (0.0, 0.0, 0.0);
+                for p in &pts {
+                    let (u, v) = (p.0 .0 - ox, p.0 .1 - oy);
+                    let (x, y) = (p.1 .0 - qx, p.1 .1 - qy);
+                    a1 += u * x + v * y;
+                    b1 += u * y - v * x;
+                    d1 += u * u + v * v;
+                }
+                if d1 < 1e-9 {
+                    return None;
+                }
+                Some((
+                    a1 / d1,
+                    b1 / d1,
+                    qx - (a1 * ox - b1 * oy) / d1,
+                    qy - (b1 * ox + a1 * oy) / d1,
+                ))
+            };
+            let mut use_ = vec![true; obs.len()];
+            // 当てはめた変換での物の中心（求まらなければ、四角を探した位置）
+            let mut fc: Option<(f64, f64)> = None;
+            if let Some((a1, b1, tx, ty)) = fit(&use_) {
+                let res: Vec<f64> = obs
+                    .iter()
+                    .map(|o| {
+                        let (x, y) = (
+                            tx + a1 * o.0 .0 - b1 * o.0 .1,
+                            ty + b1 * o.0 .0 + a1 * o.0 .1,
+                        );
+                        ((x - o.1 .0).powi(2) + (y - o.1 .1).powi(2)).sqrt()
+                    })
+                    .collect();
+                let mut sr = res.clone();
+                sr.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let med = sr[sr.len() / 2].max(0.5);
+                for (u, r) in use_.iter_mut().zip(&res) {
+                    *u = *r <= med * 2.5;
+                }
+                if let Some((a1, b1, tx2, ty2)) = fit(&use_) {
+                    let (s2, a2) = ((a1 * a1 + b1 * b1).sqrt(), b1.atan2(a1));
+                    // 急な変化は信じない（1 フレームで 15%・10 度まで）
+                    if (s2 / sc - 1.0).abs() < 0.15
+                        && ((a2 - an + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI)
+                            - std::f64::consts::PI)
+                            .abs()
+                            < 0.17
+                    {
+                        sc = s2.clamp(0.2, 5.0);
+                        an = a2;
+                        fc = Some((tx2, ty2));
+                    }
+                }
+            }
+            let (cx, cy) = fc.unwrap_or((cx, cy));
+            let q = ncc(&sample(f, w, h, tw, th, cx, cy, sc, an), &ref0);
+            if q < LOST {
+                break;
+            }
+            px = clampx(cx - tw as f64 / 2.0);
+            py = clampy(cy - th as f64 / 2.0);
+            // 小さな絵を今のフレームのものにする（今の倍率・回転での置き場所に置き直す）
+            let (ca, sa) = (an.cos() * sc, an.sin() * sc);
+            for (k2, sb) in subs.iter_mut().enumerate() {
+                let o = offs[k2];
+                let (x, y) = (cx + o.0 * ca - o.1 * sa, cy + o.0 * sa + o.1 * ca);
+                *sb = (x, y, sample(f, w, h, pw, pw, x, y, 1.0, 0.0));
+            }
+            out.push(Pose {
+                x: cx,
+                y: cy,
+                s: sc,
+                a: an,
+            });
+            continue;
+        }
+        out.push(Pose {
+            x: cx,
+            y: cy,
+            s: sc,
+            a: an,
+        });
         // よく似ていれば、テンプレートを今の絵に少し寄せる
         if best > 0.8 {
             let mut cur = patch(f, bx, by);
@@ -205,6 +447,59 @@ mod tests {
                 "{k}: {p:?} / {want:?}"
             );
         }
+    }
+
+    /// 大きくなりながら回る模様：倍率と回転を追う
+    #[test]
+    fn follows_scale_and_rotation() {
+        let (w, h) = (200, 160);
+        let (cx, cy) = (100.0, 80.0);
+        let draw = |s: f64, a: f64| -> Vec<u8> {
+            let mut f = vec![0u8; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    // 中心からの位置を、回転・倍率を戻した模様の座標にする
+                    let (dx, dy) = ((x as f64 - cx) / s, (y as f64 - cy) / s);
+                    let (u, v) = (dx * a.cos() + dy * a.sin(), -dx * a.sin() + dy * a.cos());
+                    let mut val = 50.0 + 10.0 * ((x as f64) * 0.07).sin();
+                    if u.abs() < 20.0 && v.abs() < 20.0 {
+                        // 繰り返しのない、ブロック状の模様
+                        let (bu, bv) = (
+                            ((u + 20.0) / 4.0).floor() as i64,
+                            ((v + 20.0) / 4.0).floor() as i64,
+                        );
+                        let hsh = ((bu * 73_856_093) ^ (bv * 19_349_663)).rem_euclid(1000) as f64;
+                        val = 40.0 + hsh * 0.18;
+                    }
+                    f[y * w + x] = val.clamp(0.0, 255.0) as u8;
+                }
+            }
+            f
+        };
+        let n = 25;
+        let frames: Vec<Vec<u8>> = (0..n)
+            .map(|k| draw(1.0 + 0.012 * k as f64, (1.2 * k as f64).to_radians()))
+            .collect();
+        let ps = track_pose(
+            &frames,
+            w,
+            h,
+            (cx - 20.0, cy - 20.0, 40.0, 40.0),
+            true,
+            |_| true,
+        );
+        assert_eq!(ps.len(), n);
+        let last = ps[n - 1];
+        let (ws, wa) = (
+            1.0 + 0.012 * (n - 1) as f64,
+            (1.2 * (n - 1) as f64).to_radians(),
+        );
+        assert!((last.s - ws).abs() < 0.06, "倍率 {} / {ws}", last.s);
+        assert!((last.a - wa).abs() < 0.08, "回転 {} / {wa}", last.a);
+        assert!(
+            (last.x - cx).abs() < 2.0 && (last.y - cy).abs() < 2.0,
+            "{last:?}"
+        );
     }
 
     /// 消えたら止める

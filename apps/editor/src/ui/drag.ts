@@ -164,6 +164,8 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='kfRep'){var rc=fxClip();if(rc){mark();var rv=parseFloat(e.target.value);if(rv>0)rc.kfRep=Math.round(rv*1000)/1000;else delete rc.kfRep;changed();}}
   else if(k==='recDev'){RC.dev=e.target.value;}
   else if(k==='ccPreset'){if(e.target.value)colorPreset(e.target.dataset.cid,e.target.value);}
+  else if(k==='trPose'){S.trPose=e.target.checked;}
+  else if(k==='trFollowPose'){S.trFollowPose=e.target.checked;}
   else if(k==='trk'){var to=S.sel.map(C).filter(function(x){return x&&x.type==='trans';})[0];if(to){mark();to.tk=e.target.value;changed();return;}var tc=selClipXin();if(tc){mark();tc.xin.k=e.target.value;changed();}}
   else if(k==='tfontname'){var tn=selTitle(),fn=e.target.value.replace(/["\\]/g,'').trim();if(tn&&fn){mark();tn.font=SYS_PREFIX+fn;changed();}}
   else if(k==='tst'||k==='tsz'||k==='tstart'||k==='tdur'){var ti=k==='tstart'||k==='tdur'?selTimed():selTitle();if(ti){mark();if(k==='tst')ti.st=e.target.value;else if(k==='tsz')ti.sz=e.target.value;else if(k==='tstart')ti.start=Math.max(0,+e.target.value||0);else ti.out=ti.in+Math.max(ti.type==='trans'?0.1:0.5,+e.target.value||0.5);var sk={};sk[ti.id]=1;carve(ti.tr,ti.start,cEnd(ti),sk);changed();}}

@@ -2462,3 +2462,141 @@ fn more_effects() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// 調整レイヤーの形のある範囲（楕円・回転）：中だけモザイクが掛かる（外は細かい市松模様のまま）
+#[test]
+fn shaped_adjustment_range() {
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-shape", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("ck.png");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=640x360,format=gray,geq=lum='255*mod(floor(X/2)+floor(Y/2),2)'",
+            "-frames:v",
+            "1",
+            &img.to_string_lossy(),
+        ],
+    );
+    let run = |adj: Clip, name: &str| -> PathBuf {
+        let project = Project {
+            v: 2,
+            media: vec![Media {
+                id: "a".into(),
+                n: "a".into(),
+                k: "画像".into(),
+                file: 1,
+                path: Some(img.to_string_lossy().into_owned()),
+                ..Default::default()
+            }],
+            tracks: vec![
+                Track {
+                    id: "V2".into(),
+                    kind: TrackKind::Video,
+                    h: 40.0,
+                    ..Default::default()
+                },
+                Track {
+                    id: "V1".into(),
+                    kind: TrackKind::Video,
+                    h: 40.0,
+                    ..Default::default()
+                },
+            ],
+            clips: vec![
+                Clip {
+                    id: "c".into(),
+                    tr: "V1".into(),
+                    kind: ClipType::Media,
+                    m: Some("a".into()),
+                    src_out: 1.0,
+                    ..Default::default()
+                },
+                Clip {
+                    id: "j".into(),
+                    tr: "V2".into(),
+                    kind: ClipType::Adj,
+                    src_out: 1.0,
+                    fx_mosaic: Some(32.0),
+                    ..adj
+                },
+            ],
+            ..Default::default()
+        };
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &settings(0.0, 1.0),
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap();
+        out
+    };
+    // 1 画素の明るさ（市松模様のままなら 0 か 255 に近い、モザイクなら真ん中くらい）
+    let flat = |out: &Path, x: u32, y: u32| -> bool {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("format=gray,crop=1:1:{x}:{y}"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "gray",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        (70..186).contains(&o.stdout[0])
+    };
+    // 楕円（幅・高さ 40%）：中心と横の端の近くは中、斜め（四角なら中）は外
+    let e = run(
+        Clip {
+            mask_w: Some(40.0),
+            mask_h: Some(40.0),
+            mask_s: Some("ellipse".into()),
+            ..Default::default()
+        },
+        "e.mp4",
+    );
+    assert!(flat(&e, 320, 180) && flat(&e, 320 + 110, 180), "楕円の中");
+    assert!(!flat(&e, 320 + 100, 180 + 56), "楕円の外（斜め）");
+    let r = run(
+        Clip {
+            mask_w: Some(40.0),
+            mask_h: Some(40.0),
+            mask_s: Some("rect".into()),
+            ..Default::default()
+        },
+        "r.mp4",
+    );
+    assert!(flat(&r, 320 + 100, 180 + 56), "四角なら斜めも中");
+    // 横長の四角（幅 60%・高さ 10%）を 90 度回す：縦の線の上が中、横の線の上は外
+    let t = run(
+        Clip {
+            mask_w: Some(60.0),
+            mask_h: Some(10.0),
+            rot: Some(90.0),
+            ..Default::default()
+        },
+        "t.mp4",
+    );
+    assert!(flat(&t, 320, 180 + 72), "回した四角の中");
+    assert!(!flat(&t, 320 + 120, 180), "回した四角の外");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -183,7 +183,8 @@ function strokeRows(c){var t=sv(c,'spStT'),imgs=P.media.filter(function(m){retur
      t==='image'?'<div class="fg"><span>画像</span><select class="inp" data-in="fxSel" data-cid="'+c.id+'" data-k="spStImg" aria-label="ストロークの画像">'+opt('','（選ぶ）',sv(c,'spStImg'))+imgs.map(function(m){return opt(m.id,m.n,sv(c,'spStImg'));}).join('')+'</select></div>'+(imgs.length?'':'<div class="mu" style="padding:2px 0 6px">画像の素材がありません</div>'):
      colorRow('ストロークの色',c,'spStroke'));}
 /* 調整レイヤーの範囲：幅・高さ（画面に対する %）と中心の位置（キーフレームで動かせる） */
-export function maskForm(c){return numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y');}
+export function maskForm(c){return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="'+c.id+'" data-k="maskS" aria-label="範囲の形">'+[['rect','四角'],['ellipse','楕円']].map(function(x){return '<option value="'+x[0]+'"'+((c.maskS||'rect')===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div>'+
+  numRow('幅',c,'maskW')+numRow('高さ',c,'maskH')+numRow('位置 X',c,'x')+numRow('位置 Y',c,'y')+numRow('回転',c,'rot')+numRow('境界のぼかし',c,'maskF');}
 /* スタイル（deco.ts）の欄：色・選択・チェックの行 */
 export function colorRow(label,c,key){var cv=c[key]!=null?c[key]:dv(c,key)!=null?dv(c,key):sv(c,key);
   /* 押すと独自の色選びメニュー（colorPicker.ts）が開く */
@@ -258,7 +259,7 @@ PROPS={fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,ste
   ccExp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccCon:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccSat:{min:-100,max:100,step:1,unit:'',def:0,dec:0},
   ccTemp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccTint:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccGam:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccLutAmt:{min:0,max:100,step:1,unit:'%',def:100,dec:0},
   fxBlur:{min:0,max:40,step:0.5,unit:'px',def:0,dec:1},fxMosaic:{min:0,max:120,step:1,unit:'px',def:0,dec:0},fxVig:{min:0,max:100,step:1,unit:'',def:0,dec:0},
-  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},
+  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},maskF:{min:0,max:200,step:1,unit:'px',def:0,dec:0},
   bdW:{min:0,max:60,step:0.5,unit:'px',def:0,dec:1},shOp:{min:0,max:100,step:1,unit:'%',def:0,dec:0},shX:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shY:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shB:{min:0,max:100,step:1,unit:'px',def:16,dec:0},
   cpL:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpR:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpT:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpB:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},
   mkX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkW:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkH:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkF:{min:0,max:200,step:1,unit:'px',def:20,dec:0},

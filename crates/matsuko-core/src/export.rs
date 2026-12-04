@@ -468,7 +468,14 @@ fn stack(
                         continue;
                     }
                     let (mw, mh) = (c.mask_w.unwrap_or(100.0), c.mask_h.unwrap_or(100.0));
-                    if mw < 100.0 || mh < 100.0 {
+                    if (mw < 100.0 || mh < 100.0) && adj_shaped(c) {
+                        // 形のある範囲（楕円・回転・境界のぼかし・大きさのキーフレーム）：全体に掛けてから、範囲の形の透明度で重ねる（画面の engine.ts の adjust と同じ式）
+                        let off = c.src_in + ta - c.start;
+                        let a = adj_alpha(c, off, h);
+                        graph.push(format!(
+                            "[{cur}]split[m{k}a][m{k}b];[m{k}b]null{fx},format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*({a})'[m{k}c];[m{k}a][m{k}c]overlay=x=0:y=0:format=auto[{next}]"
+                        ));
+                    } else if mw < 100.0 || mh < 100.0 {
                         let even = |v: f64, max: u32| ((v / 2.0).round() as u32 * 2).clamp(2, max);
                         let (bw, bh) = (
                             even(w as f64 * mw / 100.0, w),
@@ -1314,6 +1321,40 @@ fn units_chain(
 
 /// 画像ループ：絵を 1/枚数 に縮めて（枚数＋1）×（枚数＋1）に敷き詰め、ずらしの分だけ回した位置から元の大きさに切り出す。
 /// 端数で大きさがずれないよう、元の絵の大きさ（透明な絵）に合わせて置く（画面の geoUnit と同じ並べ方）
+/// 調整レイヤーの範囲に形があるか（画面の adjShaped と同じ）
+pub fn adj_shaped(c: &Clip) -> bool {
+    let has = |k: &str| c.kf_of(k).is_some_and(|l| !l.is_empty());
+    c.mask_s.as_deref() == Some("ellipse")
+        || c.mask_f.unwrap_or(0.0) > 0.0
+        || c.rot.unwrap_or(0.0) != 0.0
+        || has("rot")
+        || has("maskW")
+        || has("maskH")
+}
+
+/// 範囲の形の透明度（0〜1）の geq の式。中心 x・y、幅・高さ（%）、回転（度）はキーフレームで動く。
+/// 境目からの距離 d に対して clip(0.5 - d / ぼかし, 0, 1)
+fn adj_alpha(c: &Clip, off: f64, h: u32) -> String {
+    let e = |k: &str, fixed: f64| {
+        crate::keyframes::expr(c.kf_of(k), fixed, off, c.kf_rep).replace("(t+", "(T+")
+    };
+    let (ex, ey) = (e("x", c.x.unwrap_or(0.0)), e("y", c.y.unwrap_or(0.0)));
+    let (mw, mh) = (
+        e("maskW", c.mask_w.unwrap_or(100.0)),
+        e("maskH", c.mask_h.unwrap_or(100.0)),
+    );
+    let r = e("rot", c.rot.unwrap_or(0.0));
+    let f = (c.mask_f.unwrap_or(0.0) * h as f64 / 1080.0).max(1.0);
+    let d = if c.mask_s.as_deref() == Some("ellipse") {
+        "(sqrt(ld(3)*ld(3)/(ld(5)*ld(5))+ld(4)*ld(4)/(ld(6)*ld(6)))-1)*min(ld(5),ld(6))"
+    } else {
+        "max(abs(ld(3))-ld(5),abs(ld(4))-ld(6))"
+    };
+    format!(
+        "st(0,({r})*PI/180);st(1,X+0.5-(W/2+({ex})*W/100));st(2,Y+0.5-(H/2+({ey})*H/100));st(5,max(0.5,({mw})*W/200));st(6,max(0.5,({mh})*H/200));st(3,ld(1)*cos(ld(0))+ld(2)*sin(ld(0)));st(4,-ld(1)*sin(ld(0))+ld(2)*cos(ld(0)));clip(0.5-({d})/{f:.4},0,1)"
+    )
+}
+
 /// #rrggbb → (r, g, b)
 fn hex3(v: Option<&str>, def: (u8, u8, u8)) -> (u8, u8, u8) {
     let h = v.unwrap_or("").trim_start_matches('#');

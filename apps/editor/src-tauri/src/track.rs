@@ -38,6 +38,9 @@ pub struct TrackReq {
     fps: f64,
     /// 絵の幅 ÷ 高さ
     ar: f64,
+    /// 大きさ・向きも追う（図形で追従）
+    #[serde(default)]
+    pose: bool,
 }
 
 fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
@@ -166,7 +169,7 @@ fn run(
         bx[3] * ah as f64,
     );
     let mut last = std::time::Instant::now();
-    let pts = matsuko_core::track::track(&frames, AW, ah, init, |k| {
+    let pts = matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, |k| {
         if last.elapsed().as_millis() > 150 {
             last = std::time::Instant::now();
             emit(
@@ -195,14 +198,17 @@ fn run(
             a + k as f64 / fps
         }
     };
-    let list: Vec<[f64; 3]> = pts
+    // [素材の秒, 中心の横・縦（割合）, 最初の大きさに対する倍率, 最初の向きからの回転（度。時計回り）]
+    let list: Vec<[f64; 5]> = pts
         .iter()
         .enumerate()
         .map(|(k, p)| {
             [
                 (sec(k) * 1e4).round() / 1e4,
-                p.0 / AW as f64,
-                p.1 / ah as f64,
+                p.x / AW as f64,
+                p.y / ah as f64,
+                (p.s * 1e4).round() / 1e4,
+                (p.a.to_degrees() * 100.0).round() / 100.0,
             ]
         })
         .collect();

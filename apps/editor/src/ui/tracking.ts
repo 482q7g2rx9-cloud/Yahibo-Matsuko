@@ -39,13 +39,16 @@ export function fromCanvas(c, t, x, y, W, H) {
   var d = srcDims(c), s0 = Math.min(W / d[0], H / d[1]), sc = Math.max(0.001, valueAt(c, 'scale', t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
   return [(x - (W / 2 + valueAt(c, 'x', t) / 100 * W)) / dw + 0.5, (y - (H / 2 + valueAt(c, 'y', t) / 100 * H)) / dh + 0.5];
 }
-/** 素材の秒 s のときの追跡の中心（範囲の外なら null） */
+/** 素材の秒 s のときの追跡：[中心の横, 縦（割合）, 倍率, 回転（度）]（範囲の外なら null）。点は [秒, 横, 縦, 倍率, 回転]（古い結果は倍率・回転なし） */
+function pv(q) { return [q[1], q[2], q[3] != null ? q[3] : 1, q[4] != null ? q[4] : 0]; }
 export function trackAt(c, s) {
   var L = c.track && c.track.pts; if (!L || !L.length) return null;
   if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
-  for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) { var a = L[i], b = L[i + 1], k = b[0] > a[0] ? (s - a[0]) / (b[0] - a[0]) : 0; return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
-  return [L[L.length - 1][1], L[L.length - 1][2]];
+  for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) { var a = pv(L[i]), b = pv(L[i + 1]), k = L[i + 1][0] > L[i][0] ? (s - L[i][0]) / (L[i + 1][0] - L[i][0]) : 0; return a.map(function (v, j) { return v + (b[j] - v) * k; }); }
+  return pv(L[L.length - 1]);
 }
+/** 追う形：rect（四角）・ellipse（楕円） */
+export function trShape(c) { return (c && c.track && c.track.shape) || S.trShape || 'rect'; }
 export function isVideoClip(c) { var m = c && c.type === 'media' && M(c.m); return !!(m && m.k === '映像' && m.path); }
 
 /* ---------- 追う ---------- */
@@ -55,11 +58,13 @@ export function trackStart(c, back) {
   if (TRK.job) return toast('追跡中です');
   var m = M(c.m), s = srcTime(c, S.t.edit), box = S.trBox && S.trBox.cid === c.id ? S.trBox : null;
   /* 囲んでいなければ、前の結果のその時刻の四角から続ける */
-  if (!box) { var p = trackAt(c, s); if (p && c.track.box) box = { u: p[0], v: p[1], w: c.track.box[0], h: c.track.box[1] }; }
+  /* 前の結果から続けるときは、その時刻の大きさ・向きから（結果の倍率・回転は、最初に囲んだ大きさ・向きに対するものにそろえる） */
+  var s0 = 1, a0 = 0, base = null;
+  if (!box) { var p = trackAt(c, s); if (p && c.track.box) { base = c.track.box; s0 = p[2]; a0 = p[3]; box = { u: p[0], v: p[1], w: base[0] * s0, h: base[1] * s0 }; } }
   if (!box) return toast('先にプレビューで追跡する対象を囲んでください');
-  var d = srcDims(c), id = uid('trk');
-  TRK.job = { id: id, cid: c.id, p: 0, back: !!back, box: [box.w, box.h] };
-  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1] })
+  var d = srcDims(c), id = uid('trk'), pose = S.trPose !== false;
+  TRK.job = { id: id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0: s0, a0: a0, fresh: !base, pose: pose };
+  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose: pose })
     .then(function () { draw(); }).catch(function (e) { TRK.job = null; toast(String(e)); draw(); });
 }
 export function trackCancel() { if (TRK.job && HOST) HOST.track.cancel(TRK.job.id); }
@@ -69,12 +74,12 @@ function onJob(e) {
   TRK.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '追跡できませんでした')); draw(); return; }
   var c = C(j.cid); if (!c) { draw(); return; }
-  var pts = (e.data.pts || []).slice().sort(function (a, b) { return a[0] - b[0]; });
+  var pts = (e.data.pts || []).map(function (q) { return q.length > 3 ? [q[0], q[1], q[2], +(q[3] * j.s0).toFixed(4), +(q[4] + j.a0).toFixed(2)] : q; }).sort(function (a, b) { return a[0] - b[0]; });
   if (!pts.length) { toast('追跡できませんでした'); draw(); return; }
   mark();
   /* 前の結果のうち、今回追った範囲は置き換える */
-  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = c.track && c.track.pts || [];
-  c.track = { box: j.box, pts: old.filter(function (q) { return q[0] < lo - 1e-4 || q[0] > hi + 1e-4; }).concat(pts).sort(function (a, b) { return a[0] - b[0]; }) };
+  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = j.fresh ? [] : c.track && c.track.pts || [];
+  c.track = { box: j.box, shape: trShape(c), pts: old.filter(function (q) { return q[0] < lo - 1e-4 || q[0] > hi + 1e-4; }).concat(pts).sort(function (a, b) { return a[0] - b[0]; }) };
   S.trBox = null; S.trSel = false;
   changed();
   if (e.data.lost != null) toast('対象を見失いました（' + tc(c.start + (e.data.lost - c.in)) + '）。範囲を囲み直すと、続きから追跡できます');
@@ -98,12 +103,12 @@ function simplify(L, tol) {
 function pathPct(c) {
   var wh = seqWH(), W = wh[0], H = wh[1];
   return (c.track && c.track.pts || []).map(function (q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H);
-    return { t: t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100 };
+    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H), v = pv(q);
+    return { t: t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
   }).filter(function (q) { return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6; });
 }
-function toKf(target, list, key, add) {
-  var L = simplify(list.map(function (q) { return [q.t, q[key] + add]; }), 0.05);
+function toKf(target, list, key, add, mul, tol) {
+  var L = simplify(list.map(function (q) { return [q.t, q[key] * (mul || 1) + add]; }), tol || 0.05);
   return L.map(function (q) { return { t: +(target.in + (q[0] - target.start)).toFixed(4), v: +q[1].toFixed(3) }; });
 }
 /** ほかのクリップを追従させる：そのクリップの位置（x・y）を、追跡した動きに合わせたキーフレームにする（最初の位置関係を保つ） */
@@ -115,6 +120,11 @@ export function followTrack(c, tid) {
   var dx = valueAt(tg, 'x', L[0].t) - L[0].x, dy = valueAt(tg, 'y', L[0].t) - L[0].y;
   tg.kf = tg.kf || {};
   tg.kf.x = toKf(tg, L, 'x', dx); tg.kf.y = toKf(tg, L, 'y', dy);
+  /* 大きさ・回転も追従（追跡で大きさ・向きを追っていて、選んでいるとき）：最初の値に対する変化を足す */
+  if (S.trFollowPose !== false && L.some(function (q) { return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 1e-2; })) {
+    var sc0 = valueAt(tg, 'scale', L[0].t), r0 = valueAt(tg, 'rot', L[0].t), ls0 = L[0].s, lr0 = L[0].r;
+    tg.kf.scale = toKf(tg, L, 's', 0, sc0 / ls0, 0.2); tg.kf.rot = toKf(tg, L, 'r', r0 - lr0, 1, 0.2);
+  }
   changed();
   toast('「' + (tg.label ? String(tg.label).split('\n')[0] : M(tg.m) ? M(tg.m).n : 'クリップ') + '」を追従させました');
 }
@@ -124,10 +134,13 @@ export function hideTrack(c, kind) {
   var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
   var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
   mark();
+  var mw0 = b[0] * sz[2] / W * 100 * 1.15, mh0 = b[1] * sz[3] / H * 100 * 1.15, pose = L.some(function (q) { return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 1e-2; });
   var tr = addTrack('v'), a = { id: uid('c'), tr: tr.id, type: 'adj', start: t0, in: 0, out: Math.max(0.1, t1 - t0), label: kind === 'blur' ? 'ぼかし（追跡）' : 'モザイク（追跡）',
-    ccSat: 0, maskW: Math.min(100, +(b[0] * sz[2] / W * 100 * 1.15).toFixed(2)), maskH: Math.min(100, +(b[1] * sz[3] / H * 100 * 1.15).toFixed(2)) };
+    ccSat: 0, maskW: Math.min(100, +mw0.toFixed(2)), maskH: Math.min(100, +mh0.toFixed(2)), maskS: trShape(c), maskF: 6 };
   if (kind === 'blur') a.fxBlur = 14; else a.fxMosaic = 28;
   a.kf = { x: toKf(a, L, 'x', 0), y: toKf(a, L, 'y', 0) };
+  /* 大きさ・向きも追ったときは、範囲の幅・高さ・回転もキーフレームにする */
+  if (pose) { a.kf.maskW = toKf(a, L, 's', 0, mw0, 0.2); a.kf.maskH = toKf(a, L, 's', 0, mh0, 0.2); a.kf.rot = toKf(a, L, 'r', 0, 1, 0.2); }
   P.clips.push(a); S.sel = [c.id];
   changed();
   toast((kind === 'blur' ? 'ぼかし' : 'モザイク') + 'の調整レイヤーを ' + tr.id + ' に作りました');
@@ -147,11 +160,14 @@ export function drawOverlay() {
   /* 軌跡（今の時刻の前後 2 秒） */
   (c.track && c.track.pts || []).forEach(function (q, i) { if (i % 2) return; var T0 = c.start + (q[0] - c.in); if (Math.abs(T0 - t) > 2) return; var p = toCanvas(c, t, q[1], q[2], W, H); x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3); });
   var bx = null;
-  if (S.trBox && S.trBox.cid === c.id) bx = S.trBox;
-  else { var p0 = trackAt(c, srcTime(c, t)); if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0], h: c.track.box[1] }; }
+  if (S.trBox && S.trBox.cid === c.id) bx = { u: S.trBox.u, v: S.trBox.v, w: S.trBox.w, h: S.trBox.h, r: 0 };
+  else { var p0 = trackAt(c, srcTime(c, t)); if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0] * p0[2], h: c.track.box[1] * p0[2], r: p0[3] }; }
   if (bx) {
-    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W, H);
-    x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+    /* 形（四角・楕円）を、追った大きさ・向きで描く */
+    var ctr = toCanvas(c, t, bx.u, bx.v, W, H), bw = bx.w * ctr[2], bh = bx.h * ctr[3];
+    x.save(); x.translate(ctr[0], ctr[1]); x.rotate(bx.r * Math.PI / 180); x.beginPath();
+    if (trShape(c) === 'ellipse') x.ellipse(0, 0, bw / 2, bh / 2, 0, 0, Math.PI * 2); else x.rect(-bw / 2, -bh / 2, bw, bh);
+    x.stroke(); x.restore();
   }
   if (S.trDrag) { x.setLineDash([6, 4]); x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]); x.setLineDash([]); }
 }

@@ -3924,6 +3924,8 @@ var FX_KF = {
   grS: "グラデーションの広がり",
   grAo: "グラデーションの始まりの不透明度",
   grBo: "グラデーションの終わりの不透明度",
+  maskW: "範囲の幅",
+  maskH: "範囲の高さ",
   glS: "発光の強さ",
   glR: "発光の半径",
   flA: "閃光の量",
@@ -5215,15 +5217,23 @@ function fromCanvas(c, t, x, y, W2, H) {
   var d = srcDims(c), s0 = Math.min(W2 / d[0], H / d[1]), sc = Math.max(1e-3, valueAt(c, "scale", t)) / 100, dw = d[0] * s0 * sc, dh = d[1] * s0 * sc;
   return [(x - (W2 / 2 + valueAt(c, "x", t) / 100 * W2)) / dw + 0.5, (y - (H / 2 + valueAt(c, "y", t) / 100 * H)) / dh + 0.5];
 }
+function pv(q) {
+  return [q[1], q[2], q[3] != null ? q[3] : 1, q[4] != null ? q[4] : 0];
+}
 function trackAt(c, s) {
   var L = c.track && c.track.pts;
   if (!L || !L.length) return null;
   if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
   for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) {
-    var a = L[i], b = L[i + 1], k = b[0] > a[0] ? (s - a[0]) / (b[0] - a[0]) : 0;
-    return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    var a = pv(L[i]), b = pv(L[i + 1]), k = L[i + 1][0] > L[i][0] ? (s - L[i][0]) / (L[i + 1][0] - L[i][0]) : 0;
+    return a.map(function(v, j) {
+      return v + (b[j] - v) * k;
+    });
   }
-  return [L[L.length - 1][1], L[L.length - 1][2]];
+  return pv(L[L.length - 1]);
+}
+function trShape(c) {
+  return c && c.track && c.track.shape || S.trShape || "rect";
 }
 function isVideoClip(c) {
   var m = c && c.type === "media" && M(c.m);
@@ -5233,14 +5243,20 @@ function trackStart(c, back) {
   if (!HOST || !HOST.track) return;
   if (TRK.job) return toast("追跡中です");
   var m = M(c.m), s = srcTime(c, S.t.edit), box = S.trBox && S.trBox.cid === c.id ? S.trBox : null;
+  var s0 = 1, a0 = 0, base = null;
   if (!box) {
     var p = trackAt(c, s);
-    if (p && c.track.box) box = { u: p[0], v: p[1], w: c.track.box[0], h: c.track.box[1] };
+    if (p && c.track.box) {
+      base = c.track.box;
+      s0 = p[2];
+      a0 = p[3];
+      box = { u: p[0], v: p[1], w: base[0] * s0, h: base[1] * s0 };
+    }
   }
   if (!box) return toast("先にプレビューで追跡する対象を囲んでください");
-  var d = srcDims(c), id = uid("trk");
-  TRK.job = { id, cid: c.id, p: 0, back: !!back, box: [box.w, box.h] };
-  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1] }).then(function() {
+  var d = srcDims(c), id = uid("trk"), pose = S.trPose !== false;
+  TRK.job = { id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0, a0, fresh: !base, pose };
+  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose }).then(function() {
     draw();
   }).catch(function(e) {
     TRK.job = null;
@@ -5271,7 +5287,9 @@ function onJob$1(e) {
     draw();
     return;
   }
-  var pts = (e.data.pts || []).slice().sort(function(a, b2) {
+  var pts = (e.data.pts || []).map(function(q) {
+    return q.length > 3 ? [q[0], q[1], q[2], +(q[3] * j.s0).toFixed(4), +(q[4] + j.a0).toFixed(2)] : q;
+  }).sort(function(a, b2) {
     return a[0] - b2[0];
   });
   if (!pts.length) {
@@ -5280,8 +5298,8 @@ function onJob$1(e) {
     return;
   }
   mark();
-  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = c.track && c.track.pts || [];
-  c.track = { box: j.box, pts: old.filter(function(q) {
+  var lo = pts[0][0], hi = pts[pts.length - 1][0], old = j.fresh ? [] : c.track && c.track.pts || [];
+  c.track = { box: j.box, shape: trShape(c), pts: old.filter(function(q) {
     return q[0] < lo - 1e-4 || q[0] > hi + 1e-4;
   }).concat(pts).sort(function(a, b2) {
     return a[0] - b2[0];
@@ -5324,16 +5342,16 @@ function simplify(L, tol) {
 function pathPct(c) {
   var wh = seqWH(), W2 = wh[0], H = wh[1];
   return (c.track && c.track.pts || []).map(function(q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W2, H);
-    return { t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100 };
+    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W2, H), v = pv(q);
+    return { t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
   }).filter(function(q) {
     return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
   });
 }
-function toKf(target2, list, key, add) {
+function toKf(target2, list, key, add, mul, tol) {
   var L = simplify(list.map(function(q) {
-    return [q.t, q[key] + add];
-  }), 0.05);
+    return [q.t, q[key] * (mul || 1) + add];
+  }), tol || 0.05);
   return L.map(function(q) {
     return { t: +(target2.in + (q[0] - target2.start)).toFixed(4), v: +q[1].toFixed(3) };
   });
@@ -5350,6 +5368,13 @@ function followTrack(c, tid) {
   tg.kf = tg.kf || {};
   tg.kf.x = toKf(tg, L, "x", dx);
   tg.kf.y = toKf(tg, L, "y", dy);
+  if (S.trFollowPose !== false && L.some(function(q) {
+    return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 0.01;
+  })) {
+    var sc0 = valueAt(tg, "scale", L[0].t), r0 = valueAt(tg, "rot", L[0].t), ls0 = L[0].s, lr0 = L[0].r;
+    tg.kf.scale = toKf(tg, L, "s", 0, sc0 / ls0, 0.2);
+    tg.kf.rot = toKf(tg, L, "r", r0 - lr0, 1, 0.2);
+  }
   changed();
   toast("「" + (tg.label ? String(tg.label).split("\n")[0] : M(tg.m) ? M(tg.m).n : "クリップ") + "」を追従させました");
 }
@@ -5359,6 +5384,9 @@ function hideTrack(c, kind) {
   var wh = seqWH(), W2 = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
   var sz = toCanvas(c, t0, 0.5, 0.5, W2, H);
   mark();
+  var mw0 = b[0] * sz[2] / W2 * 100 * 1.15, mh0 = b[1] * sz[3] / H * 100 * 1.15, pose = L.some(function(q) {
+    return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 0.01;
+  });
   var tr = addTrack("v"), a = {
     id: uid("c"),
     tr: tr.id,
@@ -5368,12 +5396,19 @@ function hideTrack(c, kind) {
     out: Math.max(0.1, t1 - t0),
     label: kind === "blur" ? "ぼかし（追跡）" : "モザイク（追跡）",
     ccSat: 0,
-    maskW: Math.min(100, +(b[0] * sz[2] / W2 * 100 * 1.15).toFixed(2)),
-    maskH: Math.min(100, +(b[1] * sz[3] / H * 100 * 1.15).toFixed(2))
+    maskW: Math.min(100, +mw0.toFixed(2)),
+    maskH: Math.min(100, +mh0.toFixed(2)),
+    maskS: trShape(c),
+    maskF: 6
   };
   if (kind === "blur") a.fxBlur = 14;
   else a.fxMosaic = 28;
   a.kf = { x: toKf(a, L, "x", 0), y: toKf(a, L, "y", 0) };
+  if (pose) {
+    a.kf.maskW = toKf(a, L, "s", 0, mw0, 0.2);
+    a.kf.maskH = toKf(a, L, "s", 0, mh0, 0.2);
+    a.kf.rot = toKf(a, L, "r", 0, 1, 0.2);
+  }
   P.clips.push(a);
   S.sel = [c.id];
   changed();
@@ -5406,14 +5441,21 @@ function drawOverlay() {
     x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3);
   });
   var bx = null;
-  if (S.trBox && S.trBox.cid === c.id) bx = S.trBox;
+  if (S.trBox && S.trBox.cid === c.id) bx = { u: S.trBox.u, v: S.trBox.v, w: S.trBox.w, h: S.trBox.h, r: 0 };
   else {
     var p0 = trackAt(c, srcTime(c, t));
-    if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0], h: c.track.box[1] };
+    if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0] * p0[2], h: c.track.box[1] * p0[2], r: p0[3] };
   }
   if (bx) {
-    var a = toCanvas(c, t, bx.u - bx.w / 2, bx.v - bx.h / 2, W2, H), b = toCanvas(c, t, bx.u + bx.w / 2, bx.v + bx.h / 2, W2, H);
-    x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+    var ctr = toCanvas(c, t, bx.u, bx.v, W2, H), bw = bx.w * ctr[2], bh = bx.h * ctr[3];
+    x.save();
+    x.translate(ctr[0], ctr[1]);
+    x.rotate(bx.r * Math.PI / 180);
+    x.beginPath();
+    if (trShape(c) === "ellipse") x.ellipse(0, 0, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+    else x.rect(-bw / 2, -bh / 2, bw, bh);
+    x.stroke();
+    x.restore();
   }
   if (S.trDrag) {
     x.setLineDash([6, 4]);
@@ -5547,7 +5589,7 @@ function curProp(c) {
 function kfPropsOf(c) {
   if (!c) return [];
   if (c.type === "media" || c.type === "title" && c.st !== "credit") return KF_PROPS.slice().concat(fxKfKeys(c));
-  if (c.type === "adj" && (c.maskW != null && c.maskW < 100 || c.maskH != null && c.maskH < 100)) return ["x", "y"];
+  if (c.type === "adj" && (c.maskW != null && c.maskW < 100 || c.maskH != null && c.maskH < 100)) return ["x", "y", "rot", "maskW", "maskH"];
   return [];
 }
 function libPanel(c) {
@@ -5665,9 +5707,11 @@ function trackForm(c) {
   var name = function(x) {
     return x.type === "title" ? "テロップ：" + String(x.label || "").split("\n")[0] : (M(x.m) || {}).n || x.id;
   };
-  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
+    return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
+  }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
-  }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
+  }).join("") + '</select></div><div class="fg"><span>追従</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trFollowPose"' + (S.trFollowPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追従させる">大きさ・回転も</label></div><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn("追従させる", "trFollow", "", "s") + btn("モザイクで隠す", "trHide", "mosaic", "s") + btn("ぼかしで隠す", "trHide", "blur", "s") + btn("追跡を消す", "trClear", "", "s") + "</div>" : "") + "</div>";
 }
 var KFR = 0;
 function refreshKfSplit() {
@@ -9213,6 +9257,15 @@ function init$l() {
       S.trSel = !S.trSel;
       draw();
     },
+    trShape: function(v) {
+      S.trShape = v;
+      var c = fxClip();
+      if (c && c.track) {
+        mark();
+        c.track.shape = v;
+        changed();
+      } else draw();
+    },
     trGo: function(v) {
       var c = fxClip();
       if (c) trackStart(c, v === "back");
@@ -9625,7 +9678,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.18.0（ブラウザ版）"], ["更新日時", "2026/12/04 21:13"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.18.0（ブラウザ版）"], ["更新日時", "2026/12/04 21:32"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10990,7 +11043,9 @@ function strokeRows(c) {
   }).join("") + "</select></div>" + (imgs.length ? "" : '<div class="mu" style="padding:2px 0 6px">画像の素材がありません</div>') : colorRow("ストロークの色", c, "spStroke"));
 }
 function maskForm(c) {
-  return numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y");
+  return '<div class="fg"><span>形</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="maskS" aria-label="範囲の形">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
+    return '<option value="' + x[0] + '"' + ((c.maskS || "rect") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + "</select></div>" + numRow("幅", c, "maskW") + numRow("高さ", c, "maskH") + numRow("位置 X", c, "x") + numRow("位置 Y", c, "y") + numRow("回転", c, "rot") + numRow("境界のぼかし", c, "maskF");
 }
 function colorRow(label, c, key) {
   var cv = c[key] != null ? c[key] : dv(c, key) != null ? dv(c, key) : sv(c, key);
@@ -11122,6 +11177,7 @@ function init$j() {
     fxMosaic: { min: 0, max: 120, step: 1, unit: "px", def: 0, dec: 0 },
     fxVig: { min: 0, max: 100, step: 1, unit: "", def: 0, dec: 0 },
     maskW: { min: 2, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    maskF: { min: 0, max: 200, step: 1, unit: "px", def: 0, dec: 0 },
     bdW: { min: 0, max: 60, step: 0.5, unit: "px", def: 0, dec: 1 },
     shOp: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },
     shX: { min: -100, max: 100, step: 1, unit: "px", def: 12, dec: 0 },
@@ -12706,10 +12762,10 @@ function audible(tr) {
   return !so || !!tr.solo;
 }
 function trPairs() {
-  var out = [], pv = E.prevTr;
+  var out = [], pv2 = E.prevTr;
   P.clips.forEach(function(b) {
     if (b.type !== "media") return;
-    var x = pv && pv.bid === b.id ? pv : b.xin;
+    var x = pv2 && pv2.bid === b.id ? pv2 : b.xin;
     if (!x || !transitionById(x.k)) return;
     var tr = T(b.tr);
     if (!tr || tr.kind !== "v") return;
@@ -13049,13 +13105,43 @@ function drawPair(cx, W2, H, q, t) {
   drawClip(lb.getContext("2d"), W2, H, q.b, t);
   mixTransition(cx, q.k, la, lb, (t - q.w0) / q.d, W2, H);
 }
+function adjShaped(c) {
+  var kf = c.kf || {};
+  return c.maskS === "ellipse" || (+c.maskF || 0) > 0 || (+c.rot || 0) !== 0 || !!(kf.rot && kf.rot.length) || !!(kf.maskW && kf.maskW.length) || !!(kf.maskH && kf.maskH.length);
+}
 function adjust(cx, W2, H, c, t) {
   if (c && E.noFx === c.id) return;
   var p = colorOf(c || { type: "adj" }), fx = fxOf(c);
   if (!p && !fx) return;
   if (t == null) t = S.t.edit;
-  var mw = c && c.maskW != null ? c.maskW : 100, mh = c && c.maskH != null ? c.maskH : 100;
+  var mw = c && c.maskW != null ? valueAt(c, "maskW", t) : 100, mh = c && c.maskH != null ? valueAt(c, "maskH", t) : 100;
   try {
+    if (c && (mw < 100 || mh < 100) && adjShaped(c)) {
+      var cz2 = process(cx.canvas, W2, H, W2, H, p, fx, H);
+      if (!cz2) return;
+      var tm = adjust.s || (adjust.s = document.createElement("canvas"));
+      if (tm.width !== W2 || tm.height !== H) {
+        tm.width = W2;
+        tm.height = H;
+      }
+      var tx = tm.getContext("2d");
+      tx.setTransform(1, 0, 0, 1, 0, 0);
+      tx.globalCompositeOperation = "copy";
+      tx.drawImage(cz2, 0, 0, W2, H);
+      tx.globalCompositeOperation = "source-over";
+      var im = tx.getImageData(0, 0, W2, H), d = im.data, ccx = W2 / 2 + valueAt(c, "x", t) * W2 / 100, ccy = H / 2 + valueAt(c, "y", t) * H / 100, hw = Math.max(0.5, mw * W2 / 200), hh = Math.max(0.5, mh * H / 200), rr = valueAt(c, "rot", t) * Math.PI / 180, co = Math.cos(rr), si = Math.sin(rr), ff = Math.max(1, (+c.maskF || 0) * H / 1080), el = c.maskS === "ellipse", mn = Math.min(hw, hh);
+      for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W2; xx++) {
+        var dx = xx + 0.5 - ccx, dy = yy + 0.5 - ccy, u = dx * co + dy * si, v = -dx * si + dy * co, dd = el ? (Math.sqrt(u * u / (hw * hw) + v * v / (hh * hh)) - 1) * mn : Math.max(Math.abs(u) - hw, Math.abs(v) - hh), al = 0.5 - dd / ff;
+        d[(yy * W2 + xx) * 4 + 3] *= al < 0 ? 0 : al > 1 ? 1 : al;
+      }
+      tx.putImageData(im, 0, 0);
+      cx.save();
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.globalAlpha = 1;
+      cx.drawImage(tm, 0, 0);
+      cx.restore();
+      return;
+    }
     if (mw < 100 || mh < 100) {
       var bw = Math.max(2, Math.min(W2, Math.round(W2 * mw / 100 / 2) * 2)), bh = Math.max(2, Math.min(H, Math.round(H * mh / 100 / 2) * 2)), x0 = Math.max(0, Math.min(W2 - bw, W2 / 2 + valueAt(c, "x", t) * W2 / 100 - bw / 2)), y0 = Math.max(0, Math.min(H - bh, H / 2 + valueAt(c, "y", t) * H / 100 - bh / 2));
       var tmp2 = adjust.m || (adjust.m = document.createElement("canvas"));
@@ -15723,6 +15809,10 @@ function init$6() {
       RC.dev = e.target.value;
     } else if (k === "ccPreset") {
       if (e.target.value) colorPreset(e.target.dataset.cid, e.target.value);
+    } else if (k === "trPose") {
+      S.trPose = e.target.checked;
+    } else if (k === "trFollowPose") {
+      S.trFollowPose = e.target.checked;
     } else if (k === "trk") {
       var to = S.sel.map(C).filter(function(x) {
         return x && x.type === "trans";
