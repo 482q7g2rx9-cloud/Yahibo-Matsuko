@@ -5366,6 +5366,40 @@ function trackAt(c, s) {
   }
   return pv(L[L.length - 1]);
 }
+function detModels() {
+  return [["yolox_nano", "軽量（Nano）"], ["yolox_tiny", "標準（Tiny）"], ["yolox_s", "高精度（S）"]].filter(function(x) {
+    return aiHas(x[0]);
+  });
+}
+function detModel() {
+  var L = detModels();
+  return L.some(function(x) {
+    return x[0] === S.trDetModel;
+  }) ? S.trDetModel : L.length ? L[0][0] : null;
+}
+function trackFind(c) {
+  if (!HOST || !HOST.ai || !c || S.trFinding) return;
+  var m = M(c.m), model = detModel();
+  if (!m || !model) return;
+  var s = srcTime(c, S.t.edit), d = srcDims(c);
+  S.trFinding = true;
+  S.trDets = null;
+  draw();
+  HOST.ai.detect({ path: m.path, at: s, model, ar: d[0] / d[1] }).then(function(L) {
+    S.trFinding = false;
+    S.trDets = { cid: c.id, at: s, list: L || [] };
+    S.trSel = false;
+    if (!L || !L.length) {
+      S.trDets = null;
+      toast("見つかりませんでした");
+    }
+    draw();
+  }).catch(function(e) {
+    S.trFinding = false;
+    toast(String(e));
+    draw();
+  });
+}
 function trShape(c) {
   return c && c.track && c.track.shape || S.trShape || "rect";
 }
@@ -5388,10 +5422,11 @@ function trackStart(c, back) {
     }
   }
   if (!box) return toast("先にプレビューで追跡する対象を囲んでください");
-  var vit = S.trMethod === "vit" && aiHas("vit");
-  var d = srcDims(c), id = uid("trk"), pose = !vit && S.trPose !== false;
+  var vit = S.trMethod === "vit" && aiHas("vit"), dm = S.trMethod === "det" ? detModel() : null;
+  if (S.trMethod === "det" && (!dm || S.trCls == null || !(S.trBox && S.trBox.cid === c.id))) return toast("「対象を探す」で、追うものを選んでください");
+  var d = srcDims(c), id = uid("trk"), pose = !vit && !dm && S.trPose !== false;
   TRK.job = { id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0, a0, fresh: !base, pose };
-  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose, method: vit ? "vit" : void 0 }).then(function() {
+  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose, method: dm ? "det:" + dm : vit ? "vit" : void 0, cls: dm ? S.trCls : void 0 }).then(function() {
     draw();
   }).catch(function(e) {
     TRK.job = null;
@@ -5607,6 +5642,26 @@ function drawOverlay() {
     x.stroke();
     x.restore();
   }
+  var dts = S.trDets && S.trDets.cid === c.id && Math.abs(srcTime(c, t) - S.trDets.at) < 0.05 ? S.trDets.list : null;
+  if (dts) {
+    x.save();
+    x.font = Math.max(11, Math.round(W2 / 70)) + "px sans-serif";
+    x.textBaseline = "bottom";
+    dts.forEach(function(q) {
+      var a = toCanvas(c, t, q.x, q.y, W2, H), b = toCanvas(c, t, q.x + q.w, q.y + q.h, W2, H), lab = q.name + " " + Math.round(q.score * 100) + "%";
+      x.strokeStyle = "#5ad1ff";
+      x.setLineDash([5, 3]);
+      x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
+      x.setLineDash([]);
+      var tw = x.measureText(lab).width + 8;
+      x.fillStyle = "rgba(0,0,0,.6)";
+      x.fillRect(a[0], a[1] - Math.round(W2 / 60), tw, Math.round(W2 / 60));
+      x.fillStyle = "#5ad1ff";
+      x.fillText(lab, a[0] + 4, a[1] - 2);
+    });
+    x.restore();
+    x.strokeStyle = "#ffb454";
+  }
   if (S.trDrag) {
     x.setLineDash([6, 4]);
     x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]);
@@ -5615,16 +5670,33 @@ function drawOverlay() {
 }
 function onDown$3(e) {
   var ov = e.target.closest && e.target.closest("canvas[data-trov]");
-  if (!ov || !S.trSel) return;
+  if (!ov) return;
   var c = C(ov.dataset.trov);
   if (!c) return;
+  if (!S.trSel && S.trDets && S.trDets.cid === c.id) {
+    var r0 = ov.getBoundingClientRect(), k0 = ov.width / r0.width, p = fromCanvas(c, S.t.edit, (e.clientX - r0.left) * k0, (e.clientY - r0.top) * k0, ov.width, ov.height);
+    var hit = S.trDets.list.filter(function(q) {
+      return p[0] >= q.x && p[0] <= q.x + q.w && p[1] >= q.y && p[1] <= q.y + q.h;
+    }).sort(function(a, b) {
+      return a.w * a.h - b.w * b.h;
+    })[0];
+    if (!hit) return;
+    e.preventDefault();
+    S.trBox = { cid: c.id, u: hit.x + hit.w / 2, v: hit.y + hit.h / 2, w: hit.w, h: hit.h };
+    S.trCls = hit.cls;
+    S.trClsName = hit.name;
+    S.trDets = null;
+    draw();
+    return;
+  }
+  if (!S.trSel) return;
   e.preventDefault();
   var r = ov.getBoundingClientRect(), k = ov.width / r.width, at = function(ev) {
     return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k];
   }, p0 = at(e);
   var mv = function(ev) {
-    var p = at(ev);
-    S.trDrag = [Math.min(p0[0], p[0]), Math.min(p0[1], p[1]), Math.max(p0[0], p[0]), Math.max(p0[1], p[1])];
+    var p2 = at(ev);
+    S.trDrag = [Math.min(p0[0], p2[0]), Math.min(p0[1], p2[1]), Math.max(p0[0], p2[0]), Math.max(p0[1], p2[1])];
     drawOverlay();
   };
   var up = function() {
@@ -5857,7 +5929,11 @@ function trackForm(c) {
   var name = function(x) {
     return x.type === "title" ? "テロップ：" + String(x.label || "").split("\n")[0] : (M(x.m) || {}).n || x.id;
   };
-  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== "vit" ? " selected" : "") + '>標準</option><option value="vit"' + (S.trMethod === "vit" ? " selected" : "") + (aiHas("vit") ? "" : " disabled") + ">AI（ViT）" + (aiHas("vit") ? "" : "：環境設定でインストール") + '</option></select></div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== "vit" ? " selected" : "") + '>標準</option><option value="vit"' + (S.trMethod === "vit" ? " selected" : "") + (aiHas("vit") ? "" : " disabled") + ">AI（ViT）" + (aiHas("vit") ? "" : "：環境設定でインストール") + '</option><option value="det"' + (S.trMethod === "det" ? " selected" : "") + (detModels().length ? "" : " disabled") + ">AI（物を見つけて追う）" + (detModels().length ? "" : "：環境設定でインストール") + "</option></select></div>" + /* 物を見つけて追う：モデルを選び、「対象を探す」で見つけたものを、プレビューで押して選ぶ */
+  (S.trMethod === "det" && detModels().length ? '<div class="fg"><span>モデル</span><select class="inp" data-in="trDetModel" aria-label="物を見つけるモデル">' + detModels().map(function(x) {
+    return '<option value="' + x[0] + '"' + (detModel() === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("対象を探す", "trFind", "", "s" + (S.trFinding ? " on" : "")) + (S.trDets && S.trDets.cid === c.id ? '<span class="t-ac">' + S.trDets.list.length + " 個。追うものを押してください</span>" : S.trBox && S.trBox.cid === c.id && S.trCls != null ? '<span class="t-ok">選びました：' + h(S.trClsName || "") + "</span>" : "") + "</div>" : "") + /* 追う形と、大きさ・向きも追うか */
+  '<div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
     return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
   }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
@@ -6452,7 +6528,7 @@ function init$u() {
     var c = fxClip(), after = S.ba !== "before";
     E.noFx = after || !c ? null : c.id;
     if (c && S.sel.indexOf(c.id) < 0) S.sel = [c.id];
-    return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" ' + pvh("fxP", 290) + '"><canvas data-prog ' + canvasAttrs() + " " + pvh("fxP", 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : "pointer-events:none") + '"></canvas>' : "") + vsplitter("fxP") + '</div><div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end"></span></div>' + lowerArea(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
+    return '<div class="pn l" style="width:' + pw("fxL") + 'px">' + splitter("fxL", "l") + ph("エフェクト") + '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || "") + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div><div class="pc">' + ph("プレビュー", '<span class="x">' + h(clipName$1(c)) + '</span><span class="seg">' + btn("適用前", "ba", "before", "s" + (after ? "" : " on")) + btn("適用後", "ba", "after", "s" + (after ? " on" : "")) + "</span>") + '<div class="mon" ' + pvh("fxP", 290) + '"><canvas data-prog ' + canvasAttrs() + " " + pvh("fxP", 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? "cursor:crosshair" : S.trDets && S.trDets.cid === c.id ? "cursor:pointer" : "pointer-events:none") + '"></canvas>' : "") + vsplitter("fxP") + '</div><div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn("toStart", "前のカットへ", "fxPrevCut") + playBtn(E.playing) + ibtn("nextCut", "次のカットへ", "fxNextCut") + '</span><span class="end"></span></div>' + lowerArea(c) + "</div>" + (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">エフェクトコントロール</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("エフェクトコントロール", '<span class="x">' + h(clipName$1(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + controls(c) + "</div></div>");
   };
 }
 var KEY = "matsuko.myTemplates";
@@ -9829,7 +9905,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.0（ブラウザ版）"], ["更新日時", "2026/12/05 06:24"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.0（ブラウザ版）"], ["更新日時", "2026/12/05 06:32"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9948,6 +10024,10 @@ function init$l() {
     trMethod: function(v) {
       S.trMethod = v;
       draw();
+    },
+    trFind: function() {
+      var c = fxClip();
+      if (c) trackFind(c);
     },
     fxTl: function(v) {
       S.fxTl = v;
@@ -15982,6 +16062,8 @@ function init$6() {
     } else if (k === "trMethod") {
       S.trMethod = e.target.value;
       draw();
+    } else if (k === "trDetModel") {
+      S.trDetModel = e.target.value;
     } else if (k === "trFollowPose") {
       S.trFollowPose = e.target.checked;
     } else if (k === "trk") {

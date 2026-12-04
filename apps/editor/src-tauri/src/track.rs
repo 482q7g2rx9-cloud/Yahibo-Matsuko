@@ -16,6 +16,8 @@ use crate::tools;
 
 /// 解析する絵の幅
 const AW: usize = 480;
+/// 物を見つけて追うときの絵の幅（小さいものも見つけられるよう、少し大きく）
+const AW_DET: usize = 640;
 /// 一度に追う長さの上限（秒）
 const MAX_SECONDS: f64 = 180.0;
 
@@ -41,9 +43,12 @@ pub struct TrackReq {
     /// 大きさ・向きも追う（図形で追従）
     #[serde(default)]
     pose: bool,
-    /// 追い方："vit"（AI：OpenCV の ViT トラッカー）。なければ標準の方式
+    /// 追い方："vit"（AI：OpenCV の ViT トラッカー）、"det:<モデル>"（AI：物を見つけて追う）。なければ標準の方式
     #[serde(default)]
     method: Option<String>,
+    /// 物を見つけて追うときの、追う種類（COCO の番号）
+    #[serde(default)]
+    cls: Option<usize>,
 }
 
 fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
@@ -72,14 +77,19 @@ pub fn track_start(app: AppHandle, req: TrackReq) -> Result<(), String> {
     if dur < 1.0 / fps {
         return Err("追う長さがありません".into());
     }
-    let ah = (((AW as f64 / req.ar.max(0.1)) / 2.0).round() as usize * 2).clamp(16, 2000);
+    let aw = if req.method.as_deref().is_some_and(|m| m.starts_with("det:")) {
+        AW_DET
+    } else {
+        AW
+    };
+    let ah = (((aw as f64 / req.ar.max(0.1)) / 2.0).round() as usize * 2).clamp(16, 2000);
     let cancel = Arc::new(AtomicBool::new(false));
     running()
         .lock()
         .unwrap()
         .insert(req.id.clone(), cancel.clone());
     std::thread::spawn(move || {
-        let r = run(&app, &req, &path, a, dur, fps, ah, &cancel);
+        let r = run(&app, &req, &path, a, dur, fps, aw, ah, &cancel);
         running().lock().unwrap().remove(&req.id);
         match r {
             Ok(v) => emit(&app, &req.id, "done", 1.0, v),
@@ -97,16 +107,24 @@ fn run(
     a: f64,
     dur: f64,
     fps: f64,
+    aw: usize,
     ah: usize,
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
     let total = (dur * fps).ceil().max(1.0) as usize;
     let vit = req.method.as_deref() == Some("vit");
+    // 物を見つけて追う："det:<モデル>"（cls：追う種類）
+    let det = req
+        .method
+        .as_deref()
+        .and_then(|m| m.strip_prefix("det:"))
+        .map(String::from);
+    let color = vit || det.is_some();
     // AI のトラッカーは、先にモデルを開いておく（入っていなければここで止める）
-    let mut sess = if vit {
-        Some(crate::ai::session(app, "vit")?)
-    } else {
-        None
+    let mut sess = match (vit, &det) {
+        (true, _) => Some(crate::ai::session(app, "vit")?),
+        (_, Some(id)) => Some(crate::ai::session(app, id)?),
+        _ => None,
     };
     let mut c = Command::new(tools::tool_path("ffmpeg"));
     c.args([
@@ -125,8 +143,8 @@ fn run(
         "-an",
         "-vf",
         &format!(
-            "fps={fps:.6},scale={AW}:{ah}:flags=area,format={}",
-            if vit { "bgr24" } else { "gray" }
+            "fps={fps:.6},scale={aw}:{ah}:flags=area,format={}",
+            if color { "bgr24" } else { "gray" }
         ),
         "-f",
         "rawvideo",
@@ -144,7 +162,7 @@ fn run(
         .spawn()
         .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
     let mut out = child.stdout.take().ok_or("FFmpeg の出力を読めません")?;
-    let size = AW * ah * if vit { 3 } else { 1 };
+    let size = aw * ah * if color { 3 } else { 1 };
     let mut frames: Vec<Vec<u8>> = Vec::with_capacity(total);
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -176,9 +194,9 @@ fn run(
     let n = frames.len();
     let bx = req.r#box;
     let init = (
-        bx[0] * AW as f64,
+        bx[0] * aw as f64,
         bx[1] * ah as f64,
-        bx[2] * AW as f64,
+        bx[2] * aw as f64,
         bx[3] * ah as f64,
     );
     // 素材の秒：前方は at から、後方は at から戻る
@@ -198,15 +216,17 @@ fn run(
     let row = |k: usize, p: &matsuko_core::track::Pose| {
         [
             (sec(k) * 1e4).round() / 1e4,
-            p.x / AW as f64,
+            p.x / aw as f64,
             p.y / ah as f64,
             (p.s * 1e4).round() / 1e4,
             (p.a.to_degrees() * 100.0).round() / 100.0,
         ]
     };
+    use matsuko_core::track::Pose;
     let mut last = std::time::Instant::now();
     let mut sent = 0usize;
-    let mut on_progress = |k: usize, done: &[matsuko_core::track::Pose]| -> bool {
+    // 進み具合：done はフレームごとの結果（見つからなかったフレームは None）
+    let mut on_progress = |k: usize, done: &[Option<Pose>]| -> bool {
         if last.elapsed().as_millis() > 150 {
             last = std::time::Instant::now();
             // 追跡中もプレビューに枠・軌跡を出せるよう、前に送ったあとの点も送る
@@ -214,7 +234,7 @@ fn run(
                 .iter()
                 .enumerate()
                 .skip(sent)
-                .map(|(i, p)| row(i, p))
+                .filter_map(|(i, p)| p.as_ref().map(|p| row(i, p)))
                 .collect();
             sent = done.len();
             emit(
@@ -227,34 +247,68 @@ fn run(
         }
         !cancel.load(Ordering::Relaxed)
     };
-    let pts = if let Some(sess) = sess.as_mut() {
-        // ViT：四角の大きさの変化を倍率にする（向きは追わない）
-        let r0 = matsuko_core::vit::Rect {
-            x: init.0.round() as i64,
-            y: init.1.round() as i64,
-            w: init.2.round().max(2.0) as i64,
-            h: init.3.round().max(2.0) as i64,
-        };
-        let a0 = ((r0.w * r0.h) as f64).sqrt();
-        let to_pose = |r: &matsuko_core::vit::Rect| matsuko_core::track::Pose {
-            x: r.x as f64 + r.w as f64 / 2.0,
-            y: r.y as f64 + r.h as f64 / 2.0,
-            s: ((r.w * r.h) as f64).sqrt() / a0,
-            a: 0.0,
-        };
-        let rs = crate::ai::track_vit(sess, &frames, AW, ah, r0, |k, done| {
-            let ps: Vec<_> = done.iter().map(to_pose).collect();
+    let pts: Vec<Option<Pose>> = match (sess.as_mut(), det.as_deref()) {
+        (Some(sess), Some(id)) => {
+            // 物を見つけて追う：毎フレーム見つけ、同じ種類のうち、動きの見込みにいちばん合うものを選ぶ（大きさの変化を倍率に）
+            let d0 = matsuko_core::yolox::Det {
+                x: init.0 as f32,
+                y: init.1 as f32,
+                w: init.2 as f32,
+                h: init.3 as f32,
+                score: 1.0,
+                cls: req.cls.unwrap_or(0),
+            };
+            let a0 = ((d0.w * d0.h) as f64).sqrt().max(1.0);
+            let to_pose = |d: &matsuko_core::yolox::Det| Pose {
+                x: (d.x + d.w / 2.0) as f64,
+                y: (d.y + d.h / 2.0) as f64,
+                s: ((d.w * d.h) as f64).sqrt() / a0,
+                a: 0.0,
+            };
+            let ds = crate::ai::track_det(sess, id, &frames, aw, ah, d0, |k, done| {
+                let ps: Vec<Option<Pose>> = done.iter().map(|o| o.as_ref().map(to_pose)).collect();
+                on_progress(k, &ps)
+            })?;
+            ds.iter().map(|o| o.as_ref().map(to_pose)).collect()
+        }
+        (Some(sess), None) => {
+            // ViT：四角の大きさの変化を倍率にする（向きは追わない）
+            let r0 = matsuko_core::vit::Rect {
+                x: init.0.round() as i64,
+                y: init.1.round() as i64,
+                w: init.2.round().max(2.0) as i64,
+                h: init.3.round().max(2.0) as i64,
+            };
+            let a0 = ((r0.w * r0.h) as f64).sqrt();
+            let to_pose = |r: &matsuko_core::vit::Rect| Pose {
+                x: r.x as f64 + r.w as f64 / 2.0,
+                y: r.y as f64 + r.h as f64 / 2.0,
+                s: ((r.w * r.h) as f64).sqrt() / a0,
+                a: 0.0,
+            };
+            let rs = crate::ai::track_vit(sess, &frames, aw, ah, r0, |k, done| {
+                let ps: Vec<Option<Pose>> = done.iter().map(|r| Some(to_pose(r))).collect();
+                on_progress(k, &ps)
+            })?;
+            rs.iter().map(|r| Some(to_pose(r))).collect()
+        }
+        _ => matsuko_core::track::track_pose(&frames, aw, ah, init, req.pose, |k, done| {
+            let ps: Vec<Option<Pose>> = done.iter().map(|p| Some(*p)).collect();
             on_progress(k, &ps)
-        })?;
-        rs.iter().map(to_pose).collect::<Vec<_>>()
-    } else {
-        matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, &mut on_progress)
+        })
+        .into_iter()
+        .map(Some)
+        .collect(),
     };
     if cancel.load(Ordering::Relaxed) {
         return Err("中止しました".into());
     }
-    // [素材の秒, 中心の横・縦（割合）, 最初の大きさに対する倍率, 最初の向きからの回転（度。時計回り）]
-    let list: Vec<[f64; 5]> = pts.iter().enumerate().map(|(k, p)| row(k, p)).collect();
+    // [素材の秒, 中心の横・縦（割合）, 最初の大きさに対する倍率, 最初の向きからの回転（度。時計回り）]。見つからなかったフレームは飛ばす
+    let list: Vec<[f64; 5]> = pts
+        .iter()
+        .enumerate()
+        .filter_map(|(k, p)| p.as_ref().map(|p| row(k, p)))
+        .collect();
     let lost = if pts.len() < n {
         Some(sec(pts.len()))
     } else {

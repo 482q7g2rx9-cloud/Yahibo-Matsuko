@@ -31,7 +31,7 @@ import { fxApply } from '../colorUI';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
-import { TRK, isVideoClip, trShape } from '../tracking';
+import { TRK, detModel, detModels, isVideoClip, trShape } from '../tracking';
 import { wheelPx, wheelZoom } from '../wheel';
 
 var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
@@ -174,7 +174,11 @@ function trackForm(c) {
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0">' +
     '<div class="row" style="gap:6px;flex-wrap:wrap">' + btn('範囲を囲む', 'trSel', '', 's' + (S.trSel ? ' on' : ''), 'プレビューで追跡する対象を囲む') + (box ? '<span class="t-ok">囲みました</span>' : '') + '</div>' +
     /* 追い方：標準（追加の部品なし）か、AI（ViT。環境設定でインストール） */
-    '<div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== 'vit' ? ' selected' : '') + '>標準</option><option value="vit"' + (S.trMethod === 'vit' ? ' selected' : '') + (aiHas('vit') ? '' : ' disabled') + '>AI（ViT）' + (aiHas('vit') ? '' : '：環境設定でインストール') + '</option></select></div>' +
+    '<div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== 'vit' ? ' selected' : '') + '>標準</option><option value="vit"' + (S.trMethod === 'vit' ? ' selected' : '') + (aiHas('vit') ? '' : ' disabled') + '>AI（ViT）' + (aiHas('vit') ? '' : '：環境設定でインストール') + '</option>' +
+      '<option value="det"' + (S.trMethod === 'det' ? ' selected' : '') + (detModels().length ? '' : ' disabled') + '>AI（物を見つけて追う）' + (detModels().length ? '' : '：環境設定でインストール') + '</option></select></div>' +
+    /* 物を見つけて追う：モデルを選び、「対象を探す」で見つけたものを、プレビューで押して選ぶ */
+    (S.trMethod === 'det' && detModels().length ? '<div class="fg"><span>モデル</span><select class="inp" data-in="trDetModel" aria-label="物を見つけるモデル">' + detModels().map(function (x) { return '<option value="' + x[0] + '"' + (detModel() === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap">' + btn('対象を探す', 'trFind', '', 's' + (S.trFinding ? ' on' : '')) + (S.trDets && S.trDets.cid === c.id ? '<span class="t-ac">' + S.trDets.list.length + ' 個。追うものを押してください</span>' : S.trBox && S.trBox.cid === c.id && S.trCls != null ? '<span class="t-ok">選びました：' + h(S.trClsName || '') + '</span>' : '') + '</div>' : '') +
     /* 追う形と、大きさ・向きも追うか */
     '<div class="fg"><span>形</span><span class="seg">' + [['rect', '四角'], ['ellipse', '楕円']].map(function (x) { return btn(x[1], 'trShape', x[0], 's' + (trShape(c) === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
     '<div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? ' checked' : '') + ' aria-label="大きさ・回転も追う">追う</label></div>' +
@@ -518,7 +522,7 @@ export function init() {
       '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || '') + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div>' +
       '<div class="pc">' + ph('プレビュー', '<span class="x">' + h(clipName(c)) + '</span><span class="seg">' + btn('適用前', 'ba', 'before', 's' + (after ? '' : ' on')) + btn('適用後', 'ba', 'after', 's' + (after ? ' on' : '')) + '</span>') +
       '<div class="mon" ' + pvh('fxP', 290) + '"><canvas data-prog ' + canvasAttrs() + ' ' + pvh('fxP', 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
-      (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
+      (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : S.trDets && S.trDets.cid === c.id ? 'cursor:pointer' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
       '<div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
       lowerArea(c) + '</div>' +
       (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :

@@ -36,7 +36,7 @@ import { colorReset, lutOff, pickLut, fxApply } from './colorUI';
 import { hostById } from './deco';
 import { KF_PROPS, clearKf, kfTimes, setEase, srcTime, toggleKf } from '../core/keyframes';
 import { curProp, fxClip, kfCopySel, kfPaste } from './pages/fx';
-import { followTrack, hideTrack, trackCancel, trackClear, trackStart } from './tracking';
+import { followTrack, hideTrack, trackCancel, trackClear, trackFind, trackStart } from './tracking';
 import { RC, adopt, delTake, placeTake, playTake, recStop, recToggle, recTop as recToTop } from './recorder';
 
 /* エフェクトページ：同じトラックの前・次のクリップへ（再生ヘッドもその頭へ） */
@@ -174,7 +174,7 @@ ACT={
   binAdd:function(){addBin();},binRen:function(v){S.binEdit=v;S.bin='b:'+v;draw();focusBinName();},binDel:function(v){deleteBin(v);},
   aview:function(v){S.aview=v;saveAview();draw();},
   trApply:function(v){applyTransition(v);},trDel:function(v){var c=C(v);if(!c||!c.xin)return;mark();delete c.xin;changed();},
-  aiInstall:function(v){aiInstall(v);},aiCancel:function(v){aiCancel(v);},aiRemove:function(v){aiRemove(v);},trMethod:function(v){S.trMethod=v;draw();},
+  aiInstall:function(v){aiInstall(v);},aiCancel:function(v){aiCancel(v);},aiRemove:function(v){aiRemove(v);},trMethod:function(v){S.trMethod=v;draw();},trFind:function(){var c=fxClip();if(c)trackFind(c);},
   fxTl:function(v){S.fxTl=v;try{localStorage.setItem('matsuko.fxTl',v);}catch(e){}draw();},
   tSplit:function(v){var c=v?C(v):primary();if(c)splitChars(c);},
   tSet:function(v){var i=v.indexOf('|'),k=v.slice(0,i),x=v.slice(i+1),L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&!locked(c);});if(!L.length)return;mark();/* 太字・斜体は押すたびに切り替える（選んだテロップのうち 1 つでも付いていなければ、全部に付ける） */

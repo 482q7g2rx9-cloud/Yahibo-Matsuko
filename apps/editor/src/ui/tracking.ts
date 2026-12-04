@@ -76,6 +76,21 @@ export function trackAt(c, s) {
   for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) { var a = pv(L[i]), b = pv(L[i + 1]), k = L[i + 1][0] > L[i][0] ? (s - L[i][0]) / (L[i + 1][0] - L[i][0]) : 0; return a.map(function (v, j) { return v + (b[j] - v) * k; }); }
   return pv(L[L.length - 1]);
 }
+/** 物を見つけるモデル（インストール済みのもの）：[id, 名前] */
+export function detModels() { return [['yolox_nano', '軽量（Nano）'], ['yolox_tiny', '標準（Tiny）'], ['yolox_s', '高精度（S）']].filter(function (x) { return aiHas(x[0]); }); }
+export function detModel() { var L = detModels(); return L.some(function (x) { return x[0] === S.trDetModel; }) ? S.trDetModel : L.length ? L[0][0] : null; }
+/** 対象を探す：今のフレームから物を見つけて、プレビューに四角と名前を出す（押して選ぶ） */
+export function trackFind(c) {
+  if (!HOST || !HOST.ai || !c || S.trFinding) return;
+  var m = M(c.m), model = detModel(); if (!m || !model) return;
+  var s = srcTime(c, S.t.edit), d = srcDims(c);
+  S.trFinding = true; S.trDets = null; draw();
+  HOST.ai.detect({ path: m.path, at: s, model: model, ar: d[0] / d[1] }).then(function (L) {
+    S.trFinding = false; S.trDets = { cid: c.id, at: s, list: L || [] }; S.trSel = false;
+    if (!L || !L.length) { S.trDets = null; toast('見つかりませんでした'); }
+    draw();
+  }).catch(function (e) { S.trFinding = false; toast(String(e)); draw(); });
+}
 /** 追う形：rect（四角）・ellipse（楕円） */
 export function trShape(c) { return (c && c.track && c.track.shape) || S.trShape || 'rect'; }
 export function isVideoClip(c) { var m = c && c.type === 'media' && M(c.m); return !!(m && m.k === '映像' && m.path); }
@@ -92,10 +107,11 @@ export function trackStart(c, back) {
   if (!box) { var p = trackAt(c, s); if (p && c.track.box) { base = c.track.box; s0 = p[2]; a0 = p[3]; box = { u: p[0], v: p[1], w: base[0] * s0, h: base[1] * s0 }; } }
   if (!box) return toast('先にプレビューで追跡する対象を囲んでください');
   /* AI（ViT）は大きさを追う（向きは追わない） */
-  var vit = S.trMethod === 'vit' && aiHas('vit');
-  var d = srcDims(c), id = uid('trk'), pose = !vit && S.trPose !== false;
+  var vit = S.trMethod === 'vit' && aiHas('vit'), dm = S.trMethod === 'det' ? detModel() : null;
+  if (S.trMethod === 'det' && (!dm || S.trCls == null || !(S.trBox && S.trBox.cid === c.id))) return toast('「対象を探す」で、追うものを選んでください');
+  var d = srcDims(c), id = uid('trk'), pose = !vit && !dm && S.trPose !== false;
   TRK.job = { id: id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0: s0, a0: a0, fresh: !base, pose: pose };
-  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose: pose, method: vit ? 'vit' : undefined })
+  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose: pose, method: dm ? 'det:' + dm : vit ? 'vit' : undefined, cls: dm ? S.trCls : undefined })
     .then(function () { draw(); }).catch(function (e) { TRK.job = null; toast(String(e)); draw(); });
 }
 export function trackCancel() { if (TRK.job && HOST) HOST.track.cancel(TRK.job.id); }
@@ -215,11 +231,32 @@ export function drawOverlay() {
     if (trShape(c) === 'ellipse') x.ellipse(0, 0, bw / 2, bh / 2, 0, 0, Math.PI * 2); else x.rect(-bw / 2, -bh / 2, bw, bh);
     x.stroke(); x.restore();
   }
+  /* 見つけたもの（対象を探す）：その時刻のときだけ、四角と名前を出す */
+  var dts = S.trDets && S.trDets.cid === c.id && Math.abs(srcTime(c, t) - S.trDets.at) < 0.05 ? S.trDets.list : null;
+  if (dts) {
+    x.save(); x.font = Math.max(11, Math.round(W / 70)) + 'px sans-serif'; x.textBaseline = 'bottom';
+    dts.forEach(function (q) {
+      var a = toCanvas(c, t, q.x, q.y, W, H), b = toCanvas(c, t, q.x + q.w, q.y + q.h, W, H), lab = q.name + ' ' + Math.round(q.score * 100) + '%';
+      x.strokeStyle = '#5ad1ff'; x.setLineDash([5, 3]); x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); x.setLineDash([]);
+      var tw = x.measureText(lab).width + 8; x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(a[0], a[1] - Math.round(W / 60), tw, Math.round(W / 60)); x.fillStyle = '#5ad1ff'; x.fillText(lab, a[0] + 4, a[1] - 2);
+    });
+    x.restore(); x.strokeStyle = '#ffb454';
+  }
   if (S.trDrag) { x.setLineDash([6, 4]); x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]); x.setLineDash([]); }
 }
 function onDown(e) {
-  var ov = e.target.closest && e.target.closest('canvas[data-trov]'); if (!ov || !S.trSel) return;
+  var ov = e.target.closest && e.target.closest('canvas[data-trov]'); if (!ov) return;
   var c = C(ov.dataset.trov); if (!c) return;
+  /* 見つけたものを押して、追うものに選ぶ（小さい四角を優先） */
+  if (!S.trSel && S.trDets && S.trDets.cid === c.id) {
+    var r0 = ov.getBoundingClientRect(), k0 = ov.width / r0.width, p = fromCanvas(c, S.t.edit, (e.clientX - r0.left) * k0, (e.clientY - r0.top) * k0, ov.width, ov.height);
+    var hit = S.trDets.list.filter(function (q) { return p[0] >= q.x && p[0] <= q.x + q.w && p[1] >= q.y && p[1] <= q.y + q.h; }).sort(function (a, b) { return a.w * a.h - b.w * b.h; })[0];
+    if (!hit) return;
+    e.preventDefault();
+    S.trBox = { cid: c.id, u: hit.x + hit.w / 2, v: hit.y + hit.h / 2, w: hit.w, h: hit.h }; S.trCls = hit.cls; S.trClsName = hit.name; S.trDets = null; draw();
+    return;
+  }
+  if (!S.trSel) return;
   e.preventDefault();
   var r = ov.getBoundingClientRect(), k = ov.width / r.width, at = function (ev) { return [(ev.clientX - r.left) * k, (ev.clientY - r.top) * k]; }, p0 = at(e);
   var mv = function (ev) { var p = at(ev); S.trDrag = [Math.min(p0[0], p[0]), Math.min(p0[1], p[1]), Math.max(p0[0], p[0]), Math.max(p0[1], p[1])]; drawOverlay(); };

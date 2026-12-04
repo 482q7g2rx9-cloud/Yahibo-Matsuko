@@ -98,12 +98,51 @@ fn catalog() -> Vec<Component> {
                 members: &[],
             }),
         },
+        Component {
+            id: "yolox_nano",
+            name: "物を見つける・軽量（YOLOX-Nano）",
+            desc: "人・車・動物など 80 種類を見つけて追う。古い PC でも動く",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
+                sha256: "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
+                size: 3_659_407,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "yolox_tiny",
+            name: "物を見つける・標準（YOLOX-Tiny）",
+            desc: "軽量より正確。ふつうの PC 向け",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx",
+                sha256: "427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7",
+                size: 20_219_662,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "yolox_s",
+            name: "物を見つける・高精度（YOLOX-S）",
+            desc: "小さいもの・遠いものも見つけやすい。GPU のある PC 向け",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",
+                sha256: "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+                size: 35_858_002,
+                members: &[],
+            }),
+        },
     ]
 }
 /// モデルのファイルの名前（ai/<id>/ の中）
 fn model_file(id: &str) -> &'static str {
     match id {
         "vit" => "vittrack.onnx",
+        "yolox_nano" => "yolox_nano.onnx",
+        "yolox_tiny" => "yolox_tiny.onnx",
+        "yolox_s" => "yolox_s.onnx",
         _ => "model.onnx",
     }
 }
@@ -387,6 +426,38 @@ pub fn track_vit(
 mod tests {
     use super::*;
 
+    /// 本物の ONNX Runtime と YOLOX で、OpenCV の見本の写真（messi5.jpg）から人とボールを見つける。
+    /// MATSUKO_ORT_LIB と MATSUKO_YOLOX（yolox_nano.onnx）と MATSUKO_TEST_BGR（写真を BGR にした生データ、幅 548・高さ 342）があるときだけ
+    #[test]
+    fn yolox_finds_person_and_ball() {
+        let (Some(lib), Some(model), Some(img)) = (
+            std::env::var_os("MATSUKO_ORT_LIB"),
+            std::env::var_os("MATSUKO_YOLOX"),
+            std::env::var_os("MATSUKO_TEST_BGR"),
+        ) else {
+            return;
+        };
+        let env = ort::init_from(&lib)
+            .unwrap()
+            .with_name("test")
+            .build()
+            .unwrap();
+        let mut sess = ort::session::Session::builder(&env)
+            .unwrap()
+            .commit_from_file(&model)
+            .unwrap();
+        let bgr = std::fs::read(img).unwrap();
+        let ds = detect(&mut sess, "yolox_nano", &bgr, 548, 342, 0.35).unwrap();
+        let ball = ds.iter().find(|d| d.cls == 32).expect("ボール");
+        assert!(
+            // 中心（Python の onnxruntime で同じ計算をした値）
+            (ball.x + ball.w / 2.0 - 362.0).abs() < 3.0
+                && (ball.y + ball.h / 2.0 - 313.0).abs() < 3.0,
+            "{ball:?}"
+        );
+        assert!(ds.iter().any(|d| d.cls == 0), "人");
+    }
+
     /// 本物の ONNX Runtime と ViT のモデルで、模様のある四角を追う。
     /// MATSUKO_ORT_LIB（ライブラリ）と MATSUKO_VIT_MODEL（モデル）があるときだけ動かす
     #[test]
@@ -454,4 +525,170 @@ mod tests {
             "{last:?} / {want:?}"
         );
     }
+}
+
+/* ---------- 物を見つける（YOLOX） ---------- */
+
+/// モデルの入力の大きさ（Nano・Tiny は 416、S は 640）
+fn det_size(id: &str) -> usize {
+    if id == "yolox_s" {
+        640
+    } else {
+        416
+    }
+}
+
+/// 1 枚の絵（BGR）から見つける（確からしさ conf 以上）
+pub fn detect(
+    sess: &mut ort::session::Session,
+    id: &str,
+    bgr: &[u8],
+    w: usize,
+    h: usize,
+    conf: f32,
+) -> Result<Vec<matsuko_core::yolox::Det>, String> {
+    use ort::value::Tensor;
+    let size = det_size(id);
+    let (x, r) = matsuko_core::yolox::letterbox(bgr, w, h, size);
+    let t = Tensor::from_array(([1usize, 3, size, size], x)).map_err(|e| e.to_string())?;
+    let res = sess
+        .run(ort::inputs!["images" => t])
+        .map_err(|e| format!("見つける計算に失敗しました：{e}"))?;
+    let (_, out) = res["output"]
+        .try_extract_tensor::<f32>()
+        .map_err(|e| e.to_string())?;
+    Ok(matsuko_core::yolox::decode(out, size, r, conf))
+}
+
+/// 見つけて追う：毎フレーム見つけ、追っているものに合うものを選ぶ。0.5 秒（15 フレーム）続けて見つからなければ止める
+pub fn track_det(
+    sess: &mut ort::session::Session,
+    id: &str,
+    frames: &[Vec<u8>],
+    w: usize,
+    h: usize,
+    init: matsuko_core::yolox::Det,
+    mut progress: impl FnMut(usize, &[Option<matsuko_core::yolox::Det>]) -> bool,
+) -> Result<Vec<Option<matsuko_core::yolox::Det>>, String> {
+    let mut out = vec![Some(init)];
+    let (mut prev, mut vel, mut miss) = (init, (0f32, 0f32), 0usize);
+    for (k, f) in frames.iter().enumerate().skip(1) {
+        if !progress(k, &out) {
+            break;
+        }
+        let ds = detect(sess, id, f, w, h, 0.25)?;
+        let v = (vel.0 * (miss + 1) as f32, vel.1 * (miss + 1) as f32);
+        match matsuko_core::yolox::pick(&ds, &prev, v) {
+            Some(d) => {
+                let n = (miss + 1) as f32;
+                // 動き：前の動きと、今回の動きをならす
+                vel = (
+                    0.5 * vel.0 + 0.5 * (d.x - prev.x) / n,
+                    0.5 * vel.1 + 0.5 * (d.y - prev.y) / n,
+                );
+                prev = matsuko_core::yolox::Det { cls: init.cls, ..d };
+                miss = 0;
+                out.push(Some(prev));
+            }
+            None => {
+                miss += 1;
+                if miss > 15 {
+                    // 見つからなかった分は結果から外す
+                    while out.last().is_some_and(|o| o.is_none()) {
+                        out.pop();
+                    }
+                    break;
+                }
+                out.push(None);
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Serialize)]
+pub struct Found {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    score: f32,
+    cls: usize,
+    name: &'static str,
+}
+
+/// 素材の秒 at の 1 フレームから見つける（四角は絵の幅・高さに対する割合）
+#[tauri::command]
+pub async fn ai_detect(
+    app: AppHandle,
+    path: String,
+    at: f64,
+    model: String,
+    ar: f64,
+) -> Result<Vec<Found>, String> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err("素材のファイルが見つかりません".into());
+    }
+    crate::state::state(&app).check(&p)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (w, h) = (
+            960usize,
+            (((960.0 / ar.max(0.1)) / 2.0).round() as usize * 2).clamp(16, 4000),
+        );
+        let mut c = std::process::Command::new(crate::tools::tool_path("ffmpeg"));
+        c.args([
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            &format!("{at:.3}"),
+            "-i",
+        ])
+        .arg(&p)
+        .args([
+            "-frames:v",
+            "1",
+            "-an",
+            "-vf",
+            &format!("scale={w}:{h}:flags=area,format=bgr24"),
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        let o = c
+            .output()
+            .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
+        if o.stdout.len() < w * h * 3 {
+            return Err("その時刻の絵を読めませんでした".into());
+        }
+        let mut sess = session(&app, &model)?;
+        let ds = detect(&mut sess, &model, &o.stdout[..w * h * 3], w, h, 0.35)?;
+        Ok(ds
+            .into_iter()
+            .take(40)
+            .map(|d| Found {
+                x: d.x / w as f32,
+                y: d.y / h as f32,
+                w: d.w / w as f32,
+                h: d.h / h as f32,
+                score: d.score,
+                cls: d.cls,
+                name: matsuko_core::yolox::NAMES
+                    .get(d.cls)
+                    .copied()
+                    .unwrap_or("物"),
+            })
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

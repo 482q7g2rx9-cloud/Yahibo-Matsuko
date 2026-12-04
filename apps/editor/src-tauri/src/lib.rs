@@ -95,6 +95,7 @@ pub fn run() {
             ai::ai_install,
             ai::ai_cancel,
             ai::ai_remove,
+            ai::ai_detect,
             project::project_default_location,
             project::project_pick_location,
             project::project_create,
