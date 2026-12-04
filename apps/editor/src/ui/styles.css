@@ -648,3 +648,7 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 /* ブラウザ版：アプリ名とメニューバーを 1 本の帯に（render.ts の head）。メニューはアプリ名のすぐ右、プロジェクト名は真ん中あたり */
 #top #mb{height:28px;border:0;background:none;padding:0;margin-left:-4px;z-index:auto}
 #top{gap:12px}
+
+/* エフェクトページ（両方を表示）：キーフレームの時刻・目盛りは出さず、行を上に詰める */
+.kfnoru .tch,.kfnoru .ru,.kfnoru .rl{display:none}
+.kfnoru [data-fxar],.kfnoru .hd:not(.tch){transform:translateY(-36px)}
