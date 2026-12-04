@@ -139,7 +139,7 @@ export function openPicker(btn) {
     });
     i.addEventListener('blur', paint);
   });
-  p.out = function (e) { if (PICK) return; if (!el.contains(e.target) && e.target !== btn) closePicker(); };
+  p.out = function (e) { if (PICK) return; var ob = e.target.closest && e.target.closest('[data-cpk]'); if (!el.contains(e.target) && e.target !== btn && !(ob && keyOf(ob) === keyOf(btn))) closePicker(); };
   p.key = function (e) { if (e.key === 'Escape' || (e.key === 'Enter' && !e.target.closest('.cpkarea,.cpkslider'))) { e.preventDefault(); e.stopPropagation(); if (PICK) stopPreviewPick(); else closePicker(); } };
   addEventListener('pointerdown', p.out, true); addEventListener('keydown', p.key, true);
   paint();
@@ -150,12 +150,30 @@ function report(msg) {
   try { if (HOST && HOST.log) HOST.log.write('error', 'color picker: ' + msg); } catch (x) {}
 }
 
+/* 開く前に呼ぶもの（canvasEdit.ts：文字の一部を選んでいるときは、その部分の色を読み書きする） */
+var BEFORE = [];
+export function beforeOpen(f) { BEFORE.push(f); }
+function keyOf(b) { return (b.dataset.cid || '') + '|' + (b.dataset.k || ''); }
+/* 色見本を押して離したら開く。押してから離すまでに画面が描き直されて、ボタンが新しくなっても開けるよう、
+   ボタンそのものではなく「何の色か（data-cid と data-k）」で同じボタンかを見る。キーボードで押したときは click で開く */
+var PRESS = null, HANDLED = 0;
+function toggle(b) {
+  if (POP && POP.btn && keyOf(POP.btn) === keyOf(b)) return closePicker();
+  BEFORE.forEach(function (f) { try { f({ target: b }); } catch (x) {} });
+  try { openPicker(b); } catch (err) { report(err && err.message ? err.message : String(err)); if (POP && POP.el && !POP.el.isConnected) POP = null; return; }
+  if (POP) POP.btn = b;
+}
 export function init() {
+  document.addEventListener('pointerdown', function (e) { var b = e.button === 0 && e.target.closest && e.target.closest('[data-cpk]'); PRESS = b ? keyOf(b) : null; }, true);
+  addEventListener('pointerup', function (e) {
+    var k = PRESS; PRESS = null; if (!k || e.button !== 0) return;
+    var el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('[data-cpk]');
+    if (!b || keyOf(b) !== k) return;
+    HANDLED = Date.now(); toggle(b);
+  }, true);
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-cpk]'); if (!b) return;
-    e.preventDefault(); if (POP && POP.btn === b) return closePicker();
-    /* 開けなかったときは、理由を画面とログに出す（デスクトップ版で開かないことがあるため） */
-    try { openPicker(b); } catch (err) { report(err && err.message ? err.message : String(err)); if (POP && POP.el && !POP.el.isConnected) POP = null; return; }
-    if (POP) POP.btn = b;
+    e.preventDefault(); if (e.detail && Date.now() - HANDLED < 800) return;
+    toggle(b);
   });
 }

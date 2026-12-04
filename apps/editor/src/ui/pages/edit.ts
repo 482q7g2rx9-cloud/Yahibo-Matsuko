@@ -140,13 +140,14 @@ export function titleForm(c){return '<div style="display:flex;flex-direction:col
   (c.look&&typeof c.look.fill==='string'?'<div class="fg"><span>文字の色</span><button class="cpk" data-cpk data-cid="'+c.id+'" data-k="look.fill" data-v="'+h(c.look.fill)+'" aria-label="文字の色" title="文字の色" style="background:'+h(c.look.fill)+'"></button></div>':'')+
   (fontById(c.font).weight?'':'<div class="fg"><span>太さ</span><span class="seg">'+[[400,'細め'],[700,'標準'],[900,'極太']].map(function(x){return btn(x[1],'tSet','weight|'+x[0],'s'+((c.weight||700)===x[0]?' on':''));}).join('')+'</span></div>')+
   '<div class="fg"><span>揃え</span><span class="seg">'+[['left','左'],['center','中央'],['right','右']].map(function(x){var cur=c.align||(c.st==='credit'||c.st==='sub'||c.st==='center'?'center':'left');return btn(x[1],'tSet','align|'+x[0],'s'+(cur===x[0]?' on':''));}).join('')+'</span></div>'+
+  '<div class="fg"><span>書体</span><span class="seg">'+btn('<b>B</b>','tSet','bold|1','s'+(+c.bold?' on':''),'太字')+btn('<i style="font-family:serif">I</i>','tSet','italic|1','s'+(+c.italic?' on':''),'斜体')+'</span></div>'+
   numRow('行間',c,'lh')+numRow('文字の間隔',c,'ls')+
   /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>'+(c.look&&!presetById(c.lookId)?'<option value="custom" selected>カスタム</option>':'')+TITLE_PRESETS.map(function(p){return '<option value="'+p.id+'"'+(c.look&&c.lookId===p.id?' selected':'')+'>'+h(p.name)+'</option>';}).join('')+'</select></div>'+
   ringRows(c)+
   '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div>'+
   '<div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="'+cLen(c).toFixed(1)+'" aria-label="長さ（秒）"></div>'+
-  '<div class="row" style="gap:8px">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div></div>';}
+  '<div class="row" style="gap:8px;flex-wrap:wrap">'+btn('再生ヘッドへ移動','tToHead','','s')+(c.st!=='credit'&&c.st!=='q'&&c.st!=='sub'?btn('文字ごとに分ける','tSplit','','s'):'')+btn('削除','delSel','','s')+'</div></div>';}
 /* フォントの選択。アプリのフォント（同梱）と PC のフォント（titleStyles.ts の systemFonts）を分けて出す */
 function fontRow(c){var cur=c.font||'gothic',sys=systemFonts(),st=systemFontsState(),desk=!!HOST;
   var opt=function(id,name){return '<option value="'+h(id)+'"'+(cur===id?' selected':'')+'>'+h(name)+'</option>';};

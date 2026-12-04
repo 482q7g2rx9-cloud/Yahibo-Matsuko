@@ -16,7 +16,7 @@ import { changed, mark, saveP } from './store';
 import { draw } from './render';
 import { titleFont } from './titleStyles';
 import { relabel, runAt, setRun } from './richText';
-import { closePicker } from './colorPicker';
+import { beforeOpen, closePicker } from './colorPicker';
 
 var SW = 640, SC = null;
 function scratch(w, h) { SC = SC || document.createElement('canvas'); if (SC.width !== w || SC.height !== h) { SC.width = w; SC.height = h; } var x = SC.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, w, h); return x; }
@@ -152,7 +152,7 @@ function openEditor(c, cv, e) {
   var px = f.left + (0.5 + propVal(c, 'x') / 100) * f.bw, py = f.top + (0.5 + propVal(c, 'y') / 100) * f.bh;
   var ta = document.createElement('textarea'); ta.className = 'cvted'; ta.value = c.label || ''; ta.setAttribute('aria-label', 'テロップの文字'); ta.spellcheck = false; ta.wrap = 'off';
   ta.style.cssText = 'left:' + left + 'px;top:' + top + 'px;width:' + W + 'px;height:' + (lh * lines) + 'px;font:' + titleFont(c.font, c.weight, fs) + ';line-height:' + lh + 'px;text-align:' + al +
-    ';letter-spacing:' + ((c.ls || 0) * k) + 'px;transform-origin:' + (px - left) + 'px ' + (py - top) + 'px;transform:rotate(' + rot + 'deg);caret-color:' + (c.look && typeof c.look.fill === 'string' && c.look.fill.toLowerCase() !== '#ffffff' ? c.look.fill : '#4aa3ff');
+    ';letter-spacing:' + ((c.ls || 0) * k) + 'px;' + (+c.bold ? 'font-weight:900;' : '') + (+c.italic ? 'font-style:italic;' : '') + 'transform-origin:' + (px - left) + 'px ' + (py - top) + 'px;transform:rotate(' + rot + 'deg);caret-color:' + (c.look && typeof c.look.fill === 'string' && c.look.fill.toLowerCase() !== '#ffffff' ? c.look.fill : '#4aa3ff');
   document.body.appendChild(ta);
   ED = { c: c, ta: ta, old: c.label || '', oldRuns: c.runs ? JSON.parse(JSON.stringify(c.runs)) : null, sel: null };
   ta.addEventListener('input', function () { relabel(c, ta.value); ta.style.height = lh * ta.value.split('\n').length + 'px'; saveP(); redrawProg(); trackSel(); });
@@ -281,6 +281,7 @@ export function init() {
   addEventListener('blur', function () { setAlt(false); });
   addEventListener('pointermove', function (e) { setAlt(!!e.altKey); }, true);
   document.addEventListener('click', onColorBtn, true);
+  beforeOpen(onColorBtn);
   document.addEventListener('pointerdown', onDown);
   document.addEventListener('pointermove', onMove);
 }

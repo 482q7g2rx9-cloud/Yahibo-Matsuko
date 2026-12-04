@@ -1391,8 +1391,9 @@ const TITLE_PRESETS = [
 function presetById(id) {
   return TITLE_PRESETS.find((p) => p.id === id);
 }
-function drawLookText(cx, text, x, y, fs, look) {
+function drawLookText(cx, text, x, y, fs, look, bold = 0) {
   cx.save();
+  const bw = bold > 0 ? bold : 0;
   if (look.slant) {
     cx.translate(x, y);
     cx.transform(1, 0, look.slant, 1, 0, 0);
@@ -1418,7 +1419,7 @@ function drawLookText(cx, text, x, y, fs, look) {
   };
   shadow();
   strokes.forEach((s, i) => {
-    cx.lineWidth = s[1] * fs;
+    cx.lineWidth = s[1] * fs + bw;
     cx.strokeStyle = s[0];
     cx.strokeText(text, x, y);
     if (i === 0) noShadow();
@@ -1445,6 +1446,11 @@ function drawLookText(cx, text, x, y, fs, look) {
     fill = g;
   }
   cx.fillStyle = fill;
+  if (bw) {
+    cx.lineWidth = bw;
+    cx.strokeStyle = fill;
+    cx.strokeText(text, x, y);
+  }
   cx.fillText(text, x, y);
   cx.restore();
 }
@@ -3484,6 +3490,257 @@ function focusBinName() {
     el.select();
   }
 }
+const KF_PROPS = ["x", "y", "scale", "rot", "op"];
+const KF_DEF = { x: 0, y: 0, scale: 100, rot: 0, op: 100 };
+const KF_EPS = 4e-3;
+function ease(e, u) {
+  switch (e) {
+    case "hold":
+      return 0;
+    case "ease":
+      return u * u * (3 - 2 * u);
+    case "in":
+      return u * u;
+    case "out":
+      return 1 - (1 - u) * (1 - u);
+    default:
+      return u;
+  }
+}
+function interp(list, s) {
+  if (s <= list[0].t) return list[0].v;
+  const last2 = list[list.length - 1];
+  if (s >= last2.t) return last2.v;
+  let i = 0;
+  while (i < list.length - 2 && s >= list[i + 1].t) i++;
+  const a = list[i], b = list[i + 1], span = b.t - a.t;
+  const u = span > 0 ? (s - a.t) / span : 1;
+  return a.v + (b.v - a.v) * ease(a.e, u);
+}
+function kfList(c, p) {
+  const l = c.kf && c.kf[p];
+  return l && l.length ? l : null;
+}
+function hasKf(c, p) {
+  return p ? !!kfList(c, p) : KF_PROPS.some((q) => !!kfList(c, q));
+}
+function srcTime(c, T2) {
+  return c.in + (T2 - c.start);
+}
+function repTime(c, l, s) {
+  const P2 = +(c.kfRep || 0);
+  if (!(P2 > 0) || s <= l[0].t) return s;
+  return l[0].t + (s - l[0].t) % P2;
+}
+function valueAt(c, p, T2) {
+  const l = kfList(c, p);
+  if (l) return interp(l, repTime(c, l, srcTime(c, T2)));
+  const v = c[p];
+  return v == null ? KF_DEF[p] : v;
+}
+function kfIndex(c, p, s) {
+  const l = kfList(c, p);
+  return l ? l.findIndex((k) => Math.abs(k.t - s) < KF_EPS) : -1;
+}
+function put(c, p, list) {
+  if (!c.kf) c.kf = {};
+  list.sort((a, b) => a.t - b.t);
+  c.kf[p] = list;
+}
+function setKf(c, p, T2, v, e) {
+  const s = +srcTime(c, T2).toFixed(4), l = (kfList(c, p) || []).slice(), i = l.findIndex((k) => Math.abs(k.t - s) < KF_EPS);
+  if (i >= 0) l[i] = { ...l[i], v, ...{} };
+  else {
+    const prev = l.filter((k2) => k2.t < s).pop();
+    const k = { t: s, v };
+    const ee = prev?.e;
+    if (ee && ee !== "linear") k.e = ee;
+    l.push(k);
+  }
+  put(c, p, l);
+}
+function delKf(c, p, T2) {
+  const s = srcTime(c, T2), l = kfList(c, p);
+  if (!l) return;
+  const keep = l.filter((k) => Math.abs(k.t - s) >= KF_EPS);
+  if (keep.length === l.length) return;
+  if (!keep.length) {
+    c[p] = l[0].v;
+    clearKf(c, p);
+  } else put(c, p, keep);
+}
+function toggleKf(c, p, T2) {
+  if (kfIndex(c, p, srcTime(c, T2)) >= 0) {
+    delKf(c, p, T2);
+    return "removed";
+  }
+  setKf(c, p, T2, valueAt(c, p, T2));
+  return "added";
+}
+function setValue(c, p, T2, v) {
+  if (kfList(c, p)) setKf(c, p, T2, v);
+  else c[p] = v;
+}
+function clearKf(c, p, T2) {
+  if (T2 != null && kfList(c, p)) c[p] = valueAt(c, p, T2);
+  if (c.kf) {
+    delete c.kf[p];
+    if (!Object.keys(c.kf).length) delete c.kf;
+  }
+}
+function setEase(c, p, T2, e) {
+  const l = kfList(c, p), i = l ? kfIndex(c, p, srcTime(c, T2)) : -1;
+  if (!l || i < 0) return false;
+  const n = l.slice();
+  n[i] = { ...n[i], e };
+  if (e === "linear") delete n[i].e;
+  put(c, p, n);
+  return true;
+}
+function kfTimes(c, p) {
+  const out = [];
+  for (const q of p ? [p] : KF_PROPS)
+    for (const k of kfList(c, q) || []) {
+      const T2 = c.start + (k.t - c.in);
+      if (!out.some((x) => Math.abs(x - T2) < KF_EPS)) out.push(T2);
+    }
+  return out.sort((a, b) => a - b);
+}
+const MOTION_PRESETS = [
+  { id: "zoomIn", name: "ズームイン" },
+  { id: "zoomOut", name: "ズームアウト" },
+  { id: "slideL", name: "左から入る" },
+  { id: "slideR", name: "右から入る" },
+  { id: "slideUp", name: "下から入る" },
+  { id: "fadeIn", name: "フェードイン" },
+  { id: "fadeOut", name: "フェードアウト" },
+  { id: "spin", name: "回転して入る" }
+];
+function applyMotionPreset(c, id) {
+  const a = c.in, b = c.out, len = Math.max(0.1, b - a), d = Math.min(0.6, len / 2);
+  const base = (p) => c[p] == null ? KF_DEF[p] : c[p];
+  const set = (p, l) => put(c, p, l);
+  const sc = base("scale");
+  switch (id) {
+    case "zoomIn":
+      set("scale", [{ t: a, v: sc }, { t: b, v: sc * 1.2 }]);
+      break;
+    case "zoomOut":
+      set("scale", [{ t: a, v: sc * 1.2 }, { t: b, v: sc }]);
+      break;
+    case "slideL":
+    case "slideR":
+      set("x", [{ t: a, v: id === "slideL" ? -100 : 100, e: "out" }, { t: a + d, v: base("x") }]);
+      break;
+    case "slideUp":
+      set("y", [{ t: a, v: 100, e: "out" }, { t: a + d, v: base("y") }]);
+      break;
+    case "fadeIn":
+      set("op", [{ t: a, v: 0 }, { t: a + Math.min(0.5, len / 2), v: base("op") }]);
+      break;
+    case "fadeOut":
+      set("op", [{ t: b - Math.min(0.5, len / 2), v: base("op") }, { t: b, v: 0 }]);
+      break;
+    case "spin":
+      set("rot", [{ t: a, v: base("rot") - 180, e: "out" }, { t: a + d, v: base("rot") }]);
+      set("scale", [{ t: a, v: 0, e: "out" }, { t: a + d, v: sc }]);
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+function charCenters(c, W2, H) {
+  var cv = document.createElement("canvas");
+  cv.width = W2;
+  cv.height = H;
+  var cx = cv.getContext("2d"), rec = [], fill = cx.fillText.bind(cx), last2 = null;
+  cx.fillText = function(s, x, y) {
+    var m = cx.getTransform(), w = cx.measureText(s).width, al = cx.textAlign;
+    var lx = al === "center" ? x : al === "right" || al === "end" ? x - w / 2 : x + w / 2;
+    var p = { s, x: m.a * lx + m.c * y + m.e, y: m.b * lx + m.d * y + m.f };
+    if (!(last2 && last2.s === s && Math.abs(last2.x - p.x) < 0.5 && Math.abs(last2.y - p.y) < 0.5)) rec.push(p);
+    last2 = p;
+    fill(s, x, y);
+  };
+  var ti = titleInfo(c);
+  ti.anim = { k: "type", u: 1 };
+  drawTitle(cx, W2, H, ti, S.t.edit);
+  return rec;
+}
+function runAt$1(c, i) {
+  var R2 = c.runs || [];
+  for (var k = 0; k < R2.length; k++) if (i >= R2[k].s && i < R2[k].e) return R2[k].st;
+  return null;
+}
+function splitChars(c) {
+  if (!c || c.type !== "title" || locked(c)) return toast("テロップを選んでください");
+  if (c.st === "shape" || c.st === "credit" || c.st === "q" || c.st === "sub") return toast("このテロップは文字ごとに分けられません");
+  var text = String(c.label || ""), cs = Array.from(text);
+  if (cs.filter(function(ch) {
+    return ch !== "\n" && ch.trim();
+  }).length < 2) return toast("2 文字以上のテロップを選んでください");
+  var wh = seqWH(), W2 = wh[0], H = wh[1], rec = charCenters(c, W2, H);
+  var list = [], j = 0, pos = 0;
+  cs.forEach(function(ch) {
+    if (ch !== "\n") {
+      var r = rec[j++];
+      if (r && ch.trim()) list.push({ ch, at: pos, x: r.x, y: r.y });
+    }
+    pos += ch.length;
+  });
+  if (list.length < 2) return toast("文字の位置を調べられませんでした");
+  var t = S.t.edit, ox = valueAt(c, "x", t), oy = valueAt(c, "y", t), sc = Math.max(0, valueAt(c, "scale", t)) / 100, rot = valueAt(c, "rot", t), op = valueAt(c, "op", t);
+  var ca = Math.cos(rot * Math.PI / 180), sa = Math.sin(rot * Math.PI / 180);
+  var L = vTracks(), i0 = L.findIndex(function(tr) {
+    return tr.id === c.tr;
+  }), s0 = c.start, e0 = cEnd(c);
+  var free = function(tr) {
+    return tr.id !== c.tr && !tr.lock && !P.clips.some(function(x) {
+      return x.tr === tr.id && x.start < e0 - 1e-6 && cEnd(x) > s0 + 1e-6;
+    });
+  };
+  var tracks = [c.tr];
+  for (var k = i0 - 1; k >= 0 && tracks.length < list.length; k--) if (free(L[k])) tracks.push(L[k].id);
+  mark();
+  while (tracks.length < list.length) tracks.push(addTrack("v").id);
+  var base = JSON.parse(JSON.stringify(c));
+  ["kf", "runs", "kfRep", "id", "label", "x", "y", "scale", "rot", "op", "ls"].forEach(function(k2) {
+    delete base[k2];
+  });
+  var made = list.map(function(q, n) {
+    var dx = (q.x - W2 / 2) * sc, dy = (q.y - H / 2) * sc;
+    var o = JSON.parse(JSON.stringify(base));
+    o.id = uid("c");
+    o.tr = tracks[n];
+    o.label = q.ch;
+    o.st = "center";
+    o.align = "center";
+    o.x = +(ox + (dx * ca - dy * sa) / W2 * 100).toFixed(2);
+    o.y = +(oy + (dx * sa + dy * ca) / H * 100).toFixed(2);
+    if (sc !== 1) o.scale = +(sc * 100).toFixed(1);
+    if (rot) o.rot = +rot.toFixed(2);
+    if (op !== 100) o.op = +op.toFixed(1);
+    var st = runAt$1(c, q.at);
+    if (st) {
+      if (st.look) o.look = JSON.parse(JSON.stringify(st.look));
+      if (st.fill) o.look = Object.assign({}, o.look || {}, { fill: st.fill, fill2: void 0, stops: void 0 });
+      if (st.font) o.font = st.font;
+      if (st.weight) o.weight = st.weight;
+      if (st.size) o.fsz = Math.round((c.fsz || 59) * st.size / 100);
+    }
+    return o;
+  });
+  P.clips.splice(P.clips.indexOf(c), 1);
+  made.forEach(function(o) {
+    P.clips.push(o);
+  });
+  S.sel = made.map(function(o) {
+    return o.id;
+  });
+  changed();
+  toast(made.length + " 個のテロップに分けました");
+}
 var U$1 = null;
 var AV = null;
 var BUSY = false;
@@ -3857,166 +4114,6 @@ function process(src, w, h2, dw, dh, p, fx, H) {
     return null;
   }
 }
-const KF_PROPS = ["x", "y", "scale", "rot", "op"];
-const KF_DEF = { x: 0, y: 0, scale: 100, rot: 0, op: 100 };
-const KF_EPS = 4e-3;
-function ease(e, u) {
-  switch (e) {
-    case "hold":
-      return 0;
-    case "ease":
-      return u * u * (3 - 2 * u);
-    case "in":
-      return u * u;
-    case "out":
-      return 1 - (1 - u) * (1 - u);
-    default:
-      return u;
-  }
-}
-function interp(list, s) {
-  if (s <= list[0].t) return list[0].v;
-  const last2 = list[list.length - 1];
-  if (s >= last2.t) return last2.v;
-  let i = 0;
-  while (i < list.length - 2 && s >= list[i + 1].t) i++;
-  const a = list[i], b = list[i + 1], span = b.t - a.t;
-  const u = span > 0 ? (s - a.t) / span : 1;
-  return a.v + (b.v - a.v) * ease(a.e, u);
-}
-function kfList(c, p) {
-  const l = c.kf && c.kf[p];
-  return l && l.length ? l : null;
-}
-function hasKf(c, p) {
-  return p ? !!kfList(c, p) : KF_PROPS.some((q) => !!kfList(c, q));
-}
-function srcTime(c, T2) {
-  return c.in + (T2 - c.start);
-}
-function repTime(c, l, s) {
-  const P2 = +(c.kfRep || 0);
-  if (!(P2 > 0) || s <= l[0].t) return s;
-  return l[0].t + (s - l[0].t) % P2;
-}
-function valueAt(c, p, T2) {
-  const l = kfList(c, p);
-  if (l) return interp(l, repTime(c, l, srcTime(c, T2)));
-  const v = c[p];
-  return v == null ? KF_DEF[p] : v;
-}
-function kfIndex(c, p, s) {
-  const l = kfList(c, p);
-  return l ? l.findIndex((k) => Math.abs(k.t - s) < KF_EPS) : -1;
-}
-function put(c, p, list) {
-  if (!c.kf) c.kf = {};
-  list.sort((a, b) => a.t - b.t);
-  c.kf[p] = list;
-}
-function setKf(c, p, T2, v, e) {
-  const s = +srcTime(c, T2).toFixed(4), l = (kfList(c, p) || []).slice(), i = l.findIndex((k) => Math.abs(k.t - s) < KF_EPS);
-  if (i >= 0) l[i] = { ...l[i], v, ...{} };
-  else {
-    const prev = l.filter((k2) => k2.t < s).pop();
-    const k = { t: s, v };
-    const ee = prev?.e;
-    if (ee && ee !== "linear") k.e = ee;
-    l.push(k);
-  }
-  put(c, p, l);
-}
-function delKf(c, p, T2) {
-  const s = srcTime(c, T2), l = kfList(c, p);
-  if (!l) return;
-  const keep = l.filter((k) => Math.abs(k.t - s) >= KF_EPS);
-  if (keep.length === l.length) return;
-  if (!keep.length) {
-    c[p] = l[0].v;
-    clearKf(c, p);
-  } else put(c, p, keep);
-}
-function toggleKf(c, p, T2) {
-  if (kfIndex(c, p, srcTime(c, T2)) >= 0) {
-    delKf(c, p, T2);
-    return "removed";
-  }
-  setKf(c, p, T2, valueAt(c, p, T2));
-  return "added";
-}
-function setValue(c, p, T2, v) {
-  if (kfList(c, p)) setKf(c, p, T2, v);
-  else c[p] = v;
-}
-function clearKf(c, p, T2) {
-  if (T2 != null && kfList(c, p)) c[p] = valueAt(c, p, T2);
-  if (c.kf) {
-    delete c.kf[p];
-    if (!Object.keys(c.kf).length) delete c.kf;
-  }
-}
-function setEase(c, p, T2, e) {
-  const l = kfList(c, p), i = l ? kfIndex(c, p, srcTime(c, T2)) : -1;
-  if (!l || i < 0) return false;
-  const n = l.slice();
-  n[i] = { ...n[i], e };
-  if (e === "linear") delete n[i].e;
-  put(c, p, n);
-  return true;
-}
-function kfTimes(c, p) {
-  const out = [];
-  for (const q of p ? [p] : KF_PROPS)
-    for (const k of kfList(c, q) || []) {
-      const T2 = c.start + (k.t - c.in);
-      if (!out.some((x) => Math.abs(x - T2) < KF_EPS)) out.push(T2);
-    }
-  return out.sort((a, b) => a - b);
-}
-const MOTION_PRESETS = [
-  { id: "zoomIn", name: "ズームイン" },
-  { id: "zoomOut", name: "ズームアウト" },
-  { id: "slideL", name: "左から入る" },
-  { id: "slideR", name: "右から入る" },
-  { id: "slideUp", name: "下から入る" },
-  { id: "fadeIn", name: "フェードイン" },
-  { id: "fadeOut", name: "フェードアウト" },
-  { id: "spin", name: "回転して入る" }
-];
-function applyMotionPreset(c, id) {
-  const a = c.in, b = c.out, len = Math.max(0.1, b - a), d = Math.min(0.6, len / 2);
-  const base = (p) => c[p] == null ? KF_DEF[p] : c[p];
-  const set = (p, l) => put(c, p, l);
-  const sc = base("scale");
-  switch (id) {
-    case "zoomIn":
-      set("scale", [{ t: a, v: sc }, { t: b, v: sc * 1.2 }]);
-      break;
-    case "zoomOut":
-      set("scale", [{ t: a, v: sc * 1.2 }, { t: b, v: sc }]);
-      break;
-    case "slideL":
-    case "slideR":
-      set("x", [{ t: a, v: id === "slideL" ? -100 : 100, e: "out" }, { t: a + d, v: base("x") }]);
-      break;
-    case "slideUp":
-      set("y", [{ t: a, v: 100, e: "out" }, { t: a + d, v: base("y") }]);
-      break;
-    case "fadeIn":
-      set("op", [{ t: a, v: 0 }, { t: a + Math.min(0.5, len / 2), v: base("op") }]);
-      break;
-    case "fadeOut":
-      set("op", [{ t: b - Math.min(0.5, len / 2), v: base("op") }, { t: b, v: 0 }]);
-      break;
-    case "spin":
-      set("rot", [{ t: a, v: base("rot") - 180, e: "out" }, { t: a + d, v: base("rot") }]);
-      set("scale", [{ t: a, v: 0, e: "out" }, { t: a + d, v: sc }]);
-      break;
-    default:
-      return false;
-  }
-  return true;
-}
 var FX_KF = {
   fsz: "文字サイズ",
   lh: "行間",
@@ -4301,7 +4398,7 @@ function moveBefore(c, u, before) {
   c.fxOrder = o;
 }
 var OVER_KEYS = { stBorder: ["bdW", "bdC", "bdT", "bdC2", "bdAng", "bdImg"], stGrad: ["grOp", "grA", "grB", "grAng", "grT", "grX", "grY", "grS", "grAo", "grBo"], stBevel: ["bvW", "bvL"] }, MASK_KEYS = { stCrop: ["cpL", "cpR", "cpT", "cpB"], stMask: ["mkS", "mkX", "mkY", "mkW", "mkH", "mkF", "mkInv"] };
-function keyOf$1(c, keys, w, h2, k) {
+function keyOf$2(c, keys, w, h2, k) {
   return keys.map(function(x) {
     return dv(c, x);
   }).join("|") + "@" + w + "x" + h2 + "@" + k.toFixed(4);
@@ -4337,7 +4434,7 @@ function paintBorder(ctx2, c, x0, y0, w, h2) {
 function overCanvas(c, u, w, h2, k) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
-  return cached("o" + u + keyOf$1(c, OVER_KEYS[u], w, h2, k) + (u === "stBorder" && dv(c, "bdT") === "image" ? borderImg(c) ? "+" : "-" : ""), function() {
+  return cached("o" + u + keyOf$2(c, OVER_KEYS[u], w, h2, k) + (u === "stBorder" && dv(c, "bdT") === "image" ? borderImg(c) ? "+" : "-" : ""), function() {
     var bp = u === "stBorder" ? borderPad(c, k) : 0;
     var cv = document.createElement("canvas");
     cv.width = w + 2 * bp;
@@ -4376,7 +4473,7 @@ function overCanvas(c, u, w, h2, k) {
 function maskCanvas(c, u, w, h2, k, gray2) {
   w = Math.max(1, Math.round(w));
   h2 = Math.max(1, Math.round(h2));
-  return cached((gray2 ? "g" : "m") + u + keyOf$1(c, MASK_KEYS[u], w, h2, k), function() {
+  return cached((gray2 ? "g" : "m") + u + keyOf$2(c, MASK_KEYS[u], w, h2, k), function() {
     var s = Math.min(1, 4096 / Math.max(w, h2)), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h2 * s));
     var sm = document.createElement("canvas");
     sm.width = mw;
@@ -7324,7 +7421,8 @@ function openPicker(btn2) {
   });
   p.out = function(e) {
     if (PICK) return;
-    if (!el.contains(e.target) && e.target !== btn2) closePicker();
+    var ob = e.target.closest && e.target.closest("[data-cpk]");
+    if (!el.contains(e.target) && e.target !== btn2 && !(ob && keyOf$1(ob) === keyOf$1(btn2))) closePicker();
   };
   p.key = function(e) {
     if (e.key === "Escape" || e.key === "Enter" && !e.target.closest(".cpkarea,.cpkslider")) {
@@ -7345,20 +7443,51 @@ function report(msg) {
   } catch (x) {
   }
 }
+var BEFORE = [];
+function beforeOpen(f) {
+  BEFORE.push(f);
+}
+function keyOf$1(b) {
+  return (b.dataset.cid || "") + "|" + (b.dataset.k || "");
+}
+var PRESS = null, HANDLED = 0;
+function toggle(b) {
+  if (POP && POP.btn && keyOf$1(POP.btn) === keyOf$1(b)) return closePicker();
+  BEFORE.forEach(function(f) {
+    try {
+      f({ target: b });
+    } catch (x) {
+    }
+  });
+  try {
+    openPicker(b);
+  } catch (err) {
+    report(err && err.message ? err.message : String(err));
+    if (POP && POP.el && !POP.el.isConnected) POP = null;
+    return;
+  }
+  if (POP) POP.btn = b;
+}
 function init$o() {
+  document.addEventListener("pointerdown", function(e) {
+    var b = e.button === 0 && e.target.closest && e.target.closest("[data-cpk]");
+    PRESS = b ? keyOf$1(b) : null;
+  }, true);
+  addEventListener("pointerup", function(e) {
+    var k = PRESS;
+    PRESS = null;
+    if (!k || e.button !== 0) return;
+    var el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest("[data-cpk]");
+    if (!b || keyOf$1(b) !== k) return;
+    HANDLED = Date.now();
+    toggle(b);
+  }, true);
   document.addEventListener("click", function(e) {
     var b = e.target.closest && e.target.closest("[data-cpk]");
     if (!b) return;
     e.preventDefault();
-    if (POP && POP.btn === b) return closePicker();
-    try {
-      openPicker(b);
-    } catch (err) {
-      report(err && err.message ? err.message : String(err));
-      if (POP && POP.el && !POP.el.isConnected) POP = null;
-      return;
-    }
-    if (POP) POP.btn = b;
+    if (e.detail && Date.now() - HANDLED < 800) return;
+    toggle(b);
   });
 }
 var SW = 640, SC = null;
@@ -7580,7 +7709,7 @@ function openEditor(c, cv, e) {
   ta.setAttribute("aria-label", "テロップの文字");
   ta.spellcheck = false;
   ta.wrap = "off";
-  ta.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + W2 + "px;height:" + lh * lines + "px;font:" + titleFont(c.font, c.weight, fs) + ";line-height:" + lh + "px;text-align:" + al + ";letter-spacing:" + (c.ls || 0) * k + "px;transform-origin:" + (px - left) + "px " + (py - top) + "px;transform:rotate(" + rot + "deg);caret-color:" + (c.look && typeof c.look.fill === "string" && c.look.fill.toLowerCase() !== "#ffffff" ? c.look.fill : "#4aa3ff");
+  ta.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + W2 + "px;height:" + lh * lines + "px;font:" + titleFont(c.font, c.weight, fs) + ";line-height:" + lh + "px;text-align:" + al + ";letter-spacing:" + (c.ls || 0) * k + "px;" + (+c.bold ? "font-weight:900;" : "") + (+c.italic ? "font-style:italic;" : "") + "transform-origin:" + (px - left) + "px " + (py - top) + "px;transform:rotate(" + rot + "deg);caret-color:" + (c.look && typeof c.look.fill === "string" && c.look.fill.toLowerCase() !== "#ffffff" ? c.look.fill : "#4aa3ff");
   document.body.appendChild(ta);
   ED = { c, ta, old: c.label || "", oldRuns: c.runs ? JSON.parse(JSON.stringify(c.runs)) : null, sel: null };
   ta.addEventListener("input", function() {
@@ -7805,6 +7934,7 @@ function init$n() {
     setAlt(!!e.altKey);
   }, true);
   document.addEventListener("click", onColorBtn, true);
+  beforeOpen(onColorBtn);
   document.addEventListener("pointerdown", onDown$1);
   document.addEventListener("pointermove", onMove$1);
 }
@@ -9121,7 +9251,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/02 22:03"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 20:07"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9228,12 +9358,27 @@ function init$l() {
       delete c.xin;
       changed();
     },
+    tSplit: function() {
+      var c = primary();
+      if (c) splitChars(c);
+    },
     tSet: function(v) {
       var i = v.indexOf("|"), k = v.slice(0, i), x = v.slice(i + 1), L = S.sel.map(C).filter(function(c) {
         return c && c.type === "title" && !locked(c);
       });
       if (!L.length) return;
       mark();
+      if (k === "bold" || k === "italic") {
+        var on = !L.every(function(c) {
+          return +c[k];
+        });
+        L.forEach(function(c) {
+          if (on) c[k] = 1;
+          else delete c[k];
+        });
+        changed();
+        return;
+      }
       L.forEach(function(c) {
         c[k] = k === "weight" ? +x : x;
       });
@@ -10407,10 +10552,10 @@ function titleForm(c) {
   }).join("") + "</span></div>") + '<div class="fg"><span>揃え</span><span class="seg">' + [["left", "左"], ["center", "中央"], ["right", "右"]].map(function(x) {
     var cur = c.align || (c.st === "credit" || c.st === "sub" || c.st === "center" ? "center" : "left");
     return btn(x[1], "tSet", "align|" + x[0], "s" + (cur === x[0] ? " on" : ""));
-  }).join("") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
+  }).join("") + '</span></div><div class="fg"><span>書体</span><span class="seg">' + btn("<b>B</b>", "tSet", "bold|1", "s" + (+c.bold ? " on" : ""), "太字") + btn('<i style="font-family:serif">I</i>', "tSet", "italic|1", "s" + (+c.italic ? " on" : ""), "斜体") + "</span></div>" + numRow("行間", c, "lh") + numRow("文字の間隔", c, "ls") + /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>' + (c.look && !presetById(c.lookId) ? '<option value="custom" selected>カスタム</option>' : "") + TITLE_PRESETS.map(function(p) {
     return '<option value="' + p.id + '"' + (c.look && c.lookId === p.id ? " selected" : "") + ">" + h(p.name) + "</option>";
-  }).join("") + "</select></div>" + ringRows(c) + '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + btn("削除", "delSel", "", "s") + "</div></div>";
+  }).join("") + "</select></div>" + ringRows(c) + '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="' + c.start.toFixed(1) + '" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="' + cLen(c).toFixed(1) + '" aria-label="長さ（秒）"></div><div class="row" style="gap:8px;flex-wrap:wrap">' + btn("再生ヘッドへ移動", "tToHead", "", "s") + (c.st !== "credit" && c.st !== "q" && c.st !== "sub" ? btn("文字ごとに分ける", "tSplit", "", "s") : "") + btn("削除", "delSel", "", "s") + "</div></div>";
 }
 function fontRow(c) {
   var cur = c.font || "gothic", sys = systemFonts(), st = systemFontsState(), desk = !!HOST;
@@ -12676,7 +12821,7 @@ function thumbFor(m) {
 }
 var TST;
 function titleInfo(c) {
-  return { clip: c, label: c.label, st: c.st, sz: c.sz, fsz: c.fsz, look: c.look, font: c.font, weight: c.weight, lh: c.lh, ls: c.ls, align: c.align, runs: c.runs, t: c.start - c.in, d: Math.max(0.1, c.out) };
+  return { clip: c, label: c.label, st: c.st, sz: c.sz, fsz: c.fsz, look: c.look, font: c.font, weight: c.weight, lh: c.lh, ls: c.ls, bold: c.bold, italic: c.italic, align: c.align, runs: c.runs, t: c.start - c.in, d: Math.max(0.1, c.out) };
 }
 function drawTitleClip(cx, W2, H, c, t) {
   c = fxEval(c, t == null ? S.t.edit : t);
@@ -12760,7 +12905,42 @@ function drawTitle(cx, W2, H, ti, t) {
   cx.font = titleFont(ti.font, ti.weight, fs);
   cx.textBaseline = "middle";
   cx.lineJoin = "round";
-  if ("letterSpacing" in cx) cx.letterSpacing = (ti.ls || 0) * H / 1080 + "px";
+  if ("letterSpacing" in cx) cx.letterSpacing = "0px";
+  var LS = (ti.ls || 0) * H / 1080, ITAL = !!+ti.italic, BW = +ti.bold ? fs * 0.045 : 0;
+  function mw(s) {
+    return cx.measureText(s).width + (LS ? LS * Array.from(s).length : 0);
+  }
+  function put2(fn, s, x, y2) {
+    var al0 = cx.textAlign;
+    if (ITAL) {
+      cx.save();
+      cx.translate(x, y2);
+      cx.transform(1, 0, -0.21, 1, 0, 0);
+      x = 0;
+      y2 = 0;
+    }
+    if (!LS) fn(s, x, y2);
+    else {
+      var w = mw(s), x0 = al0 === "center" ? x - w / 2 : al0 === "right" || al0 === "end" ? x - w : x, p0 = 0;
+      cx.textAlign = "left";
+      Array.from(s).forEach(function(ch) {
+        fn(ch, x0 + p0, y2);
+        p0 += cx.measureText(ch).width + LS;
+      });
+      cx.textAlign = al0;
+    }
+    if (ITAL) cx.restore();
+  }
+  function boldFill(s, x, y2) {
+    if (BW) {
+      cx.save();
+      cx.lineWidth = BW;
+      cx.strokeStyle = cx.fillStyle;
+      cx.strokeText(s, x, y2);
+      cx.restore();
+    }
+    cx.fillText(s, x, y2);
+  }
   var al = ti.align || "", ax = function(def) {
     return al === "center" ? W2 / 2 : al === "right" ? W2 * 0.94 : al === "left" ? W2 * 0.06 : def;
   };
@@ -12805,14 +12985,14 @@ function drawTitle(cx, W2, H, ti, t) {
   function segW(sg) {
     cx.save();
     cx.font = fontOf(sg.st);
-    var w = cx.measureText(sg.t).width;
+    var w = mw(sg.t);
     cx.restore();
     return w;
   }
   function lineW(i) {
     return R2 ? segsOf(i).reduce(function(a, sg) {
       return a + segW(sg);
-    }, 0) : cx.measureText(lines[i]).width;
+    }, 0) : mw(lines[i]);
   }
   var tw = Math.max.apply(null, lines.map(function(l, i) {
     return lineW(i);
@@ -12821,15 +13001,15 @@ function drawTitle(cx, W2, H, ti, t) {
     return a + Array.from(l).length;
   }, 0) : 0, g = 0;
   function each(l, x, y2, draw2) {
-    if (!chars) return draw2(l, x, y2);
-    var al0 = cx.textAlign, wl = cx.measureText(l).width, x0 = al0 === "center" ? x - wl / 2 : al0 === "right" || al0 === "end" ? x - wl : x, cs = Array.from(l), pre = "";
+    if (!chars) return put2(draw2, l, x, y2);
+    var al0 = cx.textAlign, wl = mw(l), x0 = al0 === "center" ? x - wl / 2 : al0 === "right" || al0 === "end" ? x - wl : x, cs = Array.from(l), pre = "";
     cx.textAlign = "left";
     cs.forEach(function(ch) {
       var st = charAnim(an, g++, N);
       if (st.a > 0) {
         cx.save();
         cx.globalAlpha *= st.a;
-        draw2(ch, x0 + cx.measureText(pre).width, y2 + st.dy * fs);
+        put2(draw2, ch, x0 + mw(pre), y2 + st.dy * fs);
         cx.restore();
       }
       pre += ch;
@@ -12837,16 +13017,16 @@ function drawTitle(cx, W2, H, ti, t) {
     cx.textAlign = al0;
   }
   function outl0(l, x, y2) {
-    if (lk) return drawLookText(cx, l, x, y2, fs, lk);
-    cx.lineWidth = fs * 0.18;
+    if (lk) return drawLookText(cx, l, x, y2, fs, lk, BW);
+    cx.lineWidth = fs * 0.18 + BW;
     cx.strokeStyle = "rgba(0,0,0,.85)";
     cx.strokeText(l, x, y2);
     cx.fillStyle = "#fff";
-    cx.fillText(l, x, y2);
+    boldFill(l, x, y2);
   }
   function plain0(l, x, y2) {
-    if (lk) drawLookText(cx, l, x, y2, fs, lk);
-    else cx.fillText(l, x, y2);
+    if (lk) drawLookText(cx, l, x, y2, fs, lk, BW);
+    else boldFill(l, x, y2);
   }
   function outl(l, x, y2) {
     each(l, x, y2, outl0);
@@ -12870,18 +13050,22 @@ function drawTitle(cx, W2, H, ti, t) {
       cx.save();
       cx.font = fontOf(sg.st);
       var sf = sfsOf(sg.st), L = lookOf(sg.st), fill = sg.st && sg.st.fill;
-      var d0 = function(str, xx, yy) {
-        if (L) return drawLookText(cx, str, xx, yy, sf, L);
+      var bw = BW * sf / fs, d0 = function(str, xx, yy) {
+        if (L) return drawLookText(cx, str, xx, yy, sf, L, bw);
         if (mode === "outl") {
-          cx.lineWidth = sf * 0.18;
+          cx.lineWidth = sf * 0.18 + bw;
           cx.strokeStyle = "rgba(0,0,0,.85)";
           cx.strokeText(str, xx, yy);
           cx.fillStyle = fill || "#fff";
-          cx.fillText(str, xx, yy);
-        } else {
-          cx.fillStyle = fill || fsty;
-          cx.fillText(str, xx, yy);
+        } else cx.fillStyle = fill || fsty;
+        if (bw) {
+          cx.save();
+          cx.lineWidth = bw;
+          cx.strokeStyle = cx.fillStyle;
+          cx.strokeText(str, xx, yy);
+          cx.restore();
         }
+        cx.fillText(str, xx, yy);
       };
       if (chars) {
         var pre = "";
@@ -12890,13 +13074,13 @@ function drawTitle(cx, W2, H, ti, t) {
           if (st.a > 0) {
             cx.save();
             cx.globalAlpha *= st.a;
-            d0(ch, x0 + cx.measureText(pre).width, y2 + st.dy * fs);
+            put2(d0, ch, x0 + mw(pre), y2 + st.dy * fs);
             cx.restore();
           }
           pre += ch;
         });
-      } else d0(sg.t, x0, y2);
-      x0 += cx.measureText(sg.t).width;
+      } else put2(d0, sg.t, x0, y2);
+      x0 += mw(sg.t);
       cx.restore();
     });
     cx.textAlign = al0;

@@ -214,7 +214,7 @@ export function thumbFor(m){var e=E.thumbs[m.id];if(!e||e._src!==m.thumb){e=new 
 /* テロップ：name=店名（画面下・白文字縁取り） q=質問（画面上・黄色帯） sub=字幕（下中央・半透明帯） credit=クレジット（下から上へ流れる） */
 export var TST;
 /* テロップのクリップを描く：位置・拡大率・回転・不透明度は、動画のクリップと同じく画面の中心を基準にする */
-export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,align:c.align,runs:c.runs,t:c.start-c.in,d:Math.max(0.1,c.out)};}
+export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,bold:c.bold,italic:c.italic,align:c.align,runs:c.runs,t:c.start-c.in,d:Math.max(0.1,c.out)};}
 export function drawTitleClip(cx,W,H,c,t){c=fxEval(c,t==null?S.t.edit:t);var T0=t==null?S.t.edit:t,sc=Math.max(0,valueAt(c,'scale',T0))/100,op=Math.max(0,Math.min(1,valueAt(c,'op',T0)/100));
   cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}var rsq=rsScale(c);cx.scale(sc*rsq[0],sc*rsq[1]);cx.translate(-W/2,-H/2);
   var ti=titleInfo(c);ti.anim=animAt(c,T0);
@@ -245,7 +245,15 @@ export function drawTitle(cx,W,H,ti,t){
   if(!String(ti.label||'').trim()){if(NOPH||(X&&X.run))return;cx.save();var o={};for(var k in ti)o[k]=ti[k];o.label=TITLE_PH;o.ph=1;drawTitle(cx,W,H,o,t);cx.restore();return;}var sz={'小':.042,'中':.055,'大':.075}[ti.sz||'中']||.055,fs=ti.fsz?Math.max(4,Math.round(H*ti.fsz/1080)):Math.round(H*sz),lines=String(ti.label||'').split('\n'),lh=fs*((ti.lh||135)/100),pad=fs*.6;
   /* フォント・太さ・文字の間隔（titleStyles.ts）。まだ読み込んでいないフォントは、読み込めたら描き直す */
   loadFont(ti.font,ti.weight,fontLoaded);cx.font=titleFont(ti.font,ti.weight,fs);cx.textBaseline='middle';cx.lineJoin='round';
-  if('letterSpacing' in cx)cx.letterSpacing=((ti.ls||0)*H/1080)+'px';
+  /* 文字の間隔（ls：1080p の px）は 1 文字ずつ置いて付ける（canvas の letterSpacing は使えない環境があるため。書き出しも同じ描き方）。
+     斜体（italic）は文字の基準点を中心に傾け、太字（bold）は塗りの色で輪郭をなぞって太らせる */
+  if('letterSpacing' in cx)cx.letterSpacing='0px';
+  var LS=(ti.ls||0)*H/1080,ITAL=!!+ti.italic,BW=+ti.bold?fs*0.045:0;
+  function mw(s){return cx.measureText(s).width+(LS?LS*Array.from(s).length:0);}
+  function put(fn,s,x,y){var al0=cx.textAlign;if(ITAL){cx.save();cx.translate(x,y);cx.transform(1,0,-0.21,1,0,0);x=0;y=0;}
+    if(!LS)fn(s,x,y);else{var w=mw(s),x0=al0==='center'?x-w/2:al0==='right'||al0==='end'?x-w:x,p0=0;cx.textAlign='left';Array.from(s).forEach(function(ch){fn(ch,x0+p0,y);p0+=cx.measureText(ch).width+LS;});cx.textAlign=al0;}
+    if(ITAL)cx.restore();}
+  function boldFill(s,x,y){if(BW){cx.save();cx.lineWidth=BW;cx.strokeStyle=cx.fillStyle;cx.strokeText(s,x,y);cx.restore();}cx.fillText(s,x,y);}
   var al=ti.align||'',ax=function(def){return al==='center'?W/2:al==='right'?W*.94:al==='left'?W*.06:def;};
   var lk=ti.look; /* テロップのスタイル（titleStyles.ts）。あれば文字をそのスタイルで描く */
   /* 文字の一部だけの見た目（richText.ts の runs）。なければ、これまでどおり 1 行ずつ描く */
@@ -256,15 +264,15 @@ export function drawTitle(cx,W,H,ti,t){
   function sfsOf(st){return st&&st.size?fs*st.size/100:fs;}
   function fontOf(st){if(st&&st.font)loadFont(st.font,st.weight,fontLoaded);return titleFont(st&&st.font||ti.font,st&&st.weight||ti.weight,Math.round(sfsOf(st)));}
   function lookOf(st){var L=st&&st.look?st.look:lk;if(st&&st.fill)L=Object.assign({},L||{},{fill:st.fill,fill2:undefined,stops:undefined});return L;}
-  function segW(sg){cx.save();cx.font=fontOf(sg.st);var w=cx.measureText(sg.t).width;cx.restore();return w;}
-  function lineW(i){return R?segsOf(i).reduce(function(a,sg){return a+segW(sg);},0):cx.measureText(lines[i]).width;}
+  function segW(sg){cx.save();cx.font=fontOf(sg.st);var w=mw(sg.t);cx.restore();return w;}
+  function lineW(i){return R?segsOf(i).reduce(function(a,sg){return a+segW(sg);},0):mw(lines[i]);}
   var tw=Math.max.apply(null,lines.map(function(l,i){return lineW(i);}).concat([0])),bh=lh*lines.length;
   /* アニメーション（titleAnim.ts）：まとまりの動きは文字の範囲で、1 文字ずつのときは文字ごとに描く */
   var an=ti.anim,chars=an&&CHAR_KINDS[an.k],N=chars?lines.reduce(function(a,l){return a+Array.from(l).length;},0):0,g=0;
-  function each(l,x,y,draw){if(!chars)return draw(l,x,y);var al0=cx.textAlign,wl=cx.measureText(l).width,x0=al0==='center'?x-wl/2:al0==='right'||al0==='end'?x-wl:x,cs=Array.from(l),pre='';cx.textAlign='left';
-    cs.forEach(function(ch){var st=charAnim(an,g++,N);if(st.a>0){cx.save();cx.globalAlpha*=st.a;draw(ch,x0+cx.measureText(pre).width,y+st.dy*fs);cx.restore();}pre+=ch;});cx.textAlign=al0;}
-  function outl0(l,x,y){if(lk)return drawLookText(cx,l,x,y,fs,lk);cx.lineWidth=fs*.18;cx.strokeStyle='rgba(0,0,0,.85)';cx.strokeText(l,x,y);cx.fillStyle='#fff';cx.fillText(l,x,y);}
-  function plain0(l,x,y){if(lk)drawLookText(cx,l,x,y,fs,lk);else cx.fillText(l,x,y);}
+  function each(l,x,y,draw){if(!chars)return put(draw,l,x,y);var al0=cx.textAlign,wl=mw(l),x0=al0==='center'?x-wl/2:al0==='right'||al0==='end'?x-wl:x,cs=Array.from(l),pre='';cx.textAlign='left';
+    cs.forEach(function(ch){var st=charAnim(an,g++,N);if(st.a>0){cx.save();cx.globalAlpha*=st.a;put(draw,ch,x0+mw(pre),y+st.dy*fs);cx.restore();}pre+=ch;});cx.textAlign=al0;}
+  function outl0(l,x,y){if(lk)return drawLookText(cx,l,x,y,fs,lk,BW);cx.lineWidth=fs*.18+BW;cx.strokeStyle='rgba(0,0,0,.85)';cx.strokeText(l,x,y);cx.fillStyle='#fff';boldFill(l,x,y);}
+  function plain0(l,x,y){if(lk)drawLookText(cx,l,x,y,fs,lk,BW);else boldFill(l,x,y);}
   function outl(l,x,y){each(l,x,y,outl0);}
   function plain(l,x,y){var fsty=cx.fillStyle;each(l,x,y,function(a,b,c2){cx.fillStyle=fsty;plain0(a,b,c2);});}
   /* 1 行を描く：mode は outl（ふちあり）・plain（ふちなし）。見た目の違う部分は、それぞれのフォント・色・スタイルで続けて描く */
@@ -272,10 +280,10 @@ export function drawTitle(cx,W,H,ti,t){
     if(!R){if(mode==='outl')outl(lines[i],x,y);else plain(lines[i],x,y);return;}
     var al0=cx.textAlign,w=lineW(i),x0=al0==='center'?x-w/2:al0==='right'||al0==='end'?x-w:x,fsty=cx.fillStyle;cx.textAlign='left';
     segsOf(i).forEach(function(sg){cx.save();cx.font=fontOf(sg.st);var sf=sfsOf(sg.st),L=lookOf(sg.st),fill=sg.st&&sg.st.fill;
-      var d0=function(str,xx,yy){if(L)return drawLookText(cx,str,xx,yy,sf,L);if(mode==='outl'){cx.lineWidth=sf*.18;cx.strokeStyle='rgba(0,0,0,.85)';cx.strokeText(str,xx,yy);cx.fillStyle=fill||'#fff';cx.fillText(str,xx,yy);}else{cx.fillStyle=fill||fsty;cx.fillText(str,xx,yy);}};
-      if(chars){var pre='';Array.from(sg.t).forEach(function(ch){var st=charAnim(an,g++,N);if(st.a>0){cx.save();cx.globalAlpha*=st.a;d0(ch,x0+cx.measureText(pre).width,y+st.dy*fs);cx.restore();}pre+=ch;});}
-      else d0(sg.t,x0,y);
-      x0+=cx.measureText(sg.t).width;cx.restore();});
+      var bw=BW*sf/fs,d0=function(str,xx,yy){if(L)return drawLookText(cx,str,xx,yy,sf,L,bw);if(mode==='outl'){cx.lineWidth=sf*.18+bw;cx.strokeStyle='rgba(0,0,0,.85)';cx.strokeText(str,xx,yy);cx.fillStyle=fill||'#fff';}else cx.fillStyle=fill||fsty;if(bw){cx.save();cx.lineWidth=bw;cx.strokeStyle=cx.fillStyle;cx.strokeText(str,xx,yy);cx.restore();}cx.fillText(str,xx,yy);};
+      if(chars){var pre='';Array.from(sg.t).forEach(function(ch){var st=charAnim(an,g++,N);if(st.a>0){cx.save();cx.globalAlpha*=st.a;put(d0,ch,x0+mw(pre),y+st.dy*fs);cx.restore();}pre+=ch;});}
+      else put(d0,sg.t,x0,y);
+      x0+=mw(sg.t);cx.restore();});
     cx.textAlign=al0;}
   /* 文字の範囲（まとまりの動きの中心・ワイプの範囲） */
   function blk(x,al0,y){var x0=al0==='center'?x-tw/2:al0==='right'?x-tw:x;return [x0,y,tw,bh];}

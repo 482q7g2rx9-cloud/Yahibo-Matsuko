@@ -94,8 +94,10 @@ export function presetById(id: string | undefined): TitlePreset | undefined {
 }
 
 /** 1行の文字をスタイルで描く。x・y は文字の基準点（textAlign・textBaseline は呼ぶ側で決める）、fs は文字の大きさ（px） */
-export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: number, y: number, fs: number, look: TitleLook): void {
+export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: number, y: number, fs: number, look: TitleLook, bold = 0): void {
   cx.save();
+  /* 太字（bold：太らせる幅 px）：ふちも同じだけ太くし、塗りの色で文字の輪郭をなぞる */
+  const bw = bold > 0 ? bold : 0;
   /* 斜体：文字の基準点を中心に、横へずらす */
   if (look.slant) {
     cx.translate(x, y);
@@ -123,7 +125,7 @@ export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: numb
   // 影はいちばん外側のものにだけ付ける
   shadow();
   strokes.forEach((s, i) => {
-    cx.lineWidth = s[1] * fs;
+    cx.lineWidth = s[1] * fs + bw;
     cx.strokeStyle = s[0];
     cx.strokeText(text, x, y);
     if (i === 0) noShadow();
@@ -150,6 +152,7 @@ export function drawLookText(cx: CanvasRenderingContext2D, text: string, x: numb
     fill = g;
   }
   cx.fillStyle = fill;
+  if (bw) { cx.lineWidth = bw; cx.strokeStyle = fill; cx.strokeText(text, x, y); }
   cx.fillText(text, x, y);
   cx.restore();
 }
