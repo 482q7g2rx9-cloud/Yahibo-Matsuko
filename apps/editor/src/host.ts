@@ -159,8 +159,16 @@ export interface Host {
   };
   /** トラッキング（M6）：素材の中の四角を追う。結果は onJob（data.pts：[素材の秒, 中心の横, 縦（割合）]、data.lost） */
   track: {
-    start(req: { id: string; path: string; at: number; box: number[]; until: number; back: boolean; fps: number; ar: number }): Promise<void>;
+    start(req: { id: string; path: string; at: number; box: number[]; until: number; back: boolean; fps: number; ar: number; pose?: boolean; method?: string }): Promise<void>;
     cancel(id: string): Promise<void>;
+    onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
+  };
+  /** AI 機能の部品（ONNX Runtime・モデル）：一覧・入れる・外す。進み具合は onJob */
+  ai: {
+    list(): Promise<{ id: string; name: string; desc: string; size: number; installed: boolean; available: boolean; needs: string[] }[]>;
+    install(id: string): Promise<void>;
+    cancel(id: string): Promise<void>;
+    remove(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };
   /** 画面の拡大率（WebView の表示倍率。CSS の zoom と違い、その大きさで描き直すので、線や文字がぼやけない） */
@@ -271,6 +279,13 @@ const host: Host = {
     start: (req) => invoke('track_start', { req }),
     cancel: (id) => invoke('track_cancel', { id }),
     onJob: (fn) => listen('track-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
+  },
+  ai: {
+    list: () => invoke('ai_list'),
+    install: (id) => invoke('ai_install', { id }),
+    cancel: (id) => invoke('ai_cancel', { id }),
+    remove: (id) => invoke('ai_remove', { id }),
+    onJob: (fn) => listen('ai-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
   },
   zoom: (scale) => getCurrentWebview().setZoom(scale),
   player: {

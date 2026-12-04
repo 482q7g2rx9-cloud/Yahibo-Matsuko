@@ -1,0 +1,457 @@
+//! AI 機能（段階 1b〜）：環境設定から入れる部品（ONNX Runtime・モデル）と、その実行。
+//!
+//! - 部品はアプリに同梱しない。使う人が「環境設定 › AI 機能」から入れる。置き場所はアプリのデータフォルダーの ai/<部品>/
+//! - ダウンロードしたファイルは SHA-256 を確かめてから置く。ONNX Runtime は PyPI の公式の wheel（zip）から、ライブラリだけを取り出す
+//!   （Windows は DirectML 版：NVIDIA・AMD・Intel の GPU を DirectX 12 で使える。Mac は Intel・Apple シリコン両用の 1.22.1）
+//! - ONNX Runtime は起動時には読まない（ort の load-dynamic）。初めて使うときに、入れたライブラリを読む
+//! - 進み具合は "ai-job" で画面に知らせる
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// ダウンロードするファイル：URL・SHA-256・大きさ。wheel なら、その中から取り出すファイル（中のパス → 置く名前）
+struct Source {
+    url: &'static str,
+    sha256: &'static str,
+    size: u64,
+    members: &'static [(&'static str, &'static str)],
+}
+
+struct Component {
+    id: &'static str,
+    name: &'static str,
+    desc: &'static str,
+    /// 先に入っている必要があるもの
+    needs: &'static [&'static str],
+    src: Option<Source>,
+}
+
+/// この OS 用の ONNX Runtime
+#[cfg(target_os = "windows")]
+const ORT_SRC: Option<Source> = Some(Source {
+    url: "https://files.pythonhosted.org/packages/88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+    sha256: "f2ecb68b7b7b259d2ef3112ae760149f9b5a1e7c0fbb73d539da6250a648a614",
+    size: 25_111_930,
+    members: &[
+        ("onnxruntime/capi/onnxruntime.dll", "onnxruntime.dll"),
+        ("onnxruntime/capi/DirectML.dll", "DirectML.dll"),
+        ("onnxruntime/capi/onnxruntime_providers_shared.dll", "onnxruntime_providers_shared.dll"),
+    ],
+});
+#[cfg(target_os = "macos")]
+const ORT_SRC: Option<Source> = Some(Source {
+    url: "https://files.pythonhosted.org/packages/48/70/ca2a4d38a5deccd98caa145581becb20c53684f451e89eb3a39915620066/onnxruntime-1.22.1-cp312-cp312-macosx_13_0_universal2.whl",
+    sha256: "a938d11c0dc811badf78e435daa3899d9af38abee950d87f3ab7430eb5b3cf5a",
+    size: 34_342_883,
+    members: &[("onnxruntime/capi/libonnxruntime.1.22.1.dylib", "libonnxruntime.dylib")],
+});
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const ORT_SRC: Option<Source> = Some(Source {
+    url: "https://files.pythonhosted.org/packages/6d/ab/5b68110e0460d73fad814d5bd11c7b1ddcce5c37b10177eb264d6a36e331/onnxruntime-1.24.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    sha256: "0d640eb9f3782689b55cfa715094474cd5662f2f137be6a6f847a594b6e9705c",
+    size: 17_244_912,
+    members: &[
+        ("onnxruntime/capi/libonnxruntime.so.1.24.4", "libonnxruntime.so"),
+        ("onnxruntime/capi/libonnxruntime_providers_shared.so", "libonnxruntime_providers_shared.so"),
+    ],
+});
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    all(target_os = "linux", target_arch = "x86_64")
+)))]
+const ORT_SRC: Option<Source> = None;
+
+/// ONNX Runtime のライブラリの名前（ai/ort/ の中）
+#[cfg(target_os = "windows")]
+const ORT_LIB: &str = "onnxruntime.dll";
+#[cfg(target_os = "macos")]
+const ORT_LIB: &str = "libonnxruntime.dylib";
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+const ORT_LIB: &str = "libonnxruntime.so";
+
+fn catalog() -> Vec<Component> {
+    vec![
+        Component {
+            id: "ort",
+            name: "AI の実行環境（ONNX Runtime）",
+            desc: if cfg!(target_os = "windows") { "AI のモデルを動かす部品（GPU：DirectX 12 対応の NVIDIA・AMD・Intel）" } else { "AI のモデルを動かす部品" },
+            needs: &[],
+            src: ORT_SRC,
+        },
+        Component {
+            id: "vit",
+            name: "ViT トラッカー（OpenCV）",
+            desc: "形が変わっても追いやすいトラッカー。古い PC の CPU でも動く軽さ",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_tracking_vittrack/object_tracking_vittrack_2023sep.onnx",
+                sha256: "2990f0b7cd44d92afa48cd97db6de7be113fc1d9594fddb74e2725c10478e91d",
+                size: 714_726,
+                members: &[],
+            }),
+        },
+    ]
+}
+/// モデルのファイルの名前（ai/<id>/ の中）
+fn model_file(id: &str) -> &'static str {
+    match id {
+        "vit" => "vittrack.onnx",
+        _ => "model.onnx",
+    }
+}
+
+pub fn ai_root(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_local_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir())
+        .join("ai")
+}
+fn installed(dir: &Path, c: &Component) -> bool {
+    match &c.src {
+        Some(s) if !s.members.is_empty() => s.members.iter().all(|m| dir.join(m.1).is_file()),
+        Some(_) => dir.join(model_file(c.id)).is_file(),
+        None => false,
+    }
+}
+
+#[derive(Serialize)]
+pub struct Item {
+    id: &'static str,
+    name: &'static str,
+    desc: &'static str,
+    size: u64,
+    installed: bool,
+    available: bool,
+    needs: Vec<&'static str>,
+}
+
+/// 部品の一覧
+#[tauri::command]
+pub fn ai_list(app: AppHandle) -> Vec<Item> {
+    let root = ai_root(&app);
+    catalog()
+        .into_iter()
+        .map(|c| Item {
+            id: c.id,
+            name: c.name,
+            desc: c.desc,
+            size: c.src.as_ref().map_or(0, |s| s.size),
+            installed: installed(&root.join(c.id), &c),
+            available: c.src.is_some(),
+            needs: c.needs.to_vec(),
+        })
+        .collect()
+}
+
+static JOBS: OnceLock<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+fn jobs() -> &'static Mutex<std::collections::HashMap<String, Arc<AtomicBool>>> {
+    JOBS.get_or_init(Default::default)
+}
+fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
+    let _ = app.emit(
+        "ai-job",
+        json!({"id": id, "state": st, "p": p, "data": data}),
+    );
+}
+
+/// 入れる（すぐに戻り、進み具合と結果は "ai-job" で届く）
+#[tauri::command]
+pub fn ai_install(app: AppHandle, id: String) -> Result<(), String> {
+    let c = catalog()
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or("その部品はありません")?;
+    if c.src.is_none() {
+        return Err("この PC では使えません".into());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut j = jobs().lock().unwrap();
+        if j.contains_key(&id) {
+            return Err("入れているところです".into());
+        }
+        j.insert(id.clone(), cancel.clone());
+    }
+    tauri::async_runtime::spawn(async move {
+        let r = install(&app, &c, &cancel).await;
+        jobs().lock().unwrap().remove(c.id);
+        match r {
+            Ok(()) => emit(&app, c.id, "done", 1.0, Value::Null),
+            Err(e) => emit(&app, c.id, "error", 0.0, json!({"message": e})),
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ai_cancel(id: String) {
+    if let Some(c) = jobs().lock().unwrap().get(&id) {
+        c.store(true, Ordering::Relaxed);
+    }
+}
+
+/// 外す（フォルダーごと消す。ONNX Runtime を読んだあとは、次に起動したときに消す）
+#[tauri::command]
+pub fn ai_remove(app: AppHandle, id: String) -> Result<(), String> {
+    if !catalog().iter().any(|c| c.id == id) {
+        return Err("その部品はありません".into());
+    }
+    if id == "ort" && ENV.get().is_some() {
+        return Err(
+            "使っている最中なので外せません。アプリを起動し直してから外してください".into(),
+        );
+    }
+    let dir = ai_root(&app).join(&id);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("消せませんでした：{e}"))?;
+    }
+    Ok(())
+}
+
+async fn install(app: &AppHandle, c: &Component, cancel: &AtomicBool) -> Result<(), String> {
+    let s = c.src.as_ref().unwrap();
+    let dir = ai_root(app).join(c.id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("download.part");
+    // TLS（アップデーターと同じ ring）
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let client = reqwest::Client::builder()
+        .user_agent("MatsukoEditor")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut res = client
+        .get(s.url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("ダウンロードできませんでした：{e}"))?;
+    let total = res.content_length().unwrap_or(s.size).max(1);
+    let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let (mut got, mut last) = (0u64, std::time::Instant::now());
+    while let Some(chunk) = res
+        .chunk()
+        .await
+        .map_err(|e| format!("ダウンロードが途切れました：{e}"))?
+    {
+        if cancel.load(Ordering::Relaxed) {
+            drop(f);
+            let _ = std::fs::remove_file(&tmp);
+            return Err("中止しました".into());
+        }
+        f.write_all(&chunk).map_err(|e| e.to_string())?;
+        hash.update(&chunk);
+        got += chunk.len() as u64;
+        if last.elapsed().as_millis() > 150 {
+            last = std::time::Instant::now();
+            emit(
+                app,
+                c.id,
+                "progress",
+                0.95 * got as f64 / total as f64,
+                json!({"got": got, "total": total}),
+            );
+        }
+    }
+    drop(f);
+    let hex = hash
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    if hex != s.sha256 {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("ダウンロードしたファイルが正しくありません（もう一度お試しください）".into());
+    }
+    if s.members.is_empty() {
+        std::fs::rename(&tmp, dir.join(model_file(c.id))).map_err(|e| e.to_string())?;
+    } else {
+        // wheel（zip）から、ライブラリだけを取り出す
+        let r = (|| -> Result<(), String> {
+            let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+            for (from, to) in s.members {
+                let mut e = z
+                    .by_name(from)
+                    .map_err(|_| format!("{from} がありません"))?;
+                let mut buf = Vec::with_capacity(e.size() as usize);
+                e.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+                std::fs::write(dir.join(to), buf).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        })();
+        let _ = std::fs::remove_file(&tmp);
+        r?;
+    }
+    Ok(())
+}
+
+/* ---------- 実行 ---------- */
+
+static ENV: OnceLock<ort::environment::Environment> = OnceLock::new();
+
+/// ONNX Runtime を読む（1 回だけ）
+fn env(app: &AppHandle) -> Result<&'static ort::environment::Environment, String> {
+    if let Some(e) = ENV.get() {
+        return Ok(e);
+    }
+    let lib = ai_root(app).join("ort").join(ORT_LIB);
+    if !lib.is_file() {
+        return Err("AI の実行環境が入っていません（環境設定 › AI 機能）".into());
+    }
+    let e = ort::init_from(&lib)
+        .map_err(|e| format!("AI の実行環境を読めませんでした：{e}"))?
+        .with_name("matsuko")
+        .build()
+        .map_err(|e| format!("AI の実行環境を始められませんでした：{e}"))?;
+    let _ = ENV.set(e);
+    Ok(ENV.get().unwrap())
+}
+
+/// モデルを開く（CPU のスレッド数は、ほかの作業ができるよう 1 つ残す）
+pub fn session(app: &AppHandle, id: &str) -> Result<ort::session::Session, String> {
+    let model = ai_root(app).join(id).join(model_file(id));
+    if !model.is_file() {
+        return Err("モデルが入っていません（環境設定 › AI 機能）".into());
+    }
+    let env = env(app)?;
+    let n = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .saturating_sub(1)
+        .max(1);
+    ort::session::Session::builder(env)
+        .map_err(|e| e.to_string())?
+        .with_intra_threads(n)
+        .map_err(|e| e.to_string())?
+        .commit_from_file(&model)
+        .map_err(|e| format!("モデルを開けませんでした：{e}"))
+}
+
+/// ViT トラッカーで追う。frames は BGR（幅 w × 高さ h）。最初のフレームの四角から始めて、各フレームの四角（見失ったらそこまで）
+pub fn track_vit(
+    sess: &mut ort::session::Session,
+    frames: &[Vec<u8>],
+    w: usize,
+    h: usize,
+    init: matsuko_core::vit::Rect,
+    mut progress: impl FnMut(usize, &[matsuko_core::vit::Rect]) -> bool,
+) -> Result<Vec<matsuko_core::vit::Rect>, String> {
+    use matsuko_core::vit::{crop, hann16, update, SEARCH, TEMPLATE};
+    use ort::value::Tensor;
+    let (tpl, _) = crop(&frames[0], w, h, init, 2.0, TEMPLATE);
+    let tshape = [1usize, 3, TEMPLATE, TEMPLATE];
+    let sshape = [1usize, 3, SEARCH, SEARCH];
+    let hann = hann16();
+    let mut out = vec![init];
+    let mut last = init;
+    for (k, f) in frames.iter().enumerate().skip(1) {
+        if !progress(k, &out) {
+            break;
+        }
+        let (srch, cs) = crop(f, w, h, last, 4.0, SEARCH);
+        let t = Tensor::from_array((tshape, tpl.clone())).map_err(|e| e.to_string())?;
+        let s = Tensor::from_array((sshape, srch)).map_err(|e| e.to_string())?;
+        let res = sess
+            .run(ort::inputs!["template" => t, "search" => s])
+            .map_err(|e| format!("追跡の計算に失敗しました：{e}"))?;
+        let get = |n: &str| -> Result<Vec<f32>, String> {
+            Ok(res[n]
+                .try_extract_tensor::<f32>()
+                .map_err(|e| e.to_string())?
+                .1
+                .to_vec())
+        };
+        let (conf, size, off) = (get("output1")?, get("output2")?, get("output3")?);
+        match update(last, cs, &conf, &size, &off, &hann, w, h).0 {
+            Some(r) => {
+                out.push(r);
+                last = r;
+            }
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 本物の ONNX Runtime と ViT のモデルで、模様のある四角を追う。
+    /// MATSUKO_ORT_LIB（ライブラリ）と MATSUKO_VIT_MODEL（モデル）があるときだけ動かす
+    #[test]
+    fn vit_follows_a_moving_box() {
+        let (Some(lib), Some(model)) = (
+            std::env::var_os("MATSUKO_ORT_LIB"),
+            std::env::var_os("MATSUKO_VIT_MODEL"),
+        ) else {
+            return;
+        };
+        let env = ort::init_from(&lib)
+            .unwrap()
+            .with_name("test")
+            .build()
+            .unwrap();
+        let mut sess = ort::session::Session::builder(&env)
+            .unwrap()
+            .commit_from_file(&model)
+            .unwrap();
+        let (w, h) = (480usize, 270usize);
+        let n = 30;
+        let frames: Vec<Vec<u8>> = (0..n)
+            .map(|k| {
+                let (ox, oy) = (100.0 + 6.0 * k as f64, 80.0 + 2.0 * k as f64);
+                let mut f = vec![0u8; w * h * 3];
+                for y in 0..h {
+                    for x in 0..w {
+                        let (dx, dy) = (x as f64 - ox, y as f64 - oy);
+                        let p = (y * w + x) * 3;
+                        if (0.0..40.0).contains(&dx) && (0.0..40.0).contains(&dy) {
+                            let c = if ((dx as i64 / 8) + (dy as i64 / 8)) % 2 == 0 {
+                                [30, 40, 220]
+                            } else {
+                                [240, 240, 240]
+                            };
+                            f[p..p + 3].copy_from_slice(&c);
+                        } else {
+                            let v = (60.0
+                                + 30.0 * ((x as f64) * 0.05).sin()
+                                + 20.0 * ((y as f64) * 0.07).cos())
+                                as u8;
+                            f[p..p + 3].copy_from_slice(&[v, v / 2 + 40, 90]);
+                        }
+                    }
+                }
+                f
+            })
+            .collect();
+        let r0 = matsuko_core::vit::Rect {
+            x: 100,
+            y: 80,
+            w: 40,
+            h: 40,
+        };
+        let rs = track_vit(&mut sess, &frames, w, h, r0, |_, _| true).unwrap();
+        assert_eq!(rs.len(), n, "見失わない");
+        let last = rs[n - 1];
+        let (cx, cy) = (
+            last.x as f64 + last.w as f64 / 2.0,
+            last.y as f64 + last.h as f64 / 2.0,
+        );
+        let want = (120.0 + 6.0 * (n - 1) as f64, 100.0 + 2.0 * (n - 1) as f64);
+        assert!(
+            (cx - want.0).abs() < 6.0 && (cy - want.1).abs() < 6.0,
+            "{last:?} / {want:?}"
+        );
+    }
+}

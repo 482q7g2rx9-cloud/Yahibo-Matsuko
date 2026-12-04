@@ -13,5 +13,6 @@ pub mod probe;
 pub mod run;
 pub mod timeline;
 pub mod track;
+pub mod vit;
 
 pub use model::Project;

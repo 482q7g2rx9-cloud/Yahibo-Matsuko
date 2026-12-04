@@ -30,4 +30,8 @@ fontdb = { version = "0.23", default-features = false, features = ["fs", "memmap
 tauri-plugin-updater = "2"
 tauri-plugin-log = "2"
 log = "0.4"
-zip = { version = "9", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sha2 = "0.10"

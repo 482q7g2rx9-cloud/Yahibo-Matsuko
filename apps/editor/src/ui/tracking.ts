@@ -19,6 +19,7 @@ import { ps, seqWH } from './projectSettings';
 import { fpsNum } from './exporter';
 import { interp, srcTime, valueAt } from '../core/keyframes';
 import { addTrack } from './editOps';
+import { aiHas } from './aiParts';
 
 /** 動いている追跡：{id, cid, p, back} */
 export var TRK = { job: null };
@@ -90,9 +91,11 @@ export function trackStart(c, back) {
   var s0 = 1, a0 = 0, base = null;
   if (!box) { var p = trackAt(c, s); if (p && c.track.box) { base = c.track.box; s0 = p[2]; a0 = p[3]; box = { u: p[0], v: p[1], w: base[0] * s0, h: base[1] * s0 }; } }
   if (!box) return toast('先にプレビューで追跡する対象を囲んでください');
-  var d = srcDims(c), id = uid('trk'), pose = S.trPose !== false;
+  /* AI（ViT）は大きさを追う（向きは追わない） */
+  var vit = S.trMethod === 'vit' && aiHas('vit');
+  var d = srcDims(c), id = uid('trk'), pose = !vit && S.trPose !== false;
   TRK.job = { id: id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0: s0, a0: a0, fresh: !base, pose: pose };
-  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose: pose })
+  HOST.track.start({ id: id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose: pose, method: vit ? 'vit' : undefined })
     .then(function () { draw(); }).catch(function (e) { TRK.job = null; toast(String(e)); draw(); });
 }
 export function trackCancel() { if (TRK.job && HOST) HOST.track.cancel(TRK.job.id); }

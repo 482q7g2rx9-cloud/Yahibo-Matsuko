@@ -41,6 +41,9 @@ pub struct TrackReq {
     /// 大きさ・向きも追う（図形で追従）
     #[serde(default)]
     pose: bool,
+    /// 追い方："vit"（AI：OpenCV の ViT トラッカー）。なければ標準の方式
+    #[serde(default)]
+    method: Option<String>,
 }
 
 fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
@@ -98,6 +101,13 @@ fn run(
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
     let total = (dur * fps).ceil().max(1.0) as usize;
+    let vit = req.method.as_deref() == Some("vit");
+    // AI のトラッカーは、先にモデルを開いておく（入っていなければここで止める）
+    let mut sess = if vit {
+        Some(crate::ai::session(app, "vit")?)
+    } else {
+        None
+    };
     let mut c = Command::new(tools::tool_path("ffmpeg"));
     c.args([
         "-hide_banner",
@@ -114,7 +124,10 @@ fn run(
     .args([
         "-an",
         "-vf",
-        &format!("fps={fps:.6},scale={AW}:{ah}:flags=area,format=gray"),
+        &format!(
+            "fps={fps:.6},scale={AW}:{ah}:flags=area,format={}",
+            if vit { "bgr24" } else { "gray" }
+        ),
         "-f",
         "rawvideo",
         "-",
@@ -131,7 +144,7 @@ fn run(
         .spawn()
         .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
     let mut out = child.stdout.take().ok_or("FFmpeg の出力を読めません")?;
-    let size = AW * ah;
+    let size = AW * ah * if vit { 3 } else { 1 };
     let mut frames: Vec<Vec<u8>> = Vec::with_capacity(total);
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -193,7 +206,7 @@ fn run(
     };
     let mut last = std::time::Instant::now();
     let mut sent = 0usize;
-    let pts = matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, |k, done| {
+    let mut on_progress = |k: usize, done: &[matsuko_core::track::Pose]| -> bool {
         if last.elapsed().as_millis() > 150 {
             last = std::time::Instant::now();
             // 追跡中もプレビューに枠・軌跡を出せるよう、前に送ったあとの点も送る
@@ -213,7 +226,30 @@ fn run(
             );
         }
         !cancel.load(Ordering::Relaxed)
-    });
+    };
+    let pts = if let Some(sess) = sess.as_mut() {
+        // ViT：四角の大きさの変化を倍率にする（向きは追わない）
+        let r0 = matsuko_core::vit::Rect {
+            x: init.0.round() as i64,
+            y: init.1.round() as i64,
+            w: init.2.round().max(2.0) as i64,
+            h: init.3.round().max(2.0) as i64,
+        };
+        let a0 = ((r0.w * r0.h) as f64).sqrt();
+        let to_pose = |r: &matsuko_core::vit::Rect| matsuko_core::track::Pose {
+            x: r.x as f64 + r.w as f64 / 2.0,
+            y: r.y as f64 + r.h as f64 / 2.0,
+            s: ((r.w * r.h) as f64).sqrt() / a0,
+            a: 0.0,
+        };
+        let rs = crate::ai::track_vit(sess, &frames, AW, ah, r0, |k, done| {
+            let ps: Vec<_> = done.iter().map(to_pose).collect();
+            on_progress(k, &ps)
+        })?;
+        rs.iter().map(to_pose).collect::<Vec<_>>()
+    } else {
+        matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, &mut on_progress)
+    };
     if cancel.load(Ordering::Relaxed) {
         return Err("中止しました".into());
     }

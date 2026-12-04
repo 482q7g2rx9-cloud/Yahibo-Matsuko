@@ -685,7 +685,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$D() {
+function init$E() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1229,7 +1229,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$C() {
+function init$D() {
   P = emptyProject();
   uid = uid$1;
 }
@@ -1265,7 +1265,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$B() {
+function init$C() {
   S = {
     page: "edit",
     theme: "system",
@@ -2082,7 +2082,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$A() {
+function init$B() {
   IDB = {
     db: null,
     open: function() {
@@ -2433,7 +2433,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$z() {
+function init$A() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2879,12 +2879,90 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$y() {
+function init$z() {
   IMP = { total: 0, done: 0, cur: "" };
   if (IOS) {
     var fi = document.getElementById("fileIn");
     if (fi) fi.removeAttribute("accept");
   }
+}
+var AI = { list: null, job: {} };
+var hook = null;
+function onAiChange(f) {
+  hook = f;
+}
+function aiRefresh() {
+  if (!HOST || !HOST.ai) return Promise.resolve();
+  return HOST.ai.list().then(function(L) {
+    AI.list = L || [];
+    if (hook) hook();
+  }).catch(function() {
+    AI.list = [];
+  });
+}
+function aiHas(id) {
+  return !!(AI.list && AI.list.some(function(x) {
+    return x.id === id && x.installed;
+  }));
+}
+function mb$1(n) {
+  return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
+}
+function aiPrefs() {
+  if (!HOST || !HOST.ai) return '<p class="mu">AI 機能はデスクトップ版で使えます</p>';
+  if (!AI.list) {
+    aiRefresh();
+    return '<p class="mu">読み込み中…</p>';
+  }
+  return '<p class="mu" style="margin:0 0 10px">AI の部品は大きいので、使うものだけを入れてください。入れた部品はこの PC の中で動き、映像を外に送ることはありません。</p>' + AI.list.map(function(x) {
+    var j = AI.job[x.id], need = x.needs.filter(function(n) {
+      return !aiHas(n);
+    }), name = function(id) {
+      var y = AI.list.filter(function(z) {
+        return z.id === id;
+      })[0];
+      return y ? y.name : id;
+    };
+    var act = !x.available ? '<span class="mu">この PC では使えません</span>' : j ? '<span class="row" style="gap:8px;min-width:200px"><span class="prog" style="flex:1"><i style="width:' + Math.round(j * 100) + '%"></i></span>' + btn("中止", "aiCancel", x.id, "s") + "</span>" : x.installed ? '<span class="row" style="gap:8px"><span class="t-ok">入っています</span>' + btn("外す", "aiRemove", x.id, "s") + "</span>" : need.length ? '<span class="mu">先に「' + h(name(need[0])) + "」を入れてください</span>" : btn("入れる（" + mb$1(x.size) + "）", "aiInstall", x.id, "s");
+    return '<div class="krow" style="grid-template-columns:1fr auto"><span><b style="font-weight:500">' + h(x.name) + '</b><br><span class="mu">' + h(x.desc) + "</span></span><span>" + act + "</span></div>";
+  }).join("");
+}
+function aiInstall(id) {
+  if (!HOST) return;
+  AI.job[id] = 0;
+  if (hook) hook();
+  HOST.ai.install(id).catch(function(e) {
+    delete AI.job[id];
+    toast(String(e));
+    if (hook) hook();
+  });
+}
+function aiCancel(id) {
+  if (HOST) HOST.ai.cancel(id);
+}
+function aiRemove(id) {
+  if (!HOST) return;
+  HOST.ai.remove(id).then(function() {
+    toast("外しました");
+    return aiRefresh();
+  }).catch(function(e) {
+    toast(String(e));
+  });
+}
+function init$y() {
+  if (!HOST || !HOST.ai) return;
+  HOST.ai.onJob(function(e) {
+    if (e.state === "progress") {
+      AI.job[e.id] = e.p;
+      if (hook) hook();
+      return;
+    }
+    delete AI.job[e.id];
+    if (e.state === "done") toast("入れました");
+    else toast(String(e.data && e.data.message || "入れられませんでした"));
+    aiRefresh();
+  });
+  aiRefresh();
 }
 function chromaOpt(hex, t, b, sp) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 65280;
@@ -5310,9 +5388,10 @@ function trackStart(c, back) {
     }
   }
   if (!box) return toast("先にプレビューで追跡する対象を囲んでください");
-  var d = srcDims(c), id = uid("trk"), pose = S.trPose !== false;
+  var vit = S.trMethod === "vit" && aiHas("vit");
+  var d = srcDims(c), id = uid("trk"), pose = !vit && S.trPose !== false;
   TRK.job = { id, cid: c.id, p: 0, back: !!back, box: base || [box.w, box.h], s0, a0, fresh: !base, pose };
-  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose }).then(function() {
+  HOST.track.start({ id, path: m.path, at: s, box: [box.u - box.w / 2, box.v - box.h / 2, box.w, box.h], until: back ? c.in : c.out, back: !!back, fps: fpsNum(ps().fps), ar: d[0] / d[1], pose, method: vit ? "vit" : void 0 }).then(function() {
     draw();
   }).catch(function(e) {
     TRK.job = null;
@@ -5778,7 +5857,7 @@ function trackForm(c) {
   var name = function(x) {
     return x.type === "title" ? "テロップ：" + String(x.label || "").split("\n")[0] : (M(x.m) || {}).n || x.id;
   };
-  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== "vit" ? " selected" : "") + '>標準</option><option value="vit"' + (S.trMethod === "vit" ? " selected" : "") + (aiHas("vit") ? "" : " disabled") + ">AI（ViT）" + (aiHas("vit") ? "" : "：環境設定から入れる") + '</option></select></div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
     return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
   }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
@@ -6575,6 +6654,7 @@ function renderPrefs() {
     return '<button class="sw' + (S.accent === x[0] ? " on" : "") + '" aria-label="' + x[1] + '" aria-pressed="' + (S.accent === x[0]) + '" title="' + x[1] + '"' + A("pAcc", x[0]) + ' style="background:' + x[2] + '"></button>';
   }).join("") + "</span>") + (window.MatsukoHost && window.MatsukoHost.desktop ? prefRow("更新", '<span class="row" style="gap:10px"><label class="row" style="gap:6px"><input type="checkbox" data-in="pAutoUpd"' + (PREF.autoUpdate ? " checked" : "") + ">起動したときに確認する</label>" + btn("今すぐ確認", "updCheck", "", "s") + "</span>") : "");
   else if (t === "timeline") body = "<h3>タイムライン</h3>" + prefRow("スナップ", '<label class="row" style="gap:6px"><input type="checkbox" data-in="pSnap"' + (PREF.snap ? " checked" : "") + ">起動時にオンにする</label>") + prefRow("再生中の表示", '<label class="row" style="gap:6px"><input type="checkbox" data-in="pFollow"' + (PREF.follow ? " checked" : "") + ">再生ヘッドに合わせてスクロール</label>");
+  else if (t === "ai") body = "<h3>AI 機能</h3>" + aiPrefs();
   else {
     var groups = [];
     KB.forEach(function(k) {
@@ -6593,7 +6673,7 @@ function renderPrefs() {
       return '<div class="krow"><span>' + h(m[1]) + "</span><span><kbd>" + h(m[0]) + "</kbd></span><span></span></div>";
     }).join("") + '<div class="row" style="justify-content:flex-end;margin-top:12px">' + btn("すべて初期設定に戻す", "kResetAll", "", "s") + "</div>";
   }
-  d.innerHTML = '<div class="dlg prefs" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">環境設定</h2>' + btn("閉じる", "dlgNo", "", "s") + '</div><div class="pbody"><nav class="pnav" aria-label="設定の分類">' + [["general", "一般"], ["timeline", "タイムライン"], ["keys", "ショートカット"]].map(function(x) {
+  d.innerHTML = '<div class="dlg prefs" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">環境設定</h2>' + btn("閉じる", "dlgNo", "", "s") + '</div><div class="pbody"><nav class="pnav" aria-label="設定の分類">' + [["general", "一般"], ["timeline", "タイムライン"], ["keys", "ショートカット"]].concat(window.MatsukoHost && window.MatsukoHost.desktop ? [["ai", "AI 機能"]] : []).map(function(x) {
     return "<button" + (t === x[0] ? ' aria-current="true"' : "") + A("ptab", x[0]) + ">" + x[1] + "</button>";
   }).join("") + '</nav><div class="pcont">' + body + "</div></div></div>";
   d.hidden = false;
@@ -9749,7 +9829,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.18.2（ブラウザ版）"], ["更新日時", "2026/12/04 22:10"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.18.2（ブラウザ版）"], ["更新日時", "2026/12/05 06:16"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -9855,6 +9935,19 @@ function init$l() {
       mark();
       delete c.xin;
       changed();
+    },
+    aiInstall: function(v) {
+      aiInstall(v);
+    },
+    aiCancel: function(v) {
+      aiCancel(v);
+    },
+    aiRemove: function(v) {
+      aiRemove(v);
+    },
+    trMethod: function(v) {
+      S.trMethod = v;
+      draw();
     },
     fxTl: function(v) {
       S.fxTl = v;
@@ -15886,6 +15979,9 @@ function init$6() {
       if (e.target.value) colorPreset(e.target.dataset.cid, e.target.value);
     } else if (k === "trPose") {
       S.trPose = e.target.checked;
+    } else if (k === "trMethod") {
+      S.trMethod = e.target.value;
+      draw();
     } else if (k === "trFollowPose") {
       S.trFollowPose = e.target.checked;
     } else if (k === "trk") {
@@ -17047,15 +17143,15 @@ function init() {
   addEventListener("touchcancel", onTEnd, { capture: true, passive: true });
 }
 init$b();
+init$E();
 init$D();
 init$C();
-init$B();
 init$d();
-init$A();
-init$y();
+init$B();
+init$z();
 init$f();
 init$e();
-init$z();
+init$A();
 init$i();
 init$w();
 init$x();
@@ -17079,6 +17175,12 @@ init$q();
 init$m();
 init$v();
 init$o();
+onAiChange(function() {
+  var d = document.getElementById("dlg");
+  if (d && !d.hidden && d.querySelector(".prefs") && S.ptab === "ai") renderPrefs();
+  if (S.page === "fx") draw();
+});
+init$y();
 init$3();
 init$4();
 init$n();

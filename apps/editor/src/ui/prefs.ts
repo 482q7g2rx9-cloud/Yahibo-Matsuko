@@ -1,5 +1,6 @@
 // @ts-nocheck
 // 画面本体（ブラウザ版から機械的に分けたもの）。型は少しずつ付けていく（docs/tauri-plan.md の M2）
+import { aiPrefs } from './aiParts';
 import { S } from './state';
 import { A, btn, h } from './util';
 import { closeMenu, toast } from './menus';
@@ -19,6 +20,7 @@ export function renderPrefs(){var d=document.getElementById('dlg'),t=S.ptab,body
   else if(t==='timeline')body='<h3>タイムライン</h3>'+
     prefRow('スナップ','<label class="row" style="gap:6px"><input type="checkbox" data-in="pSnap"'+(PREF.snap?' checked':'')+'>起動時にオンにする</label>')+
     prefRow('再生中の表示','<label class="row" style="gap:6px"><input type="checkbox" data-in="pFollow"'+(PREF.follow?' checked':'')+'>再生ヘッドに合わせてスクロール</label>');
+  else if(t==='ai')body='<h3>AI 機能</h3>'+aiPrefs();
   else{var groups=[];KB.forEach(function(k){if(groups.indexOf(k[1])<0)groups.push(k[1]);});
     body='<h3>ショートカット</h3>'+
     groups.map(function(g){return '<div class="pgrp">'+g+'</div>'+KB.filter(function(k){return k[1]===g;}).map(function(k){var cap=S.capture===k[0],keys=KEYMAP[k[0]],custom=JSON.stringify(keys)!==JSON.stringify(k[3]);
@@ -27,7 +29,7 @@ export function renderPrefs(){var d=document.getElementById('dlg'),t=S.ptab,body
     '<div class="pgrp">マウス操作（変更できません）</div>'+MOUSE.map(function(m){return '<div class="krow"><span>'+h(m[1])+'</span><span><kbd>'+h(m[0])+'</kbd></span><span></span></div>';}).join('')+
     '<div class="row" style="justify-content:flex-end;margin-top:12px">'+btn('すべて初期設定に戻す','kResetAll','','s')+'</div>';}
   d.innerHTML='<div class="dlg prefs" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">環境設定</h2>'+btn('閉じる','dlgNo','','s')+'</div><div class="pbody"><nav class="pnav" aria-label="設定の分類">'+
-    [['general','一般'],['timeline','タイムライン'],['keys','ショートカット']].map(function(x){return '<button'+(t===x[0]?' aria-current="true"':'')+A('ptab',x[0])+'>'+x[1]+'</button>';}).join('')+'</nav><div class="pcont">'+body+'</div></div></div>';
+    [['general','一般'],['timeline','タイムライン'],['keys','ショートカット']].concat(window.MatsukoHost&&window.MatsukoHost.desktop?[['ai','AI 機能']]:[]).map(function(x){return '<button'+(t===x[0]?' aria-current="true"':'')+A('ptab',x[0])+'>'+x[1]+'</button>';}).join('')+'</nav><div class="pcont">'+body+'</div></div></div>';
   d.hidden=false;var sc=d.querySelector('.pcont');if(sc&&renderPrefs.st&&renderPrefs.tab===t)sc.scrollTop=renderPrefs.st;renderPrefs.tab=t;
   if(sc)sc.addEventListener('scroll',function(){renderPrefs.st=sc.scrollTop;});
   var fr=S.kFocus&&d.querySelector('[data-krow="'+S.kFocus+'"]');if(fr)fr.scrollIntoView({block:'nearest'});}

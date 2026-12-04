@@ -7,6 +7,7 @@
    - 右：エフェクトコントロール（モーション・色補正・ぼかし／モザイク・周辺を暗く・開始トランジション）
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
+import { aiHas } from '../aiParts';
 import { tlInner } from './edit';
 import { IC_MODES } from '../fxExtra';
 import { pvh, pw, splitter, vsplitter } from '../panels';
@@ -172,6 +173,8 @@ function trackForm(c) {
   var name = function (x) { return x.type === 'title' ? 'テロップ：' + String(x.label || '').split('\n')[0] : (M(x.m) || {}).n || x.id; };
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0">' +
     '<div class="row" style="gap:6px;flex-wrap:wrap">' + btn('範囲を囲む', 'trSel', '', 's' + (S.trSel ? ' on' : ''), 'プレビューで追跡する対象を囲む') + (box ? '<span class="t-ok">囲みました</span>' : '') + '</div>' +
+    /* 追い方：標準（追加の部品なし）か、AI（ViT。環境設定で入れる） */
+    '<div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== 'vit' ? ' selected' : '') + '>標準</option><option value="vit"' + (S.trMethod === 'vit' ? ' selected' : '') + (aiHas('vit') ? '' : ' disabled') + '>AI（ViT）' + (aiHas('vit') ? '' : '：環境設定から入れる') + '</option></select></div>' +
     /* 追う形と、大きさ・向きも追うか */
     '<div class="fg"><span>形</span><span class="seg">' + [['rect', '四角'], ['ellipse', '楕円']].map(function (x) { return btn(x[1], 'trShape', x[0], 's' + (trShape(c) === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
     '<div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? ' checked' : '') + ' aria-label="大きさ・回転も追う">追う</label></div>' +

@@ -8,6 +8,7 @@
 //! M4：台本連携（script.rs）。M5：自動更新とログ（update.rs）。
 //! 計画は docs/tauri-plan.md。
 
+mod ai;
 mod color;
 mod commands;
 mod export;
@@ -90,6 +91,10 @@ pub fn run() {
             commands::media_base,
             commands::system_fonts,
             menu::menu_set,
+            ai::ai_list,
+            ai::ai_install,
+            ai::ai_cancel,
+            ai::ai_remove,
             project::project_default_location,
             project::project_pick_location,
             project::project_create,
