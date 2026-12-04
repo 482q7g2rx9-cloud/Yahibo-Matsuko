@@ -22,7 +22,7 @@ function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Ma
 export function aiPrefs() {
   if (!HOST || !HOST.ai) return '<p class="mu">AI 機能はデスクトップ版で使えます</p>';
   if (!AI.list) { aiRefresh(); return '<p class="mu">読み込み中…</p>'; }
-  return '<p class="mu" style="margin:0 0 10px">AI の部品は大きいので、使うものだけをインストールしてください。インストールした部品はこの PC の中で動き、映像を外に送ることはありません。</p>' +
+  return '' +
     AI.list.map(function (x) {
       var j = AI.job[x.id], need = x.needs.filter(function (n) { return !aiHas(n); }), name = function (id) { var y = AI.list.filter(function (z) { return z.id === id; })[0]; return y ? y.name : id; };
       var act = !x.available ? '<span class="mu">この PC では使えません</span>' :

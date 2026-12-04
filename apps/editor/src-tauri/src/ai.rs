@@ -82,14 +82,14 @@ fn catalog() -> Vec<Component> {
         Component {
             id: "ort",
             name: "AI の実行環境（ONNX Runtime）",
-            desc: if cfg!(target_os = "windows") { "AI のモデルを動かす部品（GPU：DirectX 12 対応の NVIDIA・AMD・Intel）" } else { "AI のモデルを動かす部品" },
+            desc: "対応：CPU",
             needs: &[],
             src: ORT_SRC,
         },
         Component {
             id: "vit",
             name: "ViT トラッカー（OpenCV）",
-            desc: "形が変わっても追いやすいトラッカー。古い PC の CPU でも動く軽さ",
+            desc: "対応：CPU　負荷：軽い",
             needs: &["ort"],
             src: Some(Source {
                 url: "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/object_tracking_vittrack/object_tracking_vittrack_2023sep.onnx",
@@ -101,7 +101,7 @@ fn catalog() -> Vec<Component> {
         Component {
             id: "yolox_nano",
             name: "物を見つける・軽量（YOLOX-Nano）",
-            desc: "人・車・動物など 80 種類を見つけて追う。古い PC でも動く",
+            desc: "対応：CPU　負荷：軽い",
             needs: &["ort"],
             src: Some(Source {
                 url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
@@ -113,7 +113,7 @@ fn catalog() -> Vec<Component> {
         Component {
             id: "yolox_tiny",
             name: "物を見つける・標準（YOLOX-Tiny）",
-            desc: "軽量より正確。ふつうの PC 向け",
+            desc: "対応：CPU　負荷：ふつう",
             needs: &["ort"],
             src: Some(Source {
                 url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx",
@@ -125,7 +125,7 @@ fn catalog() -> Vec<Component> {
         Component {
             id: "yolox_s",
             name: "物を見つける・高精度（YOLOX-S）",
-            desc: "小さいもの・遠いものも見つけやすい。GPU のある PC 向け",
+            desc: "対応：CPU　負荷：重い",
             needs: &["ort"],
             src: Some(Source {
                 url: "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",

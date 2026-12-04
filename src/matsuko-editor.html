@@ -2914,7 +2914,7 @@ function aiPrefs() {
     aiRefresh();
     return '<p class="mu">読み込み中…</p>';
   }
-  return '<p class="mu" style="margin:0 0 10px">AI の部品は大きいので、使うものだけをインストールしてください。インストールした部品はこの PC の中で動き、映像を外に送ることはありません。</p>' + AI.list.map(function(x) {
+  return "" + AI.list.map(function(x) {
     var j = AI.job[x.id], need = x.needs.filter(function(n) {
       return !aiHas(n);
     }), name = function(id) {
@@ -9905,7 +9905,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.1（ブラウザ版）"], ["更新日時", "2026/12/05 07:03"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.1（ブラウザ版）"], ["更新日時", "2026/12/05 07:11"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
