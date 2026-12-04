@@ -1,9 +1,9 @@
-//! AI 機能（段階 1b〜）：環境設定から入れる部品（ONNX Runtime・モデル）と、その実行。
+//! AI 機能（段階 1b〜）：環境設定からインストールする部品（ONNX Runtime・モデル）と、その実行。
 //!
-//! - 部品はアプリに同梱しない。使う人が「環境設定 › AI 機能」から入れる。置き場所はアプリのデータフォルダーの ai/<部品>/
+//! - 部品はアプリに同梱しない。使う人が「環境設定 › AI 機能」からインストールする。置き場所はアプリのデータフォルダーの ai/<部品>/
 //! - ダウンロードしたファイルは SHA-256 を確かめてから置く。ONNX Runtime は PyPI の公式の wheel（zip）から、ライブラリだけを取り出す
 //!   （Windows は DirectML 版：NVIDIA・AMD・Intel の GPU を DirectX 12 で使える。Mac は Intel・Apple シリコン両用の 1.22.1）
-//! - ONNX Runtime は起動時には読まない（ort の load-dynamic）。初めて使うときに、入れたライブラリを読む
+//! - ONNX Runtime は起動時には読まない（ort の load-dynamic）。初めて使うときに、インストールしたライブラリを読む
 //! - 進み具合は "ai-job" で画面に知らせる
 
 use std::io::{Read, Write};
@@ -28,7 +28,7 @@ struct Component {
     id: &'static str,
     name: &'static str,
     desc: &'static str,
-    /// 先に入っている必要があるもの
+    /// 先にインストールしておく必要があるもの
     needs: &'static [&'static str],
     src: Option<Source>,
 }
@@ -162,7 +162,7 @@ fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
     );
 }
 
-/// 入れる（すぐに戻り、進み具合と結果は "ai-job" で届く）
+/// インストールする（すぐに戻り、進み具合と結果は "ai-job" で届く）
 #[tauri::command]
 pub fn ai_install(app: AppHandle, id: String) -> Result<(), String> {
     let c = catalog()
@@ -176,7 +176,7 @@ pub fn ai_install(app: AppHandle, id: String) -> Result<(), String> {
     {
         let mut j = jobs().lock().unwrap();
         if j.contains_key(&id) {
-            return Err("入れているところです".into());
+            return Err("インストール中です".into());
         }
         j.insert(id.clone(), cancel.clone());
     }
@@ -198,7 +198,7 @@ pub fn ai_cancel(id: String) {
     }
 }
 
-/// 外す（フォルダーごと消す。ONNX Runtime を読んだあとは、次に起動したときに消す）
+/// 削除する（フォルダーごと消す。ONNX Runtime を読んだあとは、次に起動したときに消す）
 #[tauri::command]
 pub fn ai_remove(app: AppHandle, id: String) -> Result<(), String> {
     if !catalog().iter().any(|c| c.id == id) {
@@ -206,7 +206,7 @@ pub fn ai_remove(app: AppHandle, id: String) -> Result<(), String> {
     }
     if id == "ort" && ENV.get().is_some() {
         return Err(
-            "使っている最中なので外せません。アプリを起動し直してから外してください".into(),
+            "使っている最中なので削除できません。アプリを起動し直してから削除してください".into(),
         );
     }
     let dir = ai_root(&app).join(&id);
@@ -307,7 +307,7 @@ fn env(app: &AppHandle) -> Result<&'static ort::environment::Environment, String
     }
     let lib = ai_root(app).join("ort").join(ORT_LIB);
     if !lib.is_file() {
-        return Err("AI の実行環境が入っていません（環境設定 › AI 機能）".into());
+        return Err("AI の実行環境がインストールされていません（環境設定 › AI 機能）".into());
     }
     let e = ort::init_from(&lib)
         .map_err(|e| format!("AI の実行環境を読めませんでした：{e}"))?
@@ -322,7 +322,7 @@ fn env(app: &AppHandle) -> Result<&'static ort::environment::Environment, String
 pub fn session(app: &AppHandle, id: &str) -> Result<ort::session::Session, String> {
     let model = ai_root(app).join(id).join(model_file(id));
     if !model.is_file() {
-        return Err("モデルが入っていません（環境設定 › AI 機能）".into());
+        return Err("モデルがインストールされていません（環境設定 › AI 機能）".into());
     }
     let env = env(app)?;
     let n = std::thread::available_parallelism()

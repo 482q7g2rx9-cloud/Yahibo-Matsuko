@@ -2914,7 +2914,7 @@ function aiPrefs() {
     aiRefresh();
     return '<p class="mu">読み込み中…</p>';
   }
-  return '<p class="mu" style="margin:0 0 10px">AI の部品は大きいので、使うものだけを入れてください。入れた部品はこの PC の中で動き、映像を外に送ることはありません。</p>' + AI.list.map(function(x) {
+  return '<p class="mu" style="margin:0 0 10px">AI の部品は大きいので、使うものだけをインストールしてください。インストールした部品はこの PC の中で動き、映像を外に送ることはありません。</p>' + AI.list.map(function(x) {
     var j = AI.job[x.id], need = x.needs.filter(function(n) {
       return !aiHas(n);
     }), name = function(id) {
@@ -2923,7 +2923,7 @@ function aiPrefs() {
       })[0];
       return y ? y.name : id;
     };
-    var act = !x.available ? '<span class="mu">この PC では使えません</span>' : j ? '<span class="row" style="gap:8px;min-width:200px"><span class="prog" style="flex:1"><i style="width:' + Math.round(j * 100) + '%"></i></span>' + btn("中止", "aiCancel", x.id, "s") + "</span>" : x.installed ? '<span class="row" style="gap:8px"><span class="t-ok">入っています</span>' + btn("外す", "aiRemove", x.id, "s") + "</span>" : need.length ? '<span class="mu">先に「' + h(name(need[0])) + "」を入れてください</span>" : btn("入れる（" + mb$1(x.size) + "）", "aiInstall", x.id, "s");
+    var act = !x.available ? '<span class="mu">この PC では使えません</span>' : j ? '<span class="row" style="gap:8px;min-width:200px"><span class="prog" style="flex:1"><i style="width:' + Math.round(j * 100) + '%"></i></span>' + btn("中止", "aiCancel", x.id, "s") + "</span>" : x.installed ? '<span class="row" style="gap:8px"><span class="t-ok">インストール済み</span>' + btn("削除", "aiRemove", x.id, "s") + "</span>" : need.length ? '<span class="mu">先に「' + h(name(need[0])) + "」をインストールしてください</span>" : btn("インストール（" + mb$1(x.size) + "）", "aiInstall", x.id, "s");
     return '<div class="krow" style="grid-template-columns:1fr auto"><span><b style="font-weight:500">' + h(x.name) + '</b><br><span class="mu">' + h(x.desc) + "</span></span><span>" + act + "</span></div>";
   }).join("");
 }
@@ -2943,7 +2943,7 @@ function aiCancel(id) {
 function aiRemove(id) {
   if (!HOST) return;
   HOST.ai.remove(id).then(function() {
-    toast("外しました");
+    toast("削除しました");
     return aiRefresh();
   }).catch(function(e) {
     toast(String(e));
@@ -2958,8 +2958,8 @@ function init$y() {
       return;
     }
     delete AI.job[e.id];
-    if (e.state === "done") toast("入れました");
-    else toast(String(e.data && e.data.message || "入れられませんでした"));
+    if (e.state === "done") toast("インストールしました");
+    else toast(String(e.data && e.data.message || "インストールできませんでした"));
     aiRefresh();
   });
   aiRefresh();
@@ -5857,7 +5857,7 @@ function trackForm(c) {
   var name = function(x) {
     return x.type === "title" ? "テロップ：" + String(x.label || "").split("\n")[0] : (M(x.m) || {}).n || x.id;
   };
-  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== "vit" ? " selected" : "") + '>標準</option><option value="vit"' + (S.trMethod === "vit" ? " selected" : "") + (aiHas("vit") ? "" : " disabled") + ">AI（ViT）" + (aiHas("vit") ? "" : "：環境設定から入れる") + '</option></select></div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:4px 0"><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("範囲を囲む", "trSel", "", "s" + (S.trSel ? " on" : ""), "プレビューで追跡する対象を囲む") + (box ? '<span class="t-ok">囲みました</span>' : "") + '</div><div class="fg"><span>方式</span><select class="inp" data-in="trMethod" aria-label="追い方"><option value="std"' + (S.trMethod !== "vit" ? " selected" : "") + '>標準</option><option value="vit"' + (S.trMethod === "vit" ? " selected" : "") + (aiHas("vit") ? "" : " disabled") + ">AI（ViT）" + (aiHas("vit") ? "" : "：環境設定でインストール") + '</option></select></div><div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
     return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
   }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
@@ -9829,7 +9829,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.18.2（ブラウザ版）"], ["更新日時", "2026/12/05 06:16"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.18.2（ブラウザ版）"], ["更新日時", "2026/12/05 06:23"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
