@@ -201,7 +201,8 @@ function lowerArea(c) {
   if (m === 'kf') return kf;
   if (m === 'tl') return tl;
   /* 両方：上に通常のタイムライン、下にキーフレーム。時刻と目盛りは上のタイムラインのものだけにする */
-  return '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">' + kf + '</div>';
+  /* キーフレームの操作の段は、いちばん上（タイムラインの時刻・目盛りの上） */
+  return kfBar(c) + '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">' + kfTimeline(c) + '</div>';
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */

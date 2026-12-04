@@ -5694,7 +5694,7 @@ function lowerArea(c) {
   var m = tlMode(), kf = kfBar(c) + kfTimeline(c), tl = '<div class="tl tl2" data-tlwrap style="flex:1;min-height:0">' + tlInner() + "</div>";
   if (m === "kf") return kf;
   if (m === "tl") return tl;
-  return '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">' + kf + "</div>";
+  return kfBar(c) + '<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden">' + kfTimeline(c) + "</div>";
 }
 var UNIT_TITLE = { glow: "発光", flash: "閃光", dclip: "斜めクリッピング", sharp: "シャープ", mono: "単色化", icomp: "画像・動画合成", fade: "フェード", chroma: "クロマキー", rsz: "リサイズ", flip: "左右反転", loop: "画像ループ", color: "色補正", fxblur: "ぼかし・モザイク", rblur: "放射ブラー", lblur: "レンズブラー", mblur: "モーションブラー", vig: "周辺を暗く", stBorder: "縁取り", stGrad: "グラデーション", stBevel: "凸エッジ", stCrop: "クリッピング", stMask: "マスク", stShadow: "シャドー" };
 var UNIT_KEYS = {
@@ -9625,7 +9625,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 21:05"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.17.2（ブラウザ版）"], ["更新日時", "2026/12/04 21:08"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
