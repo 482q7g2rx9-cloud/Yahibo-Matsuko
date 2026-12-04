@@ -2890,7 +2890,7 @@ function init$z() {
     if (fi) fi.removeAttribute("accept");
   }
 }
-var AI = { list: null, job: {} };
+var AI = { list: null, job: {}, queue: [] };
 var hook = null;
 function onAiChange(f) {
   hook = f;
@@ -2942,7 +2942,13 @@ function aiPrefs() {
   var rest = AI.list.filter(function(x) {
     return !used[x.id];
   });
-  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join("") : "");
+  var todo = AI.list.filter(function(x) {
+    return x.available && !x.installed;
+  }), busy2 = Object.keys(AI.job).length || AI.queue.length;
+  var all = todo.length ? '<div class="row" style="justify-content:flex-end;margin:4px 0 2px">' + (busy2 ? btn("一括ダウンロードを中止", "aiCancelAll", "", "s") : btn("一括ダウンロード（" + mb$1(todo.reduce(function(a, x) {
+    return a + x.size;
+  }, 0)) + "）", "aiInstallAll", "", "s")) + "</div>" : "";
+  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join("") : "");
 }
 var CATS = [["実行環境", ["ort"]], ["トラッキング", ["vit"]], ["物体検出", ["yolox_nano", "yolox_tiny", "yolox_s"]]];
 function aiInstall(id) {
@@ -2957,6 +2963,29 @@ function aiInstall(id) {
 }
 function aiCancel(id) {
   if (HOST) HOST.ai.cancel(id);
+}
+function aiInstallAll() {
+  if (!AI.list) return;
+  var todo = AI.list.filter(function(x) {
+    return x.available && !x.installed && AI.job[x.id] == null;
+  });
+  todo.sort(function(a, b) {
+    return a.needs.length - b.needs.length;
+  });
+  AI.queue = todo.map(function(x) {
+    return x.id;
+  });
+  next();
+}
+function aiCancelAll() {
+  AI.queue = [];
+  Object.keys(AI.job).forEach(aiCancel);
+  if (hook) hook();
+}
+function next() {
+  var id = AI.queue.shift();
+  if (id) aiInstall(id);
+  else if (hook) hook();
 }
 function aiRemove(id) {
   if (!HOST) return;
@@ -2976,9 +3005,15 @@ function init$y() {
       return;
     }
     delete AI.job[e.id];
-    if (e.state === "done") toast("インストールしました");
-    else toast(String(e.data && e.data.message || "インストールできませんでした"));
-    aiRefresh();
+    if (e.state === "done") {
+      if (!AI.queue.length) toast("インストールしました");
+    } else {
+      AI.queue = [];
+      toast(String(e.data && e.data.message || "インストールできませんでした"));
+    }
+    aiRefresh().then(function() {
+      if (AI.queue.length) next();
+    });
   });
   aiRefresh();
 }
@@ -7271,12 +7306,12 @@ function crcBytes(crc, b) {
 function crcBlob(blob, onBytes) {
   if (blob.stream) {
     var r = blob.stream().getReader(), crc = 4294967295;
-    return (function next() {
+    return (function next2() {
       return r.read().then(function(x) {
         if (x.done) return (crc ^ 4294967295) >>> 0;
         crc = crcBytes(crc, x.value);
         if (onBytes) onBytes(x.value.length);
-        return next();
+        return next2();
       });
     })();
   }
@@ -7776,20 +7811,20 @@ function runAt(c, s) {
   var a = styleArray(c.label, c.runs);
   return a[Math.max(0, Math.min(a.length - 1, s))] || {};
 }
-function relabel(c, next) {
+function relabel(c, next2) {
   var old = String(c.label || "");
-  next = String(next || "");
-  if (!c.runs || !c.runs.length || old === next) {
-    c.label = next;
+  next2 = String(next2 || "");
+  if (!c.runs || !c.runs.length || old === next2) {
+    c.label = next2;
     return;
   }
   var a = styleArray(old, c.runs), p = 0, q = 0;
-  while (p < old.length && p < next.length && old[p] === next[p]) p++;
-  while (q < old.length - p && q < next.length - p && old[old.length - 1 - q] === next[next.length - 1 - q]) q++;
-  var ins = next.length - p - q, inh = p > 0 ? a[p - 1] : null, b = a.slice(0, p);
+  while (p < old.length && p < next2.length && old[p] === next2[p]) p++;
+  while (q < old.length - p && q < next2.length - p && old[old.length - 1 - q] === next2[next2.length - 1 - q]) q++;
+  var ins = next2.length - p - q, inh = p > 0 ? a[p - 1] : null, b = a.slice(0, p);
   for (var i = 0; i < ins; i++) b.push(inh);
   b = b.concat(a.slice(old.length - q));
-  c.label = next;
+  c.label = next2;
   var r = compress(b);
   if (r.length) c.runs = r;
   else delete c.runs;
@@ -9923,7 +9958,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.1（ブラウザ版）"], ["更新日時", "2026/12/05 07:18"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.1（ブラウザ版）"], ["更新日時", "2026/12/05 07:20"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10032,6 +10067,12 @@ function init$l() {
     },
     aiInstall: function(v) {
       aiInstall(v);
+    },
+    aiInstallAll: function() {
+      aiInstallAll();
+    },
+    aiCancelAll: function() {
+      aiCancelAll();
     },
     aiCancel: function(v) {
       aiCancel(v);
@@ -10170,46 +10211,46 @@ function validateLinkFile(o) {
   return e;
 }
 const sameRows = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function diffLink(prev, next) {
+function diffLink(prev, next2) {
   const d = { same: false, messages: [], missing: [], changes: [], sceneChanges: 0 };
-  const bad = validateLinkFile(next);
+  const bad = validateLinkFile(next2);
   if (bad.length) {
     d.block = "invalid";
     d.messages = bad;
     return d;
   }
   if (prev) {
-    if (prev.projectId !== next.project.id) {
+    if (prev.projectId !== next2.project.id) {
       d.block = "project";
-      d.messages.push("別のプロジェクトの台本です（" + (next.project.title || next.project.id) + "）。取り込めません");
+      d.messages.push("別のプロジェクトの台本です（" + (next2.project.title || next2.project.id) + "）。取り込めません");
       return d;
     }
-    if (next.exportSeq === prev.exportSeq && sameRows(prev.rows, next.rows) && JSON.stringify(prev.scenes) === JSON.stringify(next.scenes)) {
+    if (next2.exportSeq === prev.exportSeq && sameRows(prev.rows, next2.rows) && JSON.stringify(prev.scenes) === JSON.stringify(next2.scenes)) {
       d.same = true;
       d.messages.push("更新はありません");
       return d;
     }
-    if (next.exportSeq < prev.exportSeq) {
+    if (next2.exportSeq < prev.exportSeq) {
       d.block = "older";
-      d.messages.push("前回より古い書き出しです（前回 #" + prev.exportSeq + "、今回 #" + next.exportSeq + "）");
+      d.messages.push("前回より古い書き出しです（前回 #" + prev.exportSeq + "、今回 #" + next2.exportSeq + "）");
     }
-    const ids = new Set(next.rows.map((r) => r.id));
+    const ids = new Set(next2.rows.map((r) => r.id));
     d.missing = prev.rows.filter((r) => !ids.has(r.id)).map((r) => r.id);
     if (d.missing.length) {
       d.block = "missing";
       d.messages.push("前回あった行が " + d.missing.length + " 件、ファイルにありません。ファイルが壊れているおそれがあるため、取り込みを止めました");
     }
     const ps2 = new Map(prev.scenes.map((s) => [s.id, s]));
-    for (const s of next.scenes) {
+    for (const s of next2.scenes) {
       const o = ps2.get(s.id);
       if (!o || o.title !== s.title || o.order !== s.order || o.time !== s.time) d.sceneChanges++;
     }
   } else {
-    d.sceneChanges = next.scenes.length;
+    d.sceneChanges = next2.scenes.length;
   }
   const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
   const add = (kind, after, before, other) => d.changes.push({ key: kind + ":" + after.id, kind, rowId: after.id, before, after, other });
-  for (const r of next.rows) {
+  for (const r of next2.rows) {
     const o = pr.get(r.id);
     if (!o) {
       if (r.deleted) continue;
@@ -10230,13 +10271,13 @@ function diffLink(prev, next) {
   }
   return d;
 }
-function applyLink(prev, next, diff, links2, choice = {}, now = (/* @__PURE__ */ new Date()).toISOString()) {
+function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ */ new Date()).toISOString()) {
   const ok = (c) => choice.accept && c.key in choice.accept ? !!choice.accept[c.key] : true;
   const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
   const byRow = /* @__PURE__ */ new Map();
   for (const c of diff.changes) byRow.set(c.rowId, (byRow.get(c.rowId) || []).concat(c));
   const rows = [];
-  for (const r of next.rows) {
+  for (const r of next2.rows) {
     const o = pr.get(r.id), cs = byRow.get(r.id) || [];
     if (!o) {
       if (r.deleted) continue;
@@ -10267,7 +10308,7 @@ function applyLink(prev, next, diff, links2, choice = {}, now = (/* @__PURE__ */
     }
     rows.push(x);
   }
-  const ids = new Set(next.rows.map((r) => r.id));
+  const ids = new Set(next2.rows.map((r) => r.id));
   for (const o of prev ? prev.rows : []) if (!ids.has(o.id)) rows.push({ ...o });
   const nl = links2.map((l) => ({ ...l }));
   for (const c of diff.changes) {
@@ -10291,12 +10332,12 @@ function applyLink(prev, next, diff, links2, choice = {}, now = (/* @__PURE__ */
   });
   return {
     script: {
-      projectId: next.project.id,
-      title: next.project.title || "",
-      exportSeq: Math.max(next.exportSeq, prev ? prev.exportSeq : 0),
-      exportedAt: next.exportedAt,
+      projectId: next2.project.id,
+      title: next2.project.title || "",
+      exportSeq: Math.max(next2.exportSeq, prev ? prev.exportSeq : 0),
+      exportedAt: next2.exportedAt,
       importedAt: now,
-      scenes: next.scenes.map((s) => ({ ...s })),
+      scenes: next2.scenes.map((s) => ({ ...s })),
       rows
     },
     links: links22

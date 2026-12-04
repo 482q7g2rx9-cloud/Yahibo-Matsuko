@@ -8,7 +8,7 @@ import { toast } from './menus';
 import { btn, h } from './util';
 
 /** 一覧（null はまだ読んでいない）と、インストール中の進み具合 */
-export var AI = { list: null, job: {} };
+export var AI = { list: null, job: {}, queue: [] };
 var hook = null;
 export function onAiChange(f) { hook = f; }
 export function aiRefresh() {
@@ -36,12 +36,25 @@ export function aiPrefs() {
     return L.length ? '<div class="pgrp">' + g[0] + '</div>' + L.map(row).join('') : '';
   }).join('');
   var rest = AI.list.filter(function (x) { return !used[x.id]; });
-  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join('') : '');
+  /* まだインストールしていないものを、まとめてインストール（必要なものから順に） */
+  var todo = AI.list.filter(function (x) { return x.available && !x.installed; }), busy = Object.keys(AI.job).length || AI.queue.length;
+  var all = todo.length ? '<div class="row" style="justify-content:flex-end;margin:4px 0 2px">' + (busy ? btn('一括ダウンロードを中止', 'aiCancelAll', '', 's') : btn('一括ダウンロード（' + mb(todo.reduce(function (a, x) { return a + x.size; }, 0)) + '）', 'aiInstallAll', '', 's')) + '</div>' : '';
+  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join('') : '');
 }
 /** 種類（並べる順） */
 var CATS = [['実行環境', ['ort']], ['トラッキング', ['vit']], ['物体検出', ['yolox_nano', 'yolox_tiny', 'yolox_s']]];
 export function aiInstall(id) { if (!HOST) return; AI.job[id] = 0; if (hook) hook(); HOST.ai.install(id).catch(function (e) { delete AI.job[id]; toast(String(e)); if (hook) hook(); }); }
 export function aiCancel(id) { if (HOST) HOST.ai.cancel(id); }
+/** 一括ダウンロード：必要なもの（ONNX Runtime）を先に、1 つずつ順に */
+export function aiInstallAll() {
+  if (!AI.list) return;
+  var todo = AI.list.filter(function (x) { return x.available && !x.installed && AI.job[x.id] == null; });
+  todo.sort(function (a, b) { return a.needs.length - b.needs.length; });
+  AI.queue = todo.map(function (x) { return x.id; });
+  next();
+}
+export function aiCancelAll() { AI.queue = []; Object.keys(AI.job).forEach(aiCancel); if (hook) hook(); }
+function next() { var id = AI.queue.shift(); if (id) aiInstall(id); else if (hook) hook(); }
 export function aiRemove(id) { if (!HOST) return; HOST.ai.remove(id).then(function () { toast('削除しました'); return aiRefresh(); }).catch(function (e) { toast(String(e)); }); }
 
 export function init() {
@@ -49,9 +62,10 @@ export function init() {
   HOST.ai.onJob(function (e) {
     if (e.state === 'progress') { AI.job[e.id] = e.p; if (hook) hook(); return; }
     delete AI.job[e.id];
-    if (e.state === 'done') toast('インストールしました');
-    else toast(String(e.data && e.data.message || 'インストールできませんでした'));
-    aiRefresh();
+    if (e.state === 'done') { if (!AI.queue.length) toast('インストールしました'); }
+    else { AI.queue = []; toast(String(e.data && e.data.message || 'インストールできませんでした')); }
+    /* 一括ダウンロード中なら次へ（一覧を読み直してから） */
+    aiRefresh().then(function () { if (AI.queue.length) next(); });
   });
   aiRefresh();
 }
