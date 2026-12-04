@@ -654,3 +654,7 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 .kfnoru [data-fxar],.kfnoru .hd:not(.tch){transform:translateY(-36px)}
 /* 見出しの幅を上のタイムラインと同じにして、横の位置をそろえる */
 .kfnoru .tl .hd{width:150px}.kfnoru .tl .ar{left:150px}
+
+/* 環境設定の AI 機能：部品の行 */
+.airow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--dv)}
+.airow .mu{display:inline-block;margin-top:3px}

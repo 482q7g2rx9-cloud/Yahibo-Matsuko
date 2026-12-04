@@ -81,14 +81,14 @@ fn catalog() -> Vec<Component> {
     vec![
         Component {
             id: "ort",
-            name: "AI の実行環境（ONNX Runtime）",
+            name: "ONNX Runtime",
             desc: "対応：CPU",
             needs: &[],
             src: ORT_SRC,
         },
         Component {
             id: "vit",
-            name: "ViT トラッカー（OpenCV）",
+            name: "ViT（OpenCV）",
             desc: "対応：CPU　負荷：軽い",
             needs: &["ort"],
             src: Some(Source {
@@ -100,7 +100,7 @@ fn catalog() -> Vec<Component> {
         },
         Component {
             id: "yolox_nano",
-            name: "物を見つける・軽量（YOLOX-Nano）",
+            name: "YOLOX-Nano",
             desc: "対応：CPU　負荷：軽い",
             needs: &["ort"],
             src: Some(Source {
@@ -112,7 +112,7 @@ fn catalog() -> Vec<Component> {
         },
         Component {
             id: "yolox_tiny",
-            name: "物を見つける・標準（YOLOX-Tiny）",
+            name: "YOLOX-Tiny",
             desc: "対応：CPU　負荷：ふつう",
             needs: &["ort"],
             src: Some(Source {
@@ -124,7 +124,7 @@ fn catalog() -> Vec<Component> {
         },
         Component {
             id: "yolox_s",
-            name: "物を見つける・高精度（YOLOX-S）",
+            name: "YOLOX-S",
             desc: "対応：CPU　負荷：重い",
             needs: &["ort"],
             src: Some(Source {
