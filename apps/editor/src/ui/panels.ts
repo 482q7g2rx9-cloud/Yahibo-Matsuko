@@ -20,7 +20,9 @@ export function splitter(k, side) {
 /* プレビューの高さ（上下の境目をドラッグ）。k は editP・fxP。覚えるのは元の高さとの差（px） */
 export function pvd(k) { return PW[k] || 0; }
 /** 高さが変わる部品の高さ（base：元の高さ px） */
-export function pvh(k, base) { return 'data-pvh="' + k + '" data-pvb="' + base + '" style="height:calc(' + base + 'px + var(--xh,0px)*.5 + ' + pvd(k) + 'px)'; }
+export function pvh(k, base, fixed) { return 'data-pvh="' + k + '" data-pvb="' + base + '"' + (fixed ? ' data-pvx="0"' : '') + ' style="height:' + pvCss(base, pvd(k), fixed); }
+/* 高さ：元の高さ＋差。fixed でなければ、ウインドウが広い分（--xh）も足す */
+function pvCss(base, d, fixed) { return fixed ? Math.max(40, base + d) + 'px' : 'calc(' + base + 'px + var(--xh,0px)*.5 + ' + d + 'px)'; }
 /** プレビューの下の境目（つかむところ） */
 export function vsplitter(k) {
   return '<div class="split v" data-split="' + k + '" role="separator" aria-orientation="horizontal" aria-label="プレビューの高さ" title="ドラッグで高さを変える（ダブルクリックで元に戻す）"></div>';
@@ -30,7 +32,7 @@ export function vsplitter(k) {
 var PV_RAF = 0;
 function setPv(k, d) {
   PW[k] = d;
-  [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function (el) { el.style.height = 'calc(' + el.dataset.pvb + 'px + var(--xh,0px)*.5 + ' + d + 'px)'; });
+  [].forEach.call(document.querySelectorAll('[data-pvh="' + k + '"]'), function (el) { el.style.height = pvCss(+el.dataset.pvb, d, el.dataset.pvx === '0'); });
   [].forEach.call(document.querySelectorAll('canvas[data-prog][data-pvh="' + k + '"]'), function (c) {
     var box = c.parentElement, ar = c.width / Math.max(1, c.height), hh = c.getBoundingClientRect().height / SCALE, bw = box.clientWidth;
     c.style.width = Math.max(1, Math.min(bw, hh * ar)) + 'px';
@@ -47,7 +49,7 @@ function clamp(k, w) {
 function save() { try { localStorage.setItem('matsuko.panels', JSON.stringify(PW)); } catch (e) {} }
 
 export function init() {
-  PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320, editP: 0, fxP: 0 };
+  PW_DEF = { editL: 250, editR: 320, fxL: 260, fxR: 320, editP: 0, fxP: 0, fxS: 0 };
   PW = {};
   try {
     var o = JSON.parse(localStorage.getItem('matsuko.panels') || '{}');
@@ -64,7 +66,9 @@ export function init() {
     if (h.classList.contains('v')) {
       /* 上下：プレビューは 150px 縮めるまで、下（タイムライン）は 200px 残るまで */
       var pc = h.closest('.pc'), rest = pc ? (pc.getBoundingClientRect().bottom - h.getBoundingClientRect().bottom) / SCALE : 300, d0 = pvd(h.dataset.split);
-      DRAG = { k: h.dataset.split, v: true, y: e.clientY, d0: d0, lo: -150, hi: d0 + Math.max(0, rest - 200), h: h };
+      /* タイムラインとキーフレームの境目（fxS）は、どちらも 60px 残るまで */
+      var fx = h.dataset.split === 'fxS', base = fx ? +(h.parentElement.dataset.pvb || 200) : 0;
+      DRAG = { k: h.dataset.split, v: true, y: e.clientY, d0: d0, lo: fx ? 60 - base : -150, hi: d0 + Math.max(0, rest - (fx ? 60 : 200)), h: h };
     } else
     DRAG = { k: h.dataset.split, x: e.clientX, w: pn.getBoundingClientRect().width / SCALE, pn: pn, h: h, left: h.classList.contains('l') };
     h.classList.add('on'); document.body.classList.add('resizing');
