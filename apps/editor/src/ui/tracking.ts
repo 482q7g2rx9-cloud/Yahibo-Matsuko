@@ -11,7 +11,7 @@ import { C, M, P, T, cEnd, uid } from './project';
 import { S } from './state';
 import { changed, mark } from './store';
 import { HOST } from './desktop';
-import { AFTER, E, contentBox, redrawProg } from './engine';
+import { AFTER, E, contentBox, redrawProg, setProg } from './engine';
 import { toast } from './menus';
 import { draw } from './render';
 import { tc } from './util';
@@ -41,8 +41,16 @@ export function fromCanvas(c, t, x, y, W, H) {
 }
 /** 素材の秒 s のときの追跡：[中心の横, 縦（割合）, 倍率, 回転（度）]（範囲の外なら null）。点は [秒, 横, 縦, 倍率, 回転]（古い結果は倍率・回転なし） */
 function pv(q) { return [q[1], q[2], q[3] != null ? q[3] : 1, q[4] != null ? q[4] : 0]; }
+/** 点の列：追跡中はそのとき追った点も含める（プレビューに枠・軌跡を出すため） */
+export function ptsOf(c) {
+  var j = TRK.job, L = c && c.track && c.track.pts || [];
+  if (!j || j.cid !== c.id || !j.live || !j.live.length) return L;
+  var lo = j.live[0][0], hi = j.live[j.live.length - 1][0];
+  if (lo > hi) { var t0 = lo; lo = hi; hi = t0; }
+  return (j.fresh ? [] : L.filter(function (q) { return q[0] < lo - 1e-4 || q[0] > hi + 1e-4; })).concat(j.live).sort(function (a, b) { return a[0] - b[0]; });
+}
 export function trackAt(c, s) {
-  var L = c.track && c.track.pts; if (!L || !L.length) return null;
+  var L = ptsOf(c); if (!L || !L.length) return null;
   if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
   for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) { var a = pv(L[i]), b = pv(L[i + 1]), k = L[i + 1][0] > L[i][0] ? (s - L[i][0]) / (L[i + 1][0] - L[i][0]) : 0; return a.map(function (v, j) { return v + (b[j] - v) * k; }); }
   return pv(L[L.length - 1]);
@@ -70,7 +78,17 @@ export function trackStart(c, back) {
 export function trackCancel() { if (TRK.job && HOST) HOST.track.cancel(TRK.job.id); }
 function onJob(e) {
   var j = TRK.job; if (!j || e.id !== j.id) return;
-  if (e.state === 'progress') { j.p = e.p; var b = document.querySelector('[data-trbar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
+  if (e.state === 'progress') {
+    j.p = e.p; var b = document.querySelector('[data-trbar]'); if (b) b.style.width = Math.round(e.p * 100) + '%';
+    /* 追った点が届いたら、その時刻へ再生ヘッドを動かして、枠と軌跡を描く */
+    var np = e.data && e.data.pts; var c0 = C(j.cid);
+    if (np && np.length && c0) {
+      j.live = (j.live || []).concat(np.map(function (q) { return q.length > 3 ? [q[0], q[1], q[2], +(q[3] * j.s0).toFixed(4), +(q[4] + j.a0).toFixed(2)] : q; }));
+      var lt = np[np.length - 1][0];
+      setProg(c0.start + (lt - c0.in));
+    }
+    return;
+  }
   TRK.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '追跡できませんでした')); draw(); return; }
   var c = C(j.cid); if (!c) { draw(); return; }
@@ -158,10 +176,11 @@ export function drawOverlay() {
   x.lineWidth = Math.max(1.5, W / 640); x.strokeStyle = '#ffb454'; x.fillStyle = '#ffb454';
   var t = S.t.edit;
   /* 軌跡（今の時刻の前後 2 秒） */
-  (c.track && c.track.pts || []).forEach(function (q, i) { if (i % 2) return; var T0 = c.start + (q[0] - c.in); if (Math.abs(T0 - t) > 2) return; var p = toCanvas(c, t, q[1], q[2], W, H); x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3); });
+  ptsOf(c).forEach(function (q, i) { if (i % 2) return; var T0 = c.start + (q[0] - c.in); if (Math.abs(T0 - t) > 2) return; var p = toCanvas(c, t, q[1], q[2], W, H); x.fillRect(p[0] - 1.5, p[1] - 1.5, 3, 3); });
   var bx = null;
-  if (S.trBox && S.trBox.cid === c.id) bx = { u: S.trBox.u, v: S.trBox.v, w: S.trBox.w, h: S.trBox.h, r: 0 };
-  else { var p0 = trackAt(c, srcTime(c, t)); if (p0 && c.track.box) bx = { u: p0[0], v: p0[1], w: c.track.box[0] * p0[2], h: c.track.box[1] * p0[2], r: p0[3] }; }
+  var live = TRK.job && TRK.job.cid === c.id && TRK.job.live && TRK.job.live.length;
+  if (S.trBox && S.trBox.cid === c.id && !live) bx = { u: S.trBox.u, v: S.trBox.v, w: S.trBox.w, h: S.trBox.h, r: 0 };
+  else { var p0 = trackAt(c, srcTime(c, t)), bb = live ? TRK.job.box : c.track && c.track.box; if (p0 && bb) bx = { u: p0[0], v: p0[1], w: bb[0] * p0[2], h: bb[1] * p0[2], r: p0[3] }; }
   if (bx) {
     /* 形（四角・楕円）を、追った大きさ・向きで描く */
     var ctr = toCanvas(c, t, bx.u, bx.v, W, H), bw = bx.w * ctr[2], bh = bx.h * ctr[3];

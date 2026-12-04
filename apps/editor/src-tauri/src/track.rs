@@ -168,23 +168,6 @@ fn run(
         bx[2] * AW as f64,
         bx[3] * ah as f64,
     );
-    let mut last = std::time::Instant::now();
-    let pts = matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, |k| {
-        if last.elapsed().as_millis() > 150 {
-            last = std::time::Instant::now();
-            emit(
-                app,
-                &req.id,
-                "progress",
-                0.5 + 0.5 * k as f64 / n as f64,
-                Value::Null,
-            );
-        }
-        !cancel.load(Ordering::Relaxed)
-    });
-    if cancel.load(Ordering::Relaxed) {
-        return Err("中止しました".into());
-    }
     // 素材の秒：前方は at から、後方は at から戻る
     let first = if req.back {
         a + (n - 1) as f64 / fps
@@ -198,20 +181,44 @@ fn run(
             a + k as f64 / fps
         }
     };
+    // 点：[素材の秒, 中心の横・縦（割合）, 最初の大きさに対する倍率, 最初の向きからの回転（度。時計回り）]
+    let row = |k: usize, p: &matsuko_core::track::Pose| {
+        [
+            (sec(k) * 1e4).round() / 1e4,
+            p.x / AW as f64,
+            p.y / ah as f64,
+            (p.s * 1e4).round() / 1e4,
+            (p.a.to_degrees() * 100.0).round() / 100.0,
+        ]
+    };
+    let mut last = std::time::Instant::now();
+    let mut sent = 0usize;
+    let pts = matsuko_core::track::track_pose(&frames, AW, ah, init, req.pose, |k, done| {
+        if last.elapsed().as_millis() > 150 {
+            last = std::time::Instant::now();
+            // 追跡中もプレビューに枠・軌跡を出せるよう、前に送ったあとの点も送る
+            let new: Vec<[f64; 5]> = done
+                .iter()
+                .enumerate()
+                .skip(sent)
+                .map(|(i, p)| row(i, p))
+                .collect();
+            sent = done.len();
+            emit(
+                app,
+                &req.id,
+                "progress",
+                0.5 + 0.5 * k as f64 / n as f64,
+                json!({ "pts": new }),
+            );
+        }
+        !cancel.load(Ordering::Relaxed)
+    });
+    if cancel.load(Ordering::Relaxed) {
+        return Err("中止しました".into());
+    }
     // [素材の秒, 中心の横・縦（割合）, 最初の大きさに対する倍率, 最初の向きからの回転（度。時計回り）]
-    let list: Vec<[f64; 5]> = pts
-        .iter()
-        .enumerate()
-        .map(|(k, p)| {
-            [
-                (sec(k) * 1e4).round() / 1e4,
-                p.x / AW as f64,
-                p.y / ah as f64,
-                (p.s * 1e4).round() / 1e4,
-                (p.a.to_degrees() * 100.0).round() / 100.0,
-            ]
-        })
-        .collect();
+    let list: Vec<[f64; 5]> = pts.iter().enumerate().map(|(k, p)| row(k, p)).collect();
     let lost = if pts.len() < n {
         Some(sec(pts.len()))
     } else {

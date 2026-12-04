@@ -112,9 +112,9 @@ pub fn track(
     w: usize,
     h: usize,
     init: (f64, f64, f64, f64),
-    progress: impl FnMut(usize) -> bool,
+    mut progress: impl FnMut(usize) -> bool,
 ) -> Vec<Point> {
-    track_pose(frames, w, h, init, false, progress)
+    track_pose(frames, w, h, init, false, |k, _| progress(k))
         .into_iter()
         .map(|p| (p.x, p.y))
         .collect()
@@ -128,7 +128,8 @@ pub fn track_pose(
     h: usize,
     init: (f64, f64, f64, f64),
     pose: bool,
-    mut progress: impl FnMut(usize) -> bool,
+    // 進み具合：k フレーム目を始める前に、それまでの結果と一緒に呼ぶ（false で止める）
+    mut progress: impl FnMut(usize, &[Pose]) -> bool,
 ) -> Vec<Pose> {
     let tw = (init.2.round() as usize).clamp(6, w.saturating_sub(2).max(6));
     let th = (init.3.round() as usize).clamp(6, h.saturating_sub(2).max(6));
@@ -181,7 +182,7 @@ pub fn track_pose(
     }];
     let r = ((tw.max(th) as f64 * 0.6).round() as i64).clamp(8, 48);
     for (k, f) in frames.iter().enumerate().skip(1) {
-        if !progress(k) {
+        if !progress(k, &out) {
             break;
         }
         let ii = Integral::new(f, w, h);
@@ -486,7 +487,7 @@ mod tests {
             h,
             (cx - 20.0, cy - 20.0, 40.0, 40.0),
             true,
-            |_| true,
+            |_, _| true,
         );
         assert_eq!(ps.len(), n);
         let last = ps[n - 1];
