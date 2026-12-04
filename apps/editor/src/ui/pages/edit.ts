@@ -259,7 +259,7 @@ PROPS={fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,ste
   ccExp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccCon:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccSat:{min:-100,max:100,step:1,unit:'',def:0,dec:0},
   ccTemp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccTint:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccGam:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccLutAmt:{min:0,max:100,step:1,unit:'%',def:100,dec:0},
   fxBlur:{min:0,max:40,step:0.5,unit:'px',def:0,dec:1},fxMosaic:{min:0,max:120,step:1,unit:'px',def:0,dec:0},fxVig:{min:0,max:100,step:1,unit:'',def:0,dec:0},
-  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},maskF:{min:0,max:200,step:1,unit:'px',def:0,dec:0},
+  maskW:{min:2,max:100,step:1,unit:'%',def:100,dec:0},trX:{min:-50,max:150,step:0.1,unit:'%',def:50,dec:1},trY:{min:-50,max:150,step:0.1,unit:'%',def:50,dec:1},trS:{min:5,max:500,step:1,unit:'%',def:100,dec:0},trR:{min:-720,max:720,step:0.1,unit:'°',def:0,dec:1},maskF:{min:0,max:200,step:1,unit:'px',def:0,dec:0},
   bdW:{min:0,max:60,step:0.5,unit:'px',def:0,dec:1},shOp:{min:0,max:100,step:1,unit:'%',def:0,dec:0},shX:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shY:{min:-100,max:100,step:1,unit:'px',def:12,dec:0},shB:{min:0,max:100,step:1,unit:'px',def:16,dec:0},
   cpL:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpR:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpT:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},cpB:{min:0,max:100,step:0.5,unit:'%',def:0,dec:1},
   mkX:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkY:{min:-50,max:50,step:0.5,unit:'%',def:0,dec:1},mkW:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkH:{min:1,max:200,step:1,unit:'%',def:60,dec:0},mkF:{min:0,max:200,step:1,unit:'px',def:20,dec:0},

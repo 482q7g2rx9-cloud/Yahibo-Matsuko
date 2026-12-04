@@ -3924,6 +3924,10 @@ var FX_KF = {
   grS: "グラデーションの広がり",
   grAo: "グラデーションの始まりの不透明度",
   grBo: "グラデーションの終わりの不透明度",
+  trX: "追跡 X",
+  trY: "追跡 Y",
+  trS: "追跡の大きさ",
+  trR: "追跡の回転",
   maskW: "範囲の幅",
   maskH: "範囲の高さ",
   glS: "発光の強さ",
@@ -5029,7 +5033,9 @@ function titleImages(from, to, W2, H, fps) {
 function splitFxClips(clips, fps) {
   var f = fpsNum(fps), out = [];
   clips.forEach(function(c) {
-    var keys = c.type === "media" ? fxKfKeys(c) : [];
+    var keys = c.type === "media" ? fxKfKeys(c).filter(function(k) {
+      return !/^tr[XYSR]$/.test(k);
+    }) : [];
     if (!keys.length) {
       out.push(c);
       return;
@@ -5235,7 +5241,42 @@ function ptsOf(c) {
     return a[0] - b[0];
   });
 }
+var TR_KEYS = ["trX", "trY", "trS", "trR"];
+function hasTrKf(c) {
+  return !!(c && c.kf && c.kf.trX && c.kf.trX.length && c.kf.trY && c.kf.trY.length);
+}
+function makeTrKf(c) {
+  var L = c.track && c.track.pts || [];
+  if (L.length < 2) return;
+  c.kf = c.kf || {};
+  var mk = function(j, mul, tol) {
+    return simplify(L.map(function(q) {
+      var v = pv(q);
+      return [q[0], v[j] * mul];
+    }), tol).map(function(q) {
+      return { t: +q[0].toFixed(4), v: +q[1].toFixed(3) };
+    });
+  };
+  c.kf.trX = mk(0, 100, 0.05);
+  c.kf.trY = mk(1, 100, 0.05);
+  c.kf.trS = mk(2, 100, 0.2);
+  c.kf.trR = mk(3, 1, 0.2);
+}
+function kfAt(list, s) {
+  return list && list.length ? interp(list, s) : null;
+}
 function trackAt(c, s) {
+  var j0 = TRK.job;
+  if (hasTrKf(c) && !(j0 && j0.cid === c.id && j0.live && j0.live.length)) {
+    var L0 = c.track && c.track.pts, lo = c.kf.trX[0].t, hi = c.kf.trX[c.kf.trX.length - 1].t;
+    if (L0 && L0.length) {
+      lo = Math.min(lo, L0[0][0]);
+      hi = Math.max(hi, L0[L0.length - 1][0]);
+    }
+    if (s < lo - 1e-6 || s > hi + 1e-6) return null;
+    var ks = kfAt(c.kf.trS, s), kr = kfAt(c.kf.trR, s);
+    return [interp(c.kf.trX, s) / 100, interp(c.kf.trY, s) / 100, ks == null ? 1 : ks / 100, kr == null ? 0 : kr];
+  }
   var L = ptsOf(c);
   if (!L || !L.length) return null;
   if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
@@ -5330,7 +5371,9 @@ function onJob$1(e) {
   }) };
   S.trBox = null;
   S.trSel = false;
+  makeTrKf(c);
   changed();
+  if (S.trTarget && C(S.trTarget)) followTrack(c, S.trTarget);
   if (e.data.lost != null) toast("対象を見失いました（" + tc(c.start + (e.data.lost - c.in)) + "）。範囲を囲み直すと、続きから追跡できます");
   else toast("追跡しました（" + pts.length + " フレーム）");
 }
@@ -5338,6 +5381,9 @@ function trackClear(c) {
   if (!c || !c.track) return;
   mark();
   delete c.track;
+  if (c.kf) TR_KEYS.forEach(function(k) {
+    delete c.kf[k];
+  });
   changed();
 }
 function simplify(L, tol) {
@@ -5366,7 +5412,7 @@ function simplify(L, tol) {
 function pathPct(c) {
   var wh = seqWH(), W2 = wh[0], H = wh[1];
   return (c.track && c.track.pts || []).map(function(q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W2, H), v = pv(q);
+    var t = c.start + (q[0] - c.in), v = trackAt(c, q[0]) || pv(q), p = toCanvas(c, t, v[0], v[1], W2, H);
     return { t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
   }).filter(function(q) {
     return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
@@ -9703,7 +9749,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.18.1（ブラウザ版）"], ["更新日時", "2026/12/04 22:06"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.18.1（ブラウザ版）"], ["更新日時", "2026/12/04 22:09"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11202,6 +11248,10 @@ function init$j() {
     fxMosaic: { min: 0, max: 120, step: 1, unit: "px", def: 0, dec: 0 },
     fxVig: { min: 0, max: 100, step: 1, unit: "", def: 0, dec: 0 },
     maskW: { min: 2, max: 100, step: 1, unit: "%", def: 100, dec: 0 },
+    trX: { min: -50, max: 150, step: 0.1, unit: "%", def: 50, dec: 1 },
+    trY: { min: -50, max: 150, step: 0.1, unit: "%", def: 50, dec: 1 },
+    trS: { min: 5, max: 500, step: 1, unit: "%", def: 100, dec: 0 },
+    trR: { min: -720, max: 720, step: 0.1, unit: "°", def: 0, dec: 1 },
     maskF: { min: 0, max: 200, step: 1, unit: "px", def: 0, dec: 0 },
     bdW: { min: 0, max: 60, step: 0.5, unit: "px", def: 0, dec: 1 },
     shOp: { min: 0, max: 100, step: 1, unit: "%", def: 0, dec: 0 },

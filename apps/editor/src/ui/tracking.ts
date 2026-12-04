@@ -17,7 +17,7 @@ import { draw } from './render';
 import { tc } from './util';
 import { ps, seqWH } from './projectSettings';
 import { fpsNum } from './exporter';
-import { srcTime, valueAt } from '../core/keyframes';
+import { interp, srcTime, valueAt } from '../core/keyframes';
 import { addTrack } from './editOps';
 
 /** 動いている追跡：{id, cid, p, back} */
@@ -49,7 +49,27 @@ export function ptsOf(c) {
   if (lo > hi) { var t0 = lo; lo = hi; hi = t0; }
   return (j.fresh ? [] : L.filter(function (q) { return q[0] < lo - 1e-4 || q[0] > hi + 1e-4; })).concat(j.live).sort(function (a, b) { return a[0] - b[0]; });
 }
+/* 追跡のキーフレーム（追跡のあとに作る。キーフレームの欄で直せる）：c.kf.trX・trY（素材の幅・高さに対する中心の位置 %）、trS（大きさ %）、trR（回転 度）。時刻は素材の秒 */
+export var TR_KEYS = ['trX', 'trY', 'trS', 'trR'];
+function hasTrKf(c) { return !!(c && c.kf && c.kf.trX && c.kf.trX.length && c.kf.trY && c.kf.trY.length); }
+/** 追った点から、追跡のキーフレームを作る（直線で表せる点は省く） */
+function makeTrKf(c) {
+  var L = c.track && c.track.pts || []; if (L.length < 2) return;
+  c.kf = c.kf || {};
+  var mk = function (j, mul, tol) { return simplify(L.map(function (q) { var v = pv(q); return [q[0], v[j] * mul]; }), tol).map(function (q) { return { t: +q[0].toFixed(4), v: +q[1].toFixed(3) }; }); };
+  c.kf.trX = mk(0, 100, 0.05); c.kf.trY = mk(1, 100, 0.05); c.kf.trS = mk(2, 100, 0.2); c.kf.trR = mk(3, 1, 0.2);
+}
+function kfAt(list, s) { return list && list.length ? interp(list, s) : null; }
 export function trackAt(c, s) {
+  /* 追跡中は届いた点で、そうでなければ追跡のキーフレーム（直したものも）で */
+  var j0 = TRK.job;
+  if (hasTrKf(c) && !(j0 && j0.cid === c.id && j0.live && j0.live.length)) {
+    var L0 = c.track && c.track.pts, lo = c.kf.trX[0].t, hi = c.kf.trX[c.kf.trX.length - 1].t;
+    if (L0 && L0.length) { lo = Math.min(lo, L0[0][0]); hi = Math.max(hi, L0[L0.length - 1][0]); }
+    if (s < lo - 1e-6 || s > hi + 1e-6) return null;
+    var ks = kfAt(c.kf.trS, s), kr = kfAt(c.kf.trR, s);
+    return [interp(c.kf.trX, s) / 100, interp(c.kf.trY, s) / 100, ks == null ? 1 : ks / 100, kr == null ? 0 : kr];
+  }
   var L = ptsOf(c); if (!L || !L.length) return null;
   if (s < L[0][0] - 1e-6 || s > L[L.length - 1][0] + 1e-6) return null;
   for (var i = 0; i < L.length - 1; i++) if (s <= L[i + 1][0]) { var a = pv(L[i]), b = pv(L[i + 1]), k = L[i + 1][0] > L[i][0] ? (s - L[i][0]) / (L[i + 1][0] - L[i][0]) : 0; return a.map(function (v, j) { return v + (b[j] - v) * k; }); }
@@ -99,11 +119,14 @@ function onJob(e) {
   var lo = pts[0][0], hi = pts[pts.length - 1][0], old = j.fresh ? [] : c.track && c.track.pts || [];
   c.track = { box: j.box, shape: trShape(c), pts: old.filter(function (q) { return q[0] < lo - 1e-4 || q[0] > hi + 1e-4; }).concat(pts).sort(function (a, b) { return a[0] - b[0]; }) };
   S.trBox = null; S.trSel = false;
+  makeTrKf(c);
   changed();
+  /* 追従先を選んでいれば、そのキーフレームも作り直す */
+  if (S.trTarget && C(S.trTarget)) followTrack(c, S.trTarget);
   if (e.data.lost != null) toast('対象を見失いました（' + tc(c.start + (e.data.lost - c.in)) + '）。範囲を囲み直すと、続きから追跡できます');
   else toast('追跡しました（' + pts.length + ' フレーム）');
 }
-export function trackClear(c) { if (!c || !c.track) return; mark(); delete c.track; changed(); }
+export function trackClear(c) { if (!c || !c.track) return; mark(); delete c.track; if (c.kf) TR_KEYS.forEach(function (k) { delete c.kf[k]; }); changed(); }
 
 /* ---------- 結果を使う ---------- */
 /** 点を減らす（直線で表せる点は省く。tol は % ） */
@@ -121,7 +144,8 @@ function simplify(L, tol) {
 function pathPct(c) {
   var wh = seqWH(), W = wh[0], H = wh[1];
   return (c.track && c.track.pts || []).map(function (q) {
-    var t = c.start + (q[0] - c.in), p = toCanvas(c, t, q[1], q[2], W, H), v = pv(q);
+    /* 値は追跡のキーフレーム（直したもの）から。なければ追った点 */
+    var t = c.start + (q[0] - c.in), v = trackAt(c, q[0]) || pv(q), p = toCanvas(c, t, v[0], v[1], W, H);
     return { t: t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
   }).filter(function (q) { return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6; });
 }
