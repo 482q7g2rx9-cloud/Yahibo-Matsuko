@@ -232,3 +232,19 @@ describe('いろいろな操作を続けても重ならない', () => {
     expect(p.clips.length).toBeGreaterThan(10);
   });
 });
+
+describe('freeTrackAbove', () => {
+  it('上の空いているトラックを近い順に使い、なければ足す', () => {
+    const p = {
+      tracks: [{ id: 'V3', kind: 'v', h: 48 }, { id: 'V2', kind: 'v', h: 48 }, { id: 'V1', kind: 'v', h: 48 }, { id: 'A1', kind: 'a', h: 44 }],
+      clips: [{ id: 'c', tr: 'V1', type: 'media', start: 0, in: 0, out: 10 }, { id: 'x', tr: 'V2', type: 'title', start: 2, in: 0, out: 2 }],
+      media: [],
+    } as any;
+    expect(K.freeTrackAbove(p, 'V1', [[5, 8]]).id).toBe('V2');
+    expect(K.freeTrackAbove(p, 'V1', [[1, 3]]).id).toBe('V3');
+    expect(K.freeTrackAbove(p, 'V1', [[5, 8]], ['V2', 'V3']).id).toBe('V4');
+    p.tracks.find((t: any) => t.id === 'V3').lock = true;
+    expect(K.freeTrackAbove(p, 'V1', [[1, 3]]).id).toBe('V4');
+  });
+});
+

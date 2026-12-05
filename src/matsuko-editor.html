@@ -1087,6 +1087,13 @@ function addTrack$1(p, kind) {
   else p.tracks.push(t);
   return t;
 }
+function freeTrackAbove(p, base, ranges, skip = []) {
+  const L = tracksOf(p, "v");
+  const i0 = base ? L.findIndex((t) => t.id === base) : L.length;
+  const ok = (t) => !t.lock && !t.hide && skip.indexOf(t.id) < 0 && t.id !== base && ranges.every((r) => !busy$1(p, t.id, r[0], r[1]));
+  for (let k = (i0 < 0 ? L.length : i0) - 1; k >= 0; k--) if (ok(L[k])) return L[k];
+  return addTrack$1(p, "v");
+}
 function cannotDeleteTrack(p, t) {
   if (p.clips.some((c) => c.tr === t.id)) return "クリップが残っているトラックは削除できません";
   if (p.tracks.filter((x) => x.kind === t.kind).length <= 1) return "最後の" + (t.kind === "v" ? "映像" : "音声") + "トラックは削除できません";
@@ -3777,14 +3784,29 @@ function simplify(L, tol) {
     return keep[i];
   });
 }
-function pathPct(c) {
+function pathPct(c, a, b) {
   var wh = seqWH(), W2 = wh[0], H = wh[1];
-  return (c.track && c.track.pts || []).map(function(q) {
-    var t = c.start + (q[0] - c.in), v = trackAt(c, q[0]) || pv(q), p = toCanvas(c, t, v[0], v[1], W2, H);
+  var at = function(t, q) {
+    var v = trackAt(c, c.in + (t - c.start)) || (q ? pv(q) : null);
+    if (!v) return null;
+    var p = toCanvas(c, t, v[0], v[1], W2, H);
     return { t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
+  };
+  var lo = Math.max(c.start, a == null ? -Infinity : a), hi = Math.min(cEnd(c), b == null ? Infinity : b);
+  var L = (c.track && c.track.pts || []).map(function(q) {
+    return at(c.start + (q[0] - c.in), q);
   }).filter(function(q) {
-    return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6;
+    return q && q.t >= lo - 1e-6 && q.t <= hi + 1e-6;
   });
+  if (a != null && (!L.length || L[0].t > lo + 1e-4)) {
+    var s0 = at(lo);
+    if (s0) L.unshift(s0);
+  }
+  if (b != null && (!L.length || L[L.length - 1].t < hi - 1e-4)) {
+    var s1 = at(hi);
+    if (s1) L.push(s1);
+  }
+  return L;
 }
 function toKf(target2, list, key, add, mul, tol) {
   var L = simplify(list.map(function(q) {
@@ -3797,9 +3819,7 @@ function toKf(target2, list, key, add, mul, tol) {
 function followTrack(c, tid) {
   var tg = C(tid);
   if (!tg) return toast("追従させるクリップを選んでください");
-  var L = pathPct(c).filter(function(q) {
-    return q.t >= tg.start - 1e-6 && q.t <= cEnd(tg) + 1e-6;
-  });
+  var L = pathPct(c, tg.start, cEnd(tg));
   if (L.length < 2) return toast("追跡した時間と、そのクリップの時間が重なっていません");
   mark();
   var dx = valueAt(tg, "x", L[0].t) - L[0].x, dy = valueAt(tg, "y", L[0].t) - L[0].y;
@@ -3826,7 +3846,7 @@ function hideTrack(c, kind, outside) {
   var mw0 = b[0] * sz[2] / W2 * 100 * 1.15, mh0 = b[1] * sz[3] / H * 100 * 1.15, pose = L.some(function(q) {
     return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 0.01;
   });
-  var tr = addTrack("v"), a = {
+  var tr = freeTrack(c.tr, [[t0, t1]]), a = {
     id: uid("c"),
     tr: tr.id,
     type: "adj",
@@ -3906,12 +3926,17 @@ function faceStamp(c, mid, part) {
     var keys = Object.keys(by);
     if (!keys.length) return toast("スタンプを置ける顔がありません");
     mark();
+    var used = [];
     keys.forEach(function(k) {
-      var L = by[k], tr = addTrack("v"), runs = [[L[0]]];
+      var L = by[k], runs = [[L[0]]];
       for (var i = 1; i < L.length; i++) {
         if (L[i].t - L[i - 1].t > 0.3) runs.push([]);
         runs[runs.length - 1].push(L[i]);
       }
+      var tr = freeTrack(c.tr, runs.map(function(R2) {
+        return [R2[0].t, R2[R2.length - 1].t + 1 / fps];
+      }), used);
+      used.push(tr.id);
       runs.forEach(function(R2) {
         var a = { id: uid("c"), tr: tr.id, type: "media", m: m.id, start: +R2[0].t.toFixed(4), in: 0, out: Math.max(1 / fps, R2[R2.length - 1].t - R2[0].t + 1 / fps), link: null, x: +R2[0].x.toFixed(3), y: +R2[0].y.toFixed(3), scale: +R2[0].s.toFixed(3), rot: +R2[0].r.toFixed(3) };
         if (R2.length > 1) a.kf = { x: toKf(a, R2, "x", 0), y: toKf(a, R2, "y", 0), scale: toKf(a, R2, "s", 0, 1, 0.3), rot: toKf(a, R2, "r", 0, 1, 0.5) };
@@ -9650,7 +9675,7 @@ function place(c, lines, title, script, style, ai) {
   mark();
   var ids = [];
   if (title) {
-    var tr = addTrack("v");
+    var tr = freeTrack(c.tr, [[L[0].a, L[L.length - 1].b]]);
     tr.asr = 1;
     if (ai) tr.ai = ai;
     var pr = style === "sub" ? null : presetById("plus");
@@ -11142,7 +11167,7 @@ function init$o() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.20.0（ブラウザ版）"], ["更新日時", "2026/12/05 20:31"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.20.0（ブラウザ版）"], ["更新日時", "2026/12/05 20:53"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -12688,6 +12713,9 @@ function addTitle(st, t, tid) {
 }
 function addTrack(kind) {
   return addTrack$1(P, kind);
+}
+function freeTrack(base, ranges, skip) {
+  return freeTrackAbove(P, base, ranges, skip);
 }
 function delTrack(id) {
   var t = T(id);

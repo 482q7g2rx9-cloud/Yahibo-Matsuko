@@ -16,7 +16,7 @@ import { toast } from './menus';
 import { draw } from './render';
 import { A, TCF, btn, h, tc } from './util';
 import { aiHas, aiRecord } from './aiParts';
-import { addTrack } from './editOps';
+import { freeTrack } from './editOps';
 import { asrScript, links } from './scriptLink';
 import { rowText } from '../core/link';
 import { presetById } from './titleStyles';
@@ -137,7 +137,7 @@ export function place(c, lines, title, script, style, ai) {
   mark();
   var ids = [];
   if (title) {
-    var tr = addTrack('v'); tr.asr = 1; if (ai) tr.ai = ai;
+    var tr = freeTrack(c.tr, [[L[0].a, L[L.length - 1].b]]); tr.asr = 1; if (ai) tr.ai = ai;
     var pr = style === 'sub' ? null : presetById('plus');
     L.forEach(function (x) {
       var t = { id: uid('c'), tr: tr.id, type: 'title', start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: 'sub', label: x.text };

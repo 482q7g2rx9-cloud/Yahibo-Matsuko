@@ -61,6 +61,8 @@ export function addTitle(st,t,tid){mark();var c=K.addTitle(ctx(),st,t,tid),tr=T(
   var ta=document.getElementById('ttext');if(ta){ta.focus();ta.select();}}
 /* トラックの追加・削除 */
 export function addTrack(kind){return K.addTrack(P,kind);}
+/** base のトラックより上で、ranges が空いている映像トラック（なければ足す） */
+export function freeTrack(base,ranges,skip){return K.freeTrackAbove(P,base,ranges,skip);}
 export function delTrack(id){var t=T(id);if(!t)return;var why=K.cannotDeleteTrack(P,t);if(why)return toast(why);mark();P.tracks.splice(P.tracks.indexOf(t),1);changed();}
 /* コピー・貼り付け・複製 */
 export function copySel(){var L=selClips();if(!L.length)return toast('コピーするクリップを選んでください');S.clipboard=K.copyClips(L);return L;}

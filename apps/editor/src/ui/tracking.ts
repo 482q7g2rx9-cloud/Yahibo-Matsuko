@@ -18,7 +18,7 @@ import { tc } from './util';
 import { ps, seqWH } from './projectSettings';
 import { fpsNum } from './exporter';
 import { interp, srcTime, valueAt } from '../core/keyframes';
-import { addTrack } from './editOps';
+import { freeTrack } from './editOps';
 import { aiHas } from './aiParts';
 import { faceBoxes, faceDoc, facePick } from './segment';
 
@@ -161,13 +161,21 @@ function simplify(L, tol) {
   return L.filter(function (_, i) { return keep[i]; });
 }
 /** 追跡の点を、タイムラインの時刻と画面の位置（%）の列にする */
-function pathPct(c) {
+function pathPct(c, a, b) {
   var wh = seqWH(), W = wh[0], H = wh[1];
-  return (c.track && c.track.pts || []).map(function (q) {
+  var at = function (t, q) {
     /* 値は追跡のキーフレーム（直したもの）から。なければ追った点 */
-    var t = c.start + (q[0] - c.in), v = trackAt(c, q[0]) || pv(q), p = toCanvas(c, t, v[0], v[1], W, H);
+    var v = trackAt(c, c.in + (t - c.start)) || (q ? pv(q) : null); if (!v) return null;
+    var p = toCanvas(c, t, v[0], v[1], W, H);
     return { t: t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100, s: v[2], r: v[3] };
-  }).filter(function (q) { return q.t >= c.start - 1e-6 && q.t <= cEnd(c) + 1e-6; });
+  };
+  var lo = Math.max(c.start, a == null ? -Infinity : a), hi = Math.min(cEnd(c), b == null ? Infinity : b);
+  var L = (c.track && c.track.pts || []).map(function (q) { return at(c.start + (q[0] - c.in), q); })
+    .filter(function (q) { return q && q.t >= lo - 1e-6 && q.t <= hi + 1e-6; });
+  /* 範囲（a〜b）を決めたときは、その始まり・終わりの値も入れる（追った点の間で始まる・終わるクリップでも、ずれないように） */
+  if (a != null && (!L.length || L[0].t > lo + 1e-4)) { var s0 = at(lo); if (s0) L.unshift(s0); }
+  if (b != null && (!L.length || L[L.length - 1].t < hi - 1e-4)) { var s1 = at(hi); if (s1) L.push(s1); }
+  return L;
 }
 function toKf(target, list, key, add, mul, tol) {
   var L = simplify(list.map(function (q) { return [q.t, q[key] * (mul || 1) + add]; }), tol || 0.05);
@@ -176,7 +184,7 @@ function toKf(target, list, key, add, mul, tol) {
 /** ほかのクリップを追従させる：そのクリップの位置（x・y）を、追跡した動きに合わせたキーフレームにする（最初の位置関係を保つ） */
 export function followTrack(c, tid) {
   var tg = C(tid); if (!tg) return toast('追従させるクリップを選んでください');
-  var L = pathPct(c).filter(function (q) { return q.t >= tg.start - 1e-6 && q.t <= cEnd(tg) + 1e-6; });
+  var L = pathPct(c, tg.start, cEnd(tg));
   if (L.length < 2) return toast('追跡した時間と、そのクリップの時間が重なっていません');
   mark();
   var dx = valueAt(tg, 'x', L[0].t) - L[0].x, dy = valueAt(tg, 'y', L[0].t) - L[0].y;
@@ -190,17 +198,17 @@ export function followTrack(c, tid) {
   changed();
   toast('「' + (tg.label ? String(tg.label).split('\n')[0] : M(tg.m) ? M(tg.m).n : 'クリップ') + '」を追従させました');
 }
-/** モザイク・ぼかしで隠す：追跡した四角の大きさの、範囲のある調整レイヤーを、いちばん上の新しいトラックに作る */
+/** モザイク・ぼかしで隠す：追跡した四角の大きさの、範囲のある調整レイヤーを、上の空いているトラック（なければ新しいトラック）に作る */
 /** 追った範囲に掛けるエフェクト：[値, 名前, 調整レイヤーの値] */
 export var TR_FX = [['mosaic', 'モザイク', { fxMosaic: 28, ccSat: 0 }], ['blur', 'ぼかし', { fxBlur: 14, ccSat: 0 }], ['color', '色補正', { ccExp: 0.3, ccSat: 15 }], ['mono', '白黒', { ccSat: -100 }], ['vig', '周辺を暗く', { fxVig: 60, ccSat: 0 }]];
-/** 追った範囲にエフェクトを掛ける：範囲のある調整レイヤーを、いちばん上の新しいトラックに作る。outside なら範囲の外側に掛ける */
+/** 追った範囲にエフェクトを掛ける：範囲のある調整レイヤーを、上の空いているトラック（なければ新しいトラック）に作る。outside なら範囲の外側に掛ける */
 export function hideTrack(c, kind, outside) {
   var L = pathPct(c); if (L.length < 2) return toast('先に追跡してください');
   var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
   var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
   mark();
   var mw0 = b[0] * sz[2] / W * 100 * 1.15, mh0 = b[1] * sz[3] / H * 100 * 1.15, pose = L.some(function (q) { return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 1e-2; });
-  var tr = addTrack('v'), a = { id: uid('c'), tr: tr.id, type: 'adj', start: t0, in: 0, out: Math.max(0.1, t1 - t0), label: (TR_FX.filter(function (x) { return x[0] === kind; })[0] || TR_FX[0])[1] + '（追跡' + (outside ? '・外側' : '') + '）',
+  var tr = freeTrack(c.tr, [[t0, t1]]), a = { id: uid('c'), tr: tr.id, type: 'adj', start: t0, in: 0, out: Math.max(0.1, t1 - t0), label: (TR_FX.filter(function (x) { return x[0] === kind; })[0] || TR_FX[0])[1] + '（追跡' + (outside ? '・外側' : '') + '）',
     ccSat: 0, maskW: Math.min(100, +mw0.toFixed(2)), maskH: Math.min(100, +mh0.toFixed(2)), maskS: trShape(c), maskF: 6 };
   Object.assign(a, (TR_FX.filter(function (x) { return x[0] === kind; })[0] || TR_FX[0])[2]); if (outside) a.maskI = 1;
   a.kf = { x: toKf(a, L, 'x', 0), y: toKf(a, L, 'y', 0) };
@@ -249,9 +257,12 @@ export function faceStamp(c, mid, part) {
     });
     var keys = Object.keys(by); if (!keys.length) return toast('スタンプを置ける顔がありません');
     mark();
+    var used = [];
     keys.forEach(function (k) {
-      var L = by[k], tr = addTrack('v'), runs = [[L[0]]];
+      var L = by[k], runs = [[L[0]]];
       for (var i = 1; i < L.length; i++) { if (L[i].t - L[i - 1].t > 0.3) runs.push([]); runs[runs.length - 1].push(L[i]); }
+      /* 顔ごとに、その顔が映っている間が空いているトラック（ほかの顔とは別のトラック） */
+      var tr = freeTrack(c.tr, runs.map(function (R) { return [R[0].t, R[R.length - 1].t + 1 / fps]; }), used); used.push(tr.id);
       runs.forEach(function (R) {
         var a = { id: uid('c'), tr: tr.id, type: 'media', m: m.id, start: +R[0].t.toFixed(4), in: 0, out: Math.max(1 / fps, R[R.length - 1].t - R[0].t + 1 / fps), link: null, x: +R[0].x.toFixed(3), y: +R[0].y.toFixed(3), scale: +R[0].s.toFixed(3), rot: +R[0].r.toFixed(3) };
         if (R.length > 1) a.kf = { x: toKf(a, R, 'x', 0), y: toKf(a, R, 'y', 0), scale: toKf(a, R, 's', 0, 1, 0.3), rot: toKf(a, R, 'r', 0, 1, 0.5) };

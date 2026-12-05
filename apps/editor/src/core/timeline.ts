@@ -242,6 +242,19 @@ export function addTrack(p: Project, kind: TrackKind): Track {
   return t;
 }
 
+/**
+ * 空いている映像トラックを探す。なければ足す（いちばん上）。
+ * base のトラックより上（base がなければすべて）を、近い順に見て、ロック・非表示でなく、ranges（[始まり, 終わり] の並び）の
+ * どこにもクリップがないものを使う。skip のトラックは使わない（1 度に複数のトラックへ置くとき）
+ */
+export function freeTrackAbove(p: Project, base: string | null, ranges: [number, number][], skip: string[] = []): Track {
+  const L = tracksOf(p, 'v');
+  const i0 = base ? L.findIndex((t) => t.id === base) : L.length;
+  const ok = (t: Track) => !t.lock && !t.hide && skip.indexOf(t.id) < 0 && t.id !== base && ranges.every((r) => !busy(p, t.id, r[0], r[1]));
+  for (let k = (i0 < 0 ? L.length : i0) - 1; k >= 0; k--) if (ok(L[k])) return L[k];
+  return addTrack(p, 'v');
+}
+
 /** トラックを消せるか。消せなければ理由を返す */
 export function cannotDeleteTrack(p: Project, t: Track): string | null {
   if (p.clips.some((c) => c.tr === t.id)) return 'クリップが残っているトラックは削除できません';
