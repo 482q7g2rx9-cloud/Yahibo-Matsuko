@@ -198,10 +198,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vksdk" && tar -xJf "$RUNNER_TEMP/vksdk.tar.xz" -C "$RUNNER_TEMP/vksdk"
           echo "VULKAN_SDK=$RUNNER_TEMP/vksdk/$v/x86_64" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/vksdk/$v/x86_64/bin" >> "$GITHUB_PATH"
+      # Windows：Vulkan のシェーダーを作るプログラムを CMake の中でビルドするので、Visual Studio の生成ではなく Ninja を使う（コンパイラーを見つけられないため）
+      - name: MSVC の環境（Windows）
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
       - name: 文字起こしの GPU 用のプログラム
         if: runner.os != 'macOS'
         shell: bash
         run: |
+          [ "$RUNNER_OS" = "Windows" ] && export CMAKE_GENERATOR=Ninja
           cargo build --release --locked -p matsuko-whisper --features vulkan --target ${{ matrix.target }}
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
           cp "target/${{ matrix.target }}/release/matsuko-whisper$ext" "apps/editor/src-tauri/binaries/matsuko-whisper-${{ matrix.target }}$ext"
