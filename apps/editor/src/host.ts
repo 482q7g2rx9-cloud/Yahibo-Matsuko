@@ -163,6 +163,12 @@ export interface Host {
     cancel(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };
+  /** 人物の切り抜き：素材の from〜to 秒から、人物のマスクをプロジェクトの cache/mask/<name> に作る。結果は onJob の data（{f, w, h, fps, t0, n}） */
+  seg: {
+    start(req: { id: string; path: string; from: number; to: number; fps: number; name: string }): Promise<void>;
+    cancel(id: string): Promise<void>;
+    onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
+  };
   /** AI 機能の部品（ONNX Runtime・モデル）：一覧・入れる・外す。進み具合は onJob */
   ai: {
     list(): Promise<{ id: string; name: string; desc: string; size: number; installed: boolean; available: boolean; needs: string[] }[]>;
@@ -281,6 +287,11 @@ const host: Host = {
     start: (req) => invoke('track_start', { req }),
     cancel: (id) => invoke('track_cancel', { id }),
     onJob: (fn) => listen('track-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
+  },
+  seg: {
+    start: (req) => invoke('seg_start', { req }),
+    cancel: (id) => invoke('seg_cancel', { id }),
+    onJob: (fn) => listen('seg-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
   },
   ai: {
     list: () => invoke('ai_list'),

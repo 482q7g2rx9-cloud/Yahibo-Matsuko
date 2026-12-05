@@ -32,6 +32,7 @@ import { init as iScript } from './scriptLink';
 import { init as iUpd } from './updater';
 import { init as iRec } from './recorder';
 import { init as iTrack } from './tracking';
+import { init as iSeg } from './segment';
 import { init as iCpk } from './colorPicker';
 import { init as iAi, onAiChange } from './aiParts';
 import { renderPrefs } from './prefs';
@@ -76,6 +77,7 @@ iScript();
 iUpd();
 iRec();
 iTrack();
+iSeg();
 iCpk();
 /* AI の部品が変わったら、環境設定（開いていれば）とエフェクトページ（トラッキングの方式）を描き直す */
 onAiChange(function(){var d=document.getElementById('dlg');if(d&&!d.hidden&&d.querySelector('.prefs')&&S.ptab==='ai')renderPrefs();if(S.page==='fx')draw();});

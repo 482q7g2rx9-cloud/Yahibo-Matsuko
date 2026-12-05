@@ -297,6 +297,13 @@ pub fn pack(dir: &Path, project: Value, dest: &Path, pr: &mut Progress) -> Resul
             entries.push((entry, src));
         }
     }
+    // 人物のマスク（cache/mask/）：クリップが使っているものを masks/ に入れる
+    for name in mask_names(&p) {
+        let src = dir.join("cache").join("mask").join(&name);
+        if src.is_file() {
+            entries.push((format!("masks/{name}"), src));
+        }
+    }
     let saved = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -344,6 +351,24 @@ pub fn pack(dir: &Path, project: Value, dest: &Path, pr: &mut Progress) -> Resul
         return Err(e);
     }
     std::fs::rename(&tmp, dest).map_err(err("保存できませんでした"))
+}
+
+/// クリップが使っている人物のマスクのファイルの名前
+fn mask_names(p: &Value) -> Vec<String> {
+    let mut out: Vec<String> = p
+        .get("clips")
+        .and_then(Value::as_array)
+        .map(|l| {
+            l.iter()
+                .filter_map(|c| c.pointer("/sg/f").and_then(Value::as_str))
+                .filter(|n| !n.is_empty() && !n.contains(['/', '\\']) && !n.starts_with('.'))
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// .matsuko を開く：新しいプロジェクトフォルダー（書類／Matsuko Editor／名前）に取り出して、そのプロジェクトを開く。
@@ -430,8 +455,32 @@ pub fn unpack(file: &Path, parent: &Path, pr: &mut Progress) -> Result<PathBuf, 
         .filter_map(Value::as_str)
         .filter_map(|e| z.by_name(e).ok().map(|f| f.size()))
         .sum();
+    let masks: Vec<String> = z
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
+        .filter(|n| n.starts_with("masks/"))
+        .collect();
+    let total = total
+        + masks
+            .iter()
+            .filter_map(|e| z.by_name(e).ok().map(|f| f.size()))
+            .sum::<u64>();
     let mut done = 0u64;
     let res = (|| -> Result<(), String> {
+        if !masks.is_empty() {
+            let md = dir.join("cache").join("mask");
+            std::fs::create_dir_all(&md).map_err(err("フォルダーを作れませんでした"))?;
+            for entry in &masks {
+                let base = safe(entry.rsplit('/').next().unwrap_or("mask"));
+                let Ok(mut r) = z.by_name(entry) else {
+                    continue;
+                };
+                let mut w =
+                    File::create(md.join(&base)).map_err(err("マスクを書けませんでした"))?;
+                copy_with(&mut r, &mut w, &mut done, total, &base, pr)
+                    .map_err(err("マスクを書けませんでした"))?;
+            }
+        }
         if let Some(list) = project.get_mut("media").and_then(Value::as_array_mut) {
             for m in list {
                 let Some(o) = m.as_object_mut() else { continue };
@@ -573,6 +622,24 @@ mod lifecycle {
         assert_eq!(v3["saveFile"], pkg.to_string_lossy().as_ref());
         // フォルダーは 1 つだけ
         assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// クリップが使っている人物のマスク（cache/mask/）も入れて、開いたときに戻す
+    #[test]
+    fn masks_round_trip() {
+        let (base, src, media) = setup("masks");
+        std::fs::create_dir_all(src.join("cache").join("mask")).unwrap();
+        std::fs::write(src.join("cache").join("mask").join("c1_a.gray"), b"MASK").unwrap();
+        std::fs::write(src.join("cache").join("mask").join("unused.gray"), b"X").unwrap();
+        let mut p = proj(&media);
+        p["clips"] = json!([{"id":"c1","tr":"V1","type":"media","sg":{"f":"c1_a.gray","w":192,"h":192,"fps":30,"t0":0,"n":1}},{"id":"c2","sg":{"f":"../evil"}}]);
+        let pkg = base.join("m.matsuko");
+        pack(&src, p, &pkg, &mut Progress::none()).unwrap();
+        let dir = unpack(&pkg, &base.join("work"), &mut Progress::none()).unwrap();
+        let md = dir.join("cache").join("mask");
+        assert_eq!(std::fs::read(md.join("c1_a.gray")).unwrap(), b"MASK");
+        assert!(!md.join("unused.gray").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 

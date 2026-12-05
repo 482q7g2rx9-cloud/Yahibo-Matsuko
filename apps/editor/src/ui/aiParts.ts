@@ -42,7 +42,7 @@ export function aiPrefs() {
   return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join('') : '');
 }
 /** 種類（並べる順） */
-var CATS = [['実行環境', ['ort']], ['トラッキング', ['vit']], ['物体検出', ['yolox_nano', 'yolox_tiny', 'yolox_s']]];
+var CATS = [['実行環境', ['ort']], ['トラッキング', ['vit']], ['人物の切り抜き', ['hseg']], ['物体検出', ['yolox_nano', 'yolox_tiny', 'yolox_s']]];
 export function aiInstall(id) { if (!HOST) return; AI.job[id] = 0; if (hook) hook(); HOST.ai.install(id).catch(function (e) { delete AI.job[id]; toast(String(e)); if (hook) hook(); }); }
 export function aiCancel(id) { if (HOST) HOST.ai.cancel(id); }
 /** 一括ダウンロード：必要なもの（ONNX Runtime）を先に、1 つずつ順に */

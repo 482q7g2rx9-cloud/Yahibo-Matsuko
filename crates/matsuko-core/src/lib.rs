@@ -11,6 +11,7 @@ pub mod paths;
 pub mod peaks;
 pub mod probe;
 pub mod run;
+pub mod seg;
 pub mod timeline;
 pub mod track;
 pub mod vit;

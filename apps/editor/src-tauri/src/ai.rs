@@ -99,6 +99,18 @@ fn catalog() -> Vec<Component> {
             }),
         },
         Component {
+            id: "hseg",
+            name: "PP-HumanSeg（OpenCV）",
+            desc: "対応：CPU　負荷：軽い",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx",
+                sha256: "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24",
+                size: 6_163_938,
+                members: &[],
+            }),
+        },
+        Component {
             id: "yolox_nano",
             name: "YOLOX-Nano",
             desc: "対応：CPU　負荷：軽い",
@@ -140,6 +152,7 @@ fn catalog() -> Vec<Component> {
 fn model_file(id: &str) -> &'static str {
     match id {
         "vit" => "vittrack.onnx",
+        "hseg" => "pphumanseg.onnx",
         "yolox_nano" => "yolox_nano.onnx",
         "yolox_tiny" => "yolox_tiny.onnx",
         "yolox_s" => "yolox_s.onnx",
@@ -456,6 +469,49 @@ mod tests {
             "{ball:?}"
         );
         assert!(ds.iter().any(|d| d.cls == 0), "人");
+    }
+
+    /// 本物の ONNX Runtime と PP-HumanSeg で、見本の写真（messi5.jpg）の人物を切り抜く。
+    /// MATSUKO_ORT_LIB と MATSUKO_HSEG（モデル）と MATSUKO_TEST_BGR があるときだけ
+    #[test]
+    fn hseg_finds_the_player() {
+        use matsuko_core::seg::{prep, to_mask, SIZE};
+        let (Some(lib), Some(model), Some(img)) = (
+            std::env::var_os("MATSUKO_ORT_LIB"),
+            std::env::var_os("MATSUKO_HSEG"),
+            std::env::var_os("MATSUKO_TEST_BGR"),
+        ) else {
+            return;
+        };
+        let env = ort::init_from(&lib)
+            .unwrap()
+            .with_name("test")
+            .build()
+            .unwrap();
+        let mut sess = ort::session::Session::builder(&env)
+            .unwrap()
+            .commit_from_file(&model)
+            .unwrap();
+        let bgr = std::fs::read(img).unwrap();
+        let (w, h) = (548usize, 342usize);
+        // 192×192 に（近いところの画素で）縮めて RGB に
+        let mut rgb = vec![0u8; SIZE * SIZE * 3];
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let (sx, sy) = (x * w / SIZE, y * h / SIZE);
+                for c in 0..3 {
+                    rgb[(y * SIZE + x) * 3 + c] = bgr[(sy * w + sx) * 3 + 2 - c];
+                }
+            }
+        }
+        let t = ort::value::Tensor::from_array(([1usize, 3, SIZE, SIZE], prep(&rgb))).unwrap();
+        let r = sess.run(ort::inputs!["x" => t]).unwrap();
+        let (_, o) = r[0].try_extract_tensor::<f32>().unwrap();
+        let m = to_mask(o, None, 1.0);
+        let at = |x: usize, y: usize| m[(y * SIZE / h) * SIZE + x * SIZE / w];
+        assert!(at(240, 170) > 200, "胴体：{}", at(240, 170));
+        assert!(at(20, 20) < 50, "左上：{}", at(20, 20));
+        assert!(at(500, 60) < 50, "右上：{}", at(500, 60));
     }
 
     /// 本物の ONNX Runtime と ViT のモデルで、模様のある四角を追う。

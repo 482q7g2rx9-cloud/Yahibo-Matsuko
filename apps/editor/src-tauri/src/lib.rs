@@ -21,6 +21,7 @@ mod player;
 mod project;
 mod rec;
 mod script;
+mod seg;
 #[cfg(target_os = "linux")]
 mod server;
 mod state;
@@ -131,6 +132,8 @@ pub fn run() {
             rec::rec_cancel,
             track::track_start,
             track::track_cancel,
+            seg::seg_start,
+            seg::seg_cancel,
             update::update_info,
             player::player_open,
             player::player_toggle,

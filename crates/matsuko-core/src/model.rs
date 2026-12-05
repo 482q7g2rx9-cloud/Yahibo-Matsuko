@@ -389,6 +389,33 @@ pub struct Clip {
     pub ic_o: Option<f64>,
     #[serde(rename = "icB", skip_serializing_if = "Option::is_none")]
     pub ic_b: Option<String>,
+    /// 人物の切り抜き（段階 3）：マスクのファイル・掛け方（cut 背景を消す、blur 背景をぼかす、mono 背景を白黒、dark 背景を暗く）・量・反転（人物の側に掛ける）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sg: Option<SegRef>,
+    #[serde(rename = "sgM", skip_serializing_if = "Option::is_none")]
+    pub sg_m: Option<String>,
+    #[serde(rename = "sgA", skip_serializing_if = "Option::is_none")]
+    pub sg_a: Option<f64>,
+    #[serde(
+        rename = "sgI",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sg_i: Option<f64>,
+}
+
+/// 人物のマスクのファイル（プロジェクトの cache/mask/ の中）。フレームごとの w×h の白黒を並べたもの。
+/// t0 は最初のフレームの素材の秒、n はフレームの数
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct SegRef {
+    pub f: String,
+    pub w: u32,
+    pub h: u32,
+    pub fps: f64,
+    pub t0: f64,
+    pub n: u64,
 }
 
 /// 0/1 の印：数のほか、true/false・"1" でも受け取る（画面のチェックボックスの値）

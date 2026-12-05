@@ -14,6 +14,8 @@ import { M } from './project';
 import { S } from './state';
 import { E, imgFor, idleRedraw } from './engine';
 import { HOST } from './desktop';
+import { segMask } from './segment';
+import { process } from './colorGL';
 
 function rgb(hex) { var m = /^#?([0-9a-f]{6})$/i.exec(hex || ''), v = m ? parseInt(m[1], 16) : 0xffffff; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 var TMP = null, SM = null;
@@ -78,6 +80,30 @@ export function extraUnit(buf, x, c, u, k, r, clip) {
     var g = x.createLinearGradient(cx0 + nx * (off - f / 2), cy0 + ny * (off - f / 2), cx0 + nx * (off + f / 2), cy0 + ny * (off + f / 2));
     g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; x.fillStyle = g; x.fillRect(0, 0, w, h); x.restore(); return true;
+  }
+  if (u === 'seg') {
+    /* 人物の切り抜き：マスクで背景を消す・背景にだけエフェクトを掛ける（書き出しの units_chain の "seg" と同じ） */
+    /* マスクの時刻は、描いている映像のフレームの時刻に合わせる（プレビューの絵の使い回しも、その時刻で見分けている） */
+    var sm = clip || c, ve = E.els[sm.id], lt0 = ve && ve.readyState >= 2 && ve.currentTime != null ? ve.currentTime : sm.in + (S.t.edit - sm.start), mk = segMask(sm, lt0, !!+dv(c, 'sgI'));
+    if (!mk) return true;
+    var mode = dv(c, 'sgM') || 'blur';
+    if (mode === 'cut') { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(mk, r.x, r.y, r.w, r.h); x.restore(); return true; }
+    /* 人物の層：元の絵をマスクで切り抜いたもの */
+    var PL = document.createElement('canvas'); PL.width = w; PL.height = h; var px = PL.getContext('2d');
+    px.drawImage(buf, 0, 0); px.globalCompositeOperation = 'destination-in'; px.imageSmoothingEnabled = true; px.imageSmoothingQuality = 'high'; px.drawImage(mk, r.x, r.y, r.w, r.h);
+    var amt = +dv(c, 'sgA');
+    if (mode === 'blur') {
+      if (amt >= 0.1) { var z = process(buf, w, h, w, h, null, { blur: amt, mosaic: 0, vig: 0 }, k * 1080); var bz = z || blurred(buf, w, h, amt * k * 2.5);
+        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'copy'; x.drawImage(bz, 0, 0); x.restore(); }
+    } else {
+      var im3 = x.getImageData(0, 0, w, h), d3 = im3.data, dk = 1 - Math.max(0, Math.min(100, isNaN(amt) ? 60 : amt)) / 100;
+      for (var q = 0; q < d3.length; q += 4) {
+        if (mode === 'mono') { var L3 = 0.299 * d3[q] + 0.587 * d3[q + 1] + 0.114 * d3[q + 2]; d3[q] = d3[q + 1] = d3[q + 2] = L3; }
+        else { d3[q] *= dk; d3[q + 1] *= dk; d3[q + 2] *= dk; }
+      }
+      x.putImageData(im3, 0, 0);
+    }
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.drawImage(PL, 0, 0); x.restore(); return true;
   }
   if (u === 'icomp') {
     var m = M(dv(c, 'icM')); if (!m || !m.url || m.loading) return true;

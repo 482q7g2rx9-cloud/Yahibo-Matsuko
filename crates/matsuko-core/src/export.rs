@@ -97,6 +97,8 @@ pub struct Settings {
     pub luts: HashMap<String, String>,
     /// スタイル（M6）：クリップの id → 画面が作った重ねる絵・見える範囲（白が見える）の PNG。100% の大きさ（多少違っても合わせる）
     pub decos: HashMap<String, Deco>,
+    /// 人物のマスク（段階 3）を置いたフォルダー（プロジェクトの cache/mask）。クリップの sg.f はこの中の名前
+    pub mask_dir: PathBuf,
 }
 
 /// エフェクトの順と、スタイルの画像（M6）。order は color・fxblur・vig・stBorder・stGrad・stBevel・stCrop・stMask を掛ける順。
@@ -1230,6 +1232,78 @@ fn units_chain(
                 }
                 alpha = true;
             }
+            "seg" => {
+                // 人物の切り抜き：マスク（rawvideo の白黒）を絵の大きさに合わせ、背景を消す・背景にだけエフェクトを掛ける（画面の fxExtra.ts と同じ）
+                let Some(sg) = c.sg.as_ref() else { continue };
+                let file = st.mask_dir.join(&sg.f);
+                if sg.f.is_empty() || sg.w == 0 || sg.h == 0 || !file.is_file() {
+                    continue;
+                }
+                let mfps = sg.fps.max(1.0);
+                let last = (sg.n.max(1) - 1) as f64 / mfps;
+                // この区間の最初のフレームの、マスクの中の秒
+                let at = c.src_in + t0 - sg.t0;
+                let ss = at.clamp(0.0, last);
+                args.extend(["-f", "rawvideo", "-pix_fmt", "gray", "-video_size"].map(s));
+                args.push(format!("{}x{}", sg.w, sg.h));
+                args.push("-framerate".into());
+                args.push(format!("{mfps:.6}"));
+                args.push("-ss".into());
+                args.push(f3(ss));
+                args.push("-i".into());
+                args.push(file.to_string_lossy().into_owned());
+                used += 1;
+                let i = n + used;
+                let inv = if c.sg_i.unwrap_or(0.0) >= 0.5 {
+                    ",negate"
+                } else {
+                    ""
+                };
+                // マスクの前後（作った範囲の外）は、端のフレームで止める
+                let mk = format!(
+                    "[{i}:v]setpts=PTS-STARTPTS,fps={},tpad=start_mode=clone:start_duration={}:stop_mode=clone:stop_duration={},format=gray{inv}",
+                    st.fps.arg(),
+                    f3((ss - at).max(0.0)),
+                    f3(len + 1.0)
+                );
+                // シャドーの余白があれば、内側の大きさに合わせてから余白（消える側）を付ける
+                let (sz, padm) = if pad > 0 {
+                    (
+                        format!("=w=iw-{}:h=ih-{}", 2 * pad, 2 * pad),
+                        format!(",pad=iw+{p2}:ih+{p2}:{pad}:{pad}:color=black", p2 = 2 * pad),
+                    )
+                } else {
+                    (String::new(), String::new())
+                };
+                let mode = c.sg_m.as_deref().unwrap_or("blur");
+                let amt = c.sg_a;
+                let bg = match mode {
+                    "cut" => None,
+                    "mono" => Some("format=rgba,colorchannelmixer=rr=0.299:rg=0.587:rb=0.114:gr=0.299:gg=0.587:gb=0.114:br=0.299:bg=0.587:bb=0.114".to_string()),
+                    "dark" => {
+                        let v = 1.0 - amt.unwrap_or(20.0).clamp(0.0, 100.0) / 100.0;
+                        Some(format!("format=rgba,colorchannelmixer=rr={v:.4}:gg={v:.4}:bb={v:.4}"))
+                    }
+                    _ => {
+                        let b = amt.unwrap_or(20.0).max(0.0) * k;
+                        Some(if b >= 0.1 { format!("format=rgba,gblur=sigma={b:.3}:steps=3") } else { "format=rgba".into() })
+                    }
+                };
+                match bg {
+                    None => {
+                        f.push_str(&format!(
+                            ",format=rgba,split[{t}a][{t}b];[{t}b]alphaextract[{t}l];{mk}[{t}m];[{t}m][{t}l]scale2ref{sz}[{t}q0][{t}r];[{t}q0]format=gray{padm}[{t}q];[{t}r][{t}q]blend=all_mode=multiply[{t}s];[{t}a][{t}s]alphamerge"
+                        ));
+                        alpha = true;
+                    }
+                    Some(bg) => {
+                        // 背景 + (元の絵 - 背景) × マスク。不透明度は元の絵のまま
+                        f.push_str(&format!(
+                            ",format=rgba,split[{t}a][{t}b];[{t}b]{bg}[{t}e];{mk}[{t}m];[{t}m][{t}a]scale2ref{sz}[{t}q0][{t}o];[{t}q0]format=gray{padm},format=gbrap[{t}z];[{t}e]format=gbrap[{t}x];[{t}o]format=gbrap[{t}y];[{t}x][{t}y][{t}z]maskedmerge,format=rgba"
+                        ));
+                    }
+                }
+            }
             "chroma" => {
                 if c.ck_on.unwrap_or(0.0) >= 0.5 {
                     f.push_str(&chroma_key(c, &t));
@@ -1916,6 +1990,7 @@ mod tests {
             audio_rate: 48_000,
             luts: HashMap::new(),
             decos: HashMap::new(),
+            mask_dir: Default::default(),
         }
     }
     /// テスト用：ファイルがあることにする（実在するパス）

@@ -268,6 +268,7 @@ fn settings(from: f64, to: f64) -> Settings {
         audio_rate: 48_000,
         luts: Default::default(),
         decos: Default::default(),
+        mask_dir: Default::default(),
     }
 }
 
@@ -536,6 +537,7 @@ fn eight_minutes_faster_than_realtime() {
         audio_rate: 48_000,
         luts: Default::default(),
         decos: Default::default(),
+        mask_dir: Default::default(),
     };
     let out = work.join("8min.mp4");
     let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
@@ -2183,6 +2185,152 @@ fn blend_modes() {
 }
 
 /// 発光・閃光・単色化・シャープ・斜めクリッピング・フェード・画像合成：画面（fxExtra.ts）と同じ式の色になる
+#[test]
+fn person_mask() {
+    use matsuko_core::export::Deco;
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-seg", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pic = |name: &str, col: &str| -> String {
+        let f = dir.join(name);
+        ff(
+            &ffmpeg,
+            &[
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={col}:s=640x360"),
+                "-frames:v",
+                "1",
+                &f.to_string_lossy(),
+            ],
+        );
+        f.to_string_lossy().into_owned()
+    };
+    let (base, top) = (pic("base.png", "0x6496C8"), pic("top.png", "0xC86432"));
+    let media = |id: &str, path: &str| Media {
+        id: id.into(),
+        n: id.into(),
+        k: "画像".into(),
+        file: 1,
+        path: Some(path.into()),
+        ..Default::default()
+    };
+    let run = |key: &str, c: Clip, name: &str| -> PathBuf {
+        let project = Project {
+            v: 2,
+            media: vec![media("a", &base), media("b", &top)],
+            tracks: vec![Track {
+                id: "V1".into(),
+                kind: TrackKind::Video,
+                h: 40.0,
+                ..Default::default()
+            }],
+            clips: vec![Clip {
+                id: "c".into(),
+                tr: "V1".into(),
+                kind: ClipType::Media,
+                m: Some("a".into()),
+                src_out: 2.0,
+                ..c
+            }],
+            ..Default::default()
+        };
+        let mut st = settings(0.0, 2.0);
+        st.mask_dir = dir.clone();
+        st.decos.insert(
+            "c".into(),
+            Deco {
+                order: vec![key.into()],
+                ..Default::default()
+            },
+        );
+        let out = dir.join(name);
+        let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+        export(
+            &ffmpeg,
+            &project,
+            &[],
+            &st,
+            &dir.join("w"),
+            &out,
+            &encs,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .unwrap_or_else(|e| panic!("{key}: {e}"));
+        out
+    };
+    let px = |out: &Path, t: f64, x: u32| -> [u8; 3] {
+        let o = Command::new(&ffmpeg)
+            .args(["-v", "error", "-ss", &format!("{t:.3}"), "-i"])
+            .arg(out)
+            .args([
+                "-frames:v",
+                "1",
+                "-vf",
+                &format!("crop=8:8:{x}:176,scale=1:1"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgb24",
+                "-",
+            ])
+            .output()
+            .unwrap();
+        [o.stdout[0], o.stdout[1], o.stdout[2]]
+    };
+    let near =
+        |a: [u8; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (*x as f64 - y).abs() <= 10.0);
+    let check = |name: &str, got: [u8; 3], want: [f64; 3]| {
+        assert!(near(got, want), "{name}：{got:?}（{want:?}）")
+    };
+    // マスク：1 秒に 1 フレーム。最初は左半分、次は右半分が人物
+    let sz = 192usize;
+    let mut raw = vec![0u8; sz * sz * 2];
+    for y in 0..sz {
+        for x in 0..sz {
+            raw[y * sz + x] = if x < sz / 2 { 255 } else { 0 };
+            raw[sz * sz + y * sz + x] = if x < sz / 2 { 0 } else { 255 };
+        }
+    }
+    std::fs::write(dir.join("m.gray"), &raw).unwrap();
+    let sg = |mode: &str, inv: bool| Clip {
+        sg: Some(matsuko_core::model::SegRef {
+            f: "m.gray".into(),
+            w: 192,
+            h: 192,
+            fps: 1.0,
+            t0: 0.0,
+            n: 2,
+        }),
+        sg_m: Some(mode.into()),
+        sg_a: Some(60.0),
+        sg_i: Some(if inv { 1.0 } else { 0.0 }),
+        ..Default::default()
+    };
+    let l = 0.299 * 100.0 + 0.587 * 150.0 + 0.114 * 200.0;
+    let orig = [100.0, 150.0, 200.0];
+    let o = run("seg", sg("mono", false), "segmono.mp4");
+    check("白黒：人物（左）", px(&o, 0.5, 100), orig);
+    check("白黒：背景（右）", px(&o, 0.5, 540), [l, l, l]);
+    check("白黒：次のフレームは逆", px(&o, 1.5, 100), [l, l, l]);
+    check("白黒：次のフレームの人物", px(&o, 1.5, 540), orig);
+    let o = run("seg", sg("dark", true), "segdark.mp4");
+    check(
+        "暗く・反転：人物の側が暗い",
+        px(&o, 0.5, 100),
+        [40.0, 60.0, 80.0],
+    );
+    check("暗く・反転：背景はそのまま", px(&o, 0.5, 540), orig);
+    let o = run("seg", sg("cut", false), "segcut.mp4");
+    check("背景を消す：人物", px(&o, 0.5, 100), orig);
+    check("背景を消す：背景は黒", px(&o, 0.5, 540), [0.0, 0.0, 0.0]);
+    let o = run("seg", sg("blur", false), "segblur.mp4");
+    check("ぼかし：平らな色は変わらない", px(&o, 0.5, 540), orig);
+}
+
 #[test]
 fn more_effects() {
     use matsuko_core::export::Deco;

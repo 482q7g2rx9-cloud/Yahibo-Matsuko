@@ -254,6 +254,10 @@ pub async fn export_start(app: AppHandle, req: ExportReq) -> Result<(), String> 
         audio_rate: req.audio_rate.unwrap_or(48_000),
         luts,
         decos,
+        mask_dir: state(&app)
+            .current()
+            .map(|p| p.cache("mask"))
+            .unwrap_or_default(),
     };
     let encoders = h264_encoders().await;
     let cancel = Arc::new(AtomicBool::new(false));
