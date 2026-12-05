@@ -510,21 +510,23 @@ mod tests {
             .unwrap();
         let r = sess.run(ort::inputs!["input" => t]).unwrap();
         let g = |n: &str| r[n].try_extract_tensor::<f32>().unwrap().1.to_vec();
-        let o: Vec<(Vec<f32>, Vec<f32>, Vec<f32>)> = [8, 16, 32]
+        #[allow(clippy::type_complexity)]
+        let o: Vec<(Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>)> = [8, 16, 32]
             .iter()
             .map(|s| {
                 (
                     g(&format!("cls_{s}")),
                     g(&format!("obj_{s}")),
                     g(&format!("bbox_{s}")),
+                    g(&format!("kps_{s}")),
                 )
             })
             .collect();
         let f = decode(
             &[
-                (&o[0].0, &o[0].1, &o[0].2),
-                (&o[1].0, &o[1].1, &o[1].2),
-                (&o[2].0, &o[2].1, &o[2].2),
+                (&o[0].0, &o[0].1, &o[0].2, &o[0].3),
+                (&o[1].0, &o[1].1, &o[1].2, &o[1].3),
+                (&o[2].0, &o[2].1, &o[2].2, &o[2].3),
             ],
             548,
             342,
@@ -537,6 +539,10 @@ mod tests {
             "{f:?}"
         );
         assert!((f[0].w * 548.0 - 30.0).abs() < 3.0, "{f:?}");
+        // 目は顔の上半分、口は下半分
+        let k = f[0].kps;
+        assert!(k[1] < k[7] && k[3] < k[9], "{k:?}");
+        assert!(k[0] > f[0].x && k[2] < f[0].x + f[0].w, "{k:?}");
     }
 
     /// 本物の ONNX Runtime と PP-HumanSeg で、見本の写真（messi5.jpg）の人物を切り抜く。

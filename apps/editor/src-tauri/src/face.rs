@@ -189,13 +189,14 @@ fn run(
                     get(format!("cls_{s}"))?,
                     get(format!("obj_{s}"))?,
                     get(format!("bbox_{s}"))?,
+                    get(format!("kps_{s}"))?,
                 ));
             }
             let found = decode(
                 &[
-                    (&outs[0].0, &outs[0].1, &outs[0].2),
-                    (&outs[1].0, &outs[1].1, &outs[1].2),
-                    (&outs[2].0, &outs[2].1, &outs[2].2),
+                    (&outs[0].0, &outs[0].1, &outs[0].2, &outs[0].3),
+                    (&outs[1].0, &outs[1].1, &outs[1].2, &outs[1].3),
+                    (&outs[2].0, &outs[2].1, &outs[2].2, &outs[2].3),
                 ],
                 fw,
                 fh,
@@ -224,11 +225,16 @@ fn run(
     let (mw, mh) = mask_size(req.ar);
     let n = frames.len();
     let r4 = |v: f32| (v * 1e4).round() / 1e4;
-    let list: Vec<Vec<[f32; 5]>> = frames
+    // 1 つの顔：[番号, 左, 上, 幅, 高さ, 特徴点（目・目・鼻・口・口の横・縦）]
+    let list: Vec<Vec<Vec<f32>>> = frames
         .iter()
         .map(|fr| {
             fr.iter()
-                .map(|(id, f)| [*id as f32, r4(f.x), r4(f.y), r4(f.w), r4(f.h)])
+                .map(|(id, f)| {
+                    let mut v = vec![*id as f32, r4(f.x), r4(f.y), r4(f.w), r4(f.h)];
+                    v.extend(f.kps.iter().map(|k| r4(*k)));
+                    v
+                })
                 .collect()
         })
         .collect();
@@ -335,6 +341,7 @@ pub async fn face_mask(app: AppHandle, req: MaskReq) -> Result<String, String> {
                                                 w: g(3),
                                                 h: g(4),
                                                 score: 1.0,
+                                                kps: [0.0; 10],
                                             },
                                         ))
                                     })

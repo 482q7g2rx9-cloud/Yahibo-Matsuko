@@ -3,8 +3,9 @@
 //!
 //! - 入力：BGR の絵を 640×640 の左上に（縦横比を保って）置いたもの。値は 0〜255 のまま、[1, 3, 640, 640]
 //! - 出力：ストライド 8・16・32 ごとの cls・obj（確からしさ）、bbox（中心のずれ・大きさの対数）、kps（目・鼻・口の両端）
+//! - 特徴点 kps：右目・左目（写っている絵の左・右）、鼻、口の右端・左端の横・縦（割合）
 
-use crate::yolox::{iou, nms, Det};
+use crate::yolox::{iou, Det};
 
 /// モデルの入力の大きさ
 pub const SIZE: usize = 640;
@@ -18,6 +19,8 @@ pub struct Face {
     pub w: f32,
     pub h: f32,
     pub score: f32,
+    /// 特徴点：目（2）・鼻・口の両端の横・縦（割合）
+    pub kps: [f32; 10],
 }
 
 /// BGR（w×h、640×640 の中に収まる大きさ）→ モデルの入力。足りないところは 0
@@ -36,11 +39,15 @@ pub fn prep(bgr: &[u8], w: usize, h: usize) -> Vec<f32> {
     x
 }
 
-/// 出力（ストライドごとの cls・obj・bbox）→ 顔（w×h は入力に置いた絵の大きさ。割合にする）
-pub fn decode(outs: &[(&[f32], &[f32], &[f32]); 3], w: usize, h: usize, conf: f32) -> Vec<Face> {
+/// ストライドごとの出力：cls・obj・bbox・kps
+pub type Level<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32]);
+
+/// 出力（ストライドごとの cls・obj・bbox・kps）→ 顔（w×h は入力に置いた絵の大きさ。割合にする）
+pub fn decode(outs: &[Level; 3], w: usize, h: usize, conf: f32) -> Vec<Face> {
     let mut v = vec![];
+    let mut kp: Vec<[f32; 10]> = vec![];
     for (si, st) in STRIDES.iter().enumerate() {
-        let (cls, obj, bb) = outs[si];
+        let (cls, obj, bb, kps) = outs[si];
         let cols = SIZE / st;
         let s = *st as f32;
         for i in 0..cls.len().min(obj.len()) {
@@ -53,24 +60,46 @@ pub fn decode(outs: &[(&[f32], &[f32], &[f32]); 3], w: usize, h: usize, conf: f3
             let cy = (r + bb[i * 4 + 1]) * s;
             let fw = bb[i * 4 + 2].exp() * s;
             let fh = bb[i * 4 + 3].exp() * s;
+            let mut k = [0f32; 10];
+            for j in 0..5 {
+                k[2 * j] = (kps.get(i * 10 + 2 * j).copied().unwrap_or(0.0) + c) * s / w as f32;
+                k[2 * j + 1] =
+                    (kps.get(i * 10 + 2 * j + 1).copied().unwrap_or(0.0) + r) * s / h as f32;
+            }
+            // 特徴点は、何番目の候補かを cls に入れて、あとで引く
+            kp.push(k);
             v.push(Det {
                 x: cx - fw / 2.0,
                 y: cy - fh / 2.0,
                 w: fw,
                 h: fh,
                 score: sc,
-                cls: 0,
+                cls: kp.len() - 1,
             });
         }
     }
-    nms(v, 0.3)
-        .into_iter()
+    // 重なりは種類ごとに見るので、比べるときは種類をそろえる
+    let mut keep: Vec<Det> = vec![];
+    let mut all = v;
+    all.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for d in all {
+        let z = Det { cls: 0, ..d };
+        if keep.iter().all(|k| iou(&Det { cls: 0, ..*k }, &z) <= 0.3) {
+            keep.push(d);
+        }
+    }
+    keep.into_iter()
         .map(|d| Face {
             x: d.x / w as f32,
             y: d.y / h as f32,
             w: d.w / w as f32,
             h: d.h / h as f32,
             score: d.score,
+            kps: kp[d.cls],
         })
         .collect()
 }
@@ -203,6 +232,9 @@ mod tests {
         let n32 = (SIZE / 32).pow(2);
         let z8 = vec![0f32; n8];
         let b8 = vec![0f32; n8 * 4];
+        let k8 = vec![0f32; n8 * 10];
+        let k16 = vec![0f32; n16 * 10];
+        let mut k32 = vec![0f32; n32 * 10];
         let z16 = vec![0f32; n16];
         let b16 = vec![0f32; n16 * 4];
         let mut c32 = vec![0f32; n32];
@@ -211,8 +243,15 @@ mod tests {
         c32[i] = 1.0;
         b32[i * 4] = 0.5;
         b32[i * 4 + 1] = 0.5;
+        // 鼻（3 つ目の点）：マスの左上から (0.25, 0.75)
+        k32[i * 10 + 4] = 0.25;
+        k32[i * 10 + 5] = 0.75;
         let f = decode(
-            &[(&z8, &z8, &b8), (&z16, &z16, &b16), (&c32, &c32, &b32)],
+            &[
+                (&z8, &z8, &b8, &k8),
+                (&z16, &z16, &b16, &k16),
+                (&c32, &c32, &b32, &k32),
+            ],
             640,
             320,
             0.6,
@@ -222,6 +261,12 @@ mod tests {
         assert!((f[0].x - 160.0 / 640.0).abs() < 1e-4, "{f:?}");
         assert!((f[0].y - 96.0 / 320.0).abs() < 1e-4);
         assert!((f[0].w - 32.0 / 640.0).abs() < 1e-4);
+        assert!(
+            (f[0].kps[4] - 5.25 * 32.0 / 640.0).abs() < 1e-4,
+            "{:?}",
+            f[0].kps
+        );
+        assert!((f[0].kps[5] - 3.75 * 32.0 / 320.0).abs() < 1e-4);
     }
 
     #[test]
@@ -232,6 +277,7 @@ mod tests {
             w: 0.1,
             h: 0.1,
             score: 0.9,
+            kps: [0.0; 10],
         };
         let mut t = Tracker::new(3);
         let a = t.step(&[f(0.1), f(0.6)]);
@@ -258,6 +304,7 @@ mod tests {
                 w: 0.2,
                 h: 0.3,
                 score: 1.0,
+                kps: [0.0; 10],
             }],
             100,
             100,
