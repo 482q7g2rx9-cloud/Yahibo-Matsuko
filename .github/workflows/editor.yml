@@ -198,7 +198,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/vksdk" && tar -xJf "$RUNNER_TEMP/vksdk.tar.xz" -C "$RUNNER_TEMP/vksdk"
           echo "VULKAN_SDK=$RUNNER_TEMP/vksdk/$v/x86_64" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/vksdk/$v/x86_64/bin" >> "$GITHUB_PATH"
-      # Windows：Vulkan のシェーダーを作るプログラムを CMake の中でビルドするので、Visual Studio の生成ではなく Ninja を使う（コンパイラーを見つけられないため）
+      # Windows：GPU 用のプログラムは、MSVC の環境で Ninja を使ってビルドする
       - name: MSVC の環境（Windows）
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
@@ -213,11 +213,16 @@ jobs:
         if: runner.os != 'macOS'
         shell: bash
         run: |
-          # C1041（PDB に同時に書けない）を避けるため -FS（bash がパスに直さないよう / ではなく - で書く）
-          [ "$RUNNER_OS" = "Windows" ] && export CMAKE_GENERATOR=Ninja CFLAGS=-FS CXXFLAGS=-FS
+          out=target
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # Vulkan のシェーダーを作るプログラムを CMake の中でビルドするので、Ninja を使う（Visual Studio の生成ではコンパイラーが見つからない）。
+            # パスが長すぎる（260 文字）と PDB を書けないので、短い場所でビルドする
+            export CMAKE_GENERATOR=Ninja CARGO_TARGET_DIR=C:/t
+            out=C:/t
+          fi
           cargo build --release --locked -p matsuko-whisper --features vulkan --target ${{ matrix.target }}
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
-          cp "target/${{ matrix.target }}/release/matsuko-whisper$ext" "apps/editor/src-tauri/binaries/matsuko-whisper-${{ matrix.target }}$ext"
+          cp "$out/${{ matrix.target }}/release/matsuko-whisper$ext" "apps/editor/src-tauri/binaries/matsuko-whisper-${{ matrix.target }}$ext"
 
       # Windows：証明書を取り込み、拇印（thumbprint）を設定に入れる
       - name: Windows の署名の証明書を取り込む
