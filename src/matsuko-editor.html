@@ -947,7 +947,7 @@ const busy$1 = (p, tid, a, b) => p.clips.some((c) => c.tr === tid && c.start < b
 function clone(c, o) {
   return { ...JSON.parse(JSON.stringify(c)), ...o };
 }
-function remove(x, c) {
+function remove$1(x, c) {
   const i = x.p.clips.indexOf(c);
   if (i >= 0) x.p.clips.splice(i, 1);
   x.removed?.(c);
@@ -957,7 +957,7 @@ function carve$1(x, tid, a, b, skip) {
     if (c.tr !== tid || skip && skip[c.id]) continue;
     const s = c.start, e = cEnd$1(c);
     if (e <= a + EPS$1 || s >= b - EPS$1) continue;
-    if (s >= a - EPS$1 && e <= b + EPS$1) remove(x, c);
+    if (s >= a - EPS$1 && e <= b + EPS$1) remove$1(x, c);
     else if (s < a && e > b) {
       const c2 = clone(c, { id: x.id("c"), start: b, in: c.in + (b - s), link: null });
       c.out = c.in + (a - s);
@@ -1021,7 +1021,7 @@ function openRange$1(x, t, len, skip) {
 function deleteClips(x, list, ripple) {
   for (const c of list.slice().sort((a, b) => b.start - a.start)) {
     const a = c.start, b = cEnd$1(c), tid = c.tr;
-    remove(x, c);
+    remove$1(x, c);
     if (ripple) closeRange$1(x.p, tid, a, b);
   }
 }
@@ -1090,8 +1090,8 @@ function addTrack$1(p, kind) {
 function freeTrackAbove(p, base, ranges, skip = []) {
   const L = tracksOf(p, "v");
   const i0 = base ? L.findIndex((t) => t.id === base) : L.length;
-  const ok = (t) => !t.lock && !t.hide && skip.indexOf(t.id) < 0 && t.id !== base && ranges.every((r) => !busy$1(p, t.id, r[0], r[1]));
-  for (let k = (i0 < 0 ? L.length : i0) - 1; k >= 0; k--) if (ok(L[k])) return L[k];
+  const ok2 = (t) => !t.lock && !t.hide && skip.indexOf(t.id) < 0 && t.id !== base && ranges.every((r) => !busy$1(p, t.id, r[0], r[1]));
+  for (let k = (i0 < 0 ? L.length : i0) - 1; k >= 0; k--) if (ok2(L[k])) return L[k];
   return addTrack$1(p, "v");
 }
 function cannotDeleteTrack(p, t) {
@@ -1364,13 +1364,13 @@ const COLORS = [
   ["青", "#4a7dff"],
   ["紫", "#b06bff"]
 ];
-function lighten(hex, k = 0.6) {
-  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+function lighten(hex2, k = 0.6) {
+  const n = parseInt(hex2.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
   const m = (v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, "0");
   return "#" + m(r) + m(g) + m(b);
 }
-function darken(hex, k = 0.55) {
-  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+function darken(hex2, k = 0.55) {
+  const n = parseInt(hex2.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
   const m = (v) => Math.round(v * (1 - k)).toString(16).padStart(2, "0");
   return "#" + m(r) + m(g) + m(b);
 }
@@ -2020,14 +2020,684 @@ function transitionThumb(id) {
   mixTransition(cx, id, card("A", "#4a4a4a", "#2e2e2e", W2, H), card("B", "#a3a3a3", "#7a7a7a", W2, H), THUMB_P[id] || 0.4, W2, H);
   return thumbs[id] = c.toDataURL("image/png");
 }
+const SEG_SIZE = 192;
+function segPrep(rgb2, stride = 3) {
+  const n = SEG_SIZE * SEG_SIZE, x = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) x[c * n + i] = rgb2[i * stride + c] / 127.5 - 1;
+  return x;
+}
+function segMaskOf(out, prev, keep) {
+  const n = SEG_SIZE * SEG_SIZE, m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = Math.min(1, Math.max(0, out[n + i])) * 255;
+    if (prev) v = keep * v + (1 - keep) * prev[i];
+    m[i] = Math.round(v);
+  }
+  return m;
+}
+const FACE_SIZE = 640;
+const STRIDES = [8, 16, 32];
+function iou(a, b) {
+  const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w), y2 = Math.min(a.y + a.h, b.y + b.h);
+  const i = Math.max(0, x2 - x1) * Math.max(0, y2 - y1), u = a.w * a.h + b.w * b.h - i;
+  return u <= 0 ? 0 : i / u;
+}
+function faceFit(ar) {
+  const a = Math.min(10, Math.max(0.1, ar)), even = (v) => Math.min(FACE_SIZE, Math.max(16, Math.round(v / 2) * 2));
+  return a >= 1 ? [FACE_SIZE, even(FACE_SIZE / a)] : [even(FACE_SIZE * a), FACE_SIZE];
+}
+function faceMaskSize(ar) {
+  return [256, Math.min(2048, Math.max(16, Math.round(256 / Math.min(10, Math.max(0.1, ar)) / 2) * 2))];
+}
+function facePrep(px, w, h2, stride = 3, rgba2 = false) {
+  const n = FACE_SIZE * FACE_SIZE, x = new Float32Array(3 * n);
+  for (let yy = 0; yy < Math.min(h2, FACE_SIZE); yy++) for (let xx = 0; xx < Math.min(w, FACE_SIZE); xx++) {
+    const s = (yy * w + xx) * stride, d = yy * FACE_SIZE + xx;
+    x[d] = px[s + (rgba2 ? 2 : 0)];
+    x[n + d] = px[s + 1];
+    x[2 * n + d] = px[s + (rgba2 ? 0 : 2)];
+  }
+  return x;
+}
+function faceDecode(outs, w, h2, conf) {
+  const v = [];
+  STRIDES.forEach((st, si) => {
+    const [cls, obj, bb, kps] = outs[si], cols = FACE_SIZE / st;
+    for (let i = 0; i < Math.min(cls.length, obj.length); i++) {
+      const sc = Math.sqrt(Math.min(1, Math.max(0, cls[i])) * Math.min(1, Math.max(0, obj[i])));
+      if (sc < conf) continue;
+      const r = Math.floor(i / cols), c = i % cols;
+      const cx = (c + bb[i * 4]) * st, cy = (r + bb[i * 4 + 1]) * st, fw = Math.exp(bb[i * 4 + 2]) * st, fh = Math.exp(bb[i * 4 + 3]) * st;
+      const k = [];
+      for (let j = 0; j < 5; j++) {
+        k.push(((kps[i * 10 + 2 * j] || 0) + c) * st / w);
+        k.push(((kps[i * 10 + 2 * j + 1] || 0) + r) * st / h2);
+      }
+      v.push({ x: cx - fw / 2, y: cy - fh / 2, w: fw, h: fh, score: sc, k });
+    }
+  });
+  v.sort((a, b) => b.score - a.score);
+  const keep = [];
+  v.forEach((d) => {
+    if (keep.every((q) => iou(q, d) <= 0.3)) keep.push(d);
+  });
+  return keep.map((d) => ({ x: d.x / w, y: d.y / h2, w: d.w / w, h: d.h / h2, score: d.score, kps: d.k }));
+}
+class Tracker {
+  constructor(keep) {
+    __publicField(this, "next", 1);
+    __publicField(this, "live", []);
+    this.keep = keep;
+  }
+  static from(o) {
+    const t = new Tracker(o.keep);
+    t.next = o.next;
+    t.live = o.live;
+    return t;
+  }
+  step(faces) {
+    const pairs = [];
+    faces.forEach((f, i) => this.live.forEach((l, j) => {
+      const o = iou(f, l[1]);
+      const dx = f.x + f.w / 2 - (l[1].x + l[1].w / 2), dy = f.y + f.h / 2 - (l[1].y + l[1].h / 2);
+      const near2 = Math.sqrt(dx * dx + dy * dy) < Math.max(l[1].w, l[1].h);
+      if (o > 0.2 || near2) pairs.push([o + (near2 ? 0.01 : 0), i, j]);
+    }));
+    pairs.sort((a, b) => b[0] - a[0]);
+    const fi = faces.map(() => null), used = this.live.map(() => false);
+    pairs.forEach(([, i, j]) => {
+      if (fi[i] == null && !used[j]) {
+        fi[i] = j;
+        used[j] = true;
+      }
+    });
+    const out = [];
+    faces.forEach((f, i) => {
+      const j = fi[i];
+      if (j != null) {
+        this.live[j][1] = f;
+        this.live[j][2] = 0;
+        out.push([this.live[j][0], f]);
+      } else {
+        const id = this.next++;
+        this.live.push([id, f, 0]);
+        used.push(true);
+        out.push([id, f]);
+      }
+    });
+    this.live.forEach((l, j) => {
+      if (!(used[j] ?? true)) l[2]++;
+    });
+    this.live = this.live.filter((l) => l[2] <= this.keep);
+    return out;
+  }
+}
+function faceMask$1(faces, mw, mh) {
+  const m = new Uint8Array(mw * mh);
+  faces.forEach((f) => {
+    const cx = (f.x + f.w / 2) * mw, cy = (f.y + f.h * 0.42) * mh, rx = f.w * 0.75 * mw, ry = f.h * 0.78 * mh;
+    if (rx < 0.5 || ry < 0.5) return;
+    const fe = Math.max(1, Math.min(rx, ry) * 0.18);
+    const x0 = Math.max(0, Math.floor(cx - rx - fe)), x1 = Math.min(mw, Math.ceil(cx + rx + fe));
+    const y0 = Math.max(0, Math.floor(cy - ry - fe)), y1 = Math.min(mh, Math.ceil(cy + ry + fe));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+      const d = (Math.sqrt(dx * dx + dy * dy) - 1) * Math.min(rx, ry);
+      const v = Math.round(Math.min(1, Math.max(0, 0.5 - d / fe)) * 255), p = y * mw + x;
+      if (v > m[p]) m[p] = v;
+    }
+  });
+  return m;
+}
+function faceDocOf(frames2, fps, t0) {
+  const r4 = (v) => Math.round(v * 1e4) / 1e4;
+  const list = frames2.map((fr) => fr.map(([id, f]) => [id, r4(f.x), r4(f.y), r4(f.w), r4(f.h)].concat(f.kps.map(r4))));
+  const sum = /* @__PURE__ */ new Map();
+  frames2.forEach((fr, k) => fr.forEach(([id, f]) => {
+    const e = sum.get(id) || [0, k, f];
+    e[0]++;
+    if (f.w * f.h > e[2].w * e[2].h) e[2] = f;
+    sum.set(id, e);
+  }));
+  const faces = [...sum.keys()].sort((a, b) => a - b).map((id) => {
+    const [n, first, b] = sum.get(id);
+    return { id, n, at: t0 + first / fps, box: [r4(b.x), r4(b.y), r4(b.w), r4(b.h)] };
+  });
+  return { list, faces };
+}
+var ORT_VER = "1.22.0", CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@" + ORT_VER + "/dist/";
+var ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/";
+var CAT = [
+  { id: "ort", name: "ONNX Runtime", desc: "対応：CPU", needs: [], file: "ort-wasm-simd-threaded.wasm", url: CDN + "ort-wasm-simd-threaded.wasm", sha: "71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4", size: 11210254 },
+  { id: "hseg", name: "PP-HumanSeg（OpenCV）", desc: "対応：CPU　負荷：軽い", needs: ["ort"], file: "hseg.onnx.wasm", url: ZOO + "human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx", sha: "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24", size: 6163938 },
+  { id: "yunet", name: "YuNet（OpenCV）", desc: "対応：CPU　負荷：軽い", needs: ["ort"], file: "yunet.onnx.wasm", url: ZOO + "face_detection_yunet/face_detection_yunet_2023mar.onnx", sha: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4", size: 232589 }
+];
+function cat(id) {
+  return CAT.filter(function(x) {
+    return x.id === id;
+  })[0];
+}
+function near() {
+  try {
+    return new URL("ai/", location.href).href;
+  } catch (e) {
+    return null;
+  }
+}
+function get(k) {
+  return IDB.get("ai", k).then(function(o) {
+    return o === true ? null : o;
+  });
+}
+function put$1(k, v) {
+  return IDB.put("ai", k, v);
+}
+function del(k) {
+  return IDB.del("ai", k);
+}
+var INST = null;
+function installed() {
+  if (INST) return Promise.resolve(INST);
+  if (!IDB.db) return Promise.resolve({});
+  return get("installed").then(function(o) {
+    INST = o || {};
+    return INST;
+  });
+}
+function bus() {
+  var L = [];
+  return { on: function(f) {
+    L.push(f);
+    return Promise.resolve(function() {
+      var i = L.indexOf(f);
+      if (i >= 0) L.splice(i, 1);
+    });
+  }, emit: function(e) {
+    L.slice().forEach(function(f) {
+      try {
+        f(e);
+      } catch (x) {
+      }
+    });
+  } };
+}
+var BUS = { ai: bus(), seg: bus(), face: bus() };
+function throttle(fn) {
+  var last2 = 0;
+  return function(id, p, data) {
+    var n = performance.now();
+    if (data || n - last2 > 200) {
+      last2 = n;
+      fn(id, p, data);
+    }
+  };
+}
+var DL$1 = {};
+function hex(buf) {
+  return Array.prototype.map.call(new Uint8Array(buf), function(b) {
+    return ("0" + b.toString(16)).slice(-2);
+  }).join("");
+}
+function fetchOne(url, size, sig, prog) {
+  return fetch(url, { signal: sig }).then(function(r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    if (/text\/html/i.test(r.headers.get("content-type") || "")) throw new Error("not found");
+    if (!r.body || !r.body.getReader) return r.arrayBuffer();
+    var rd = r.body.getReader(), parts = [], got = 0;
+    function pump2() {
+      return rd.read().then(function(o) {
+        if (o.done) return;
+        parts.push(o.value);
+        got += o.value.length;
+        prog(Math.min(0.99, got / size));
+        return pump2();
+      });
+    }
+    return pump2().then(function() {
+      var u = new Uint8Array(got), k = 0;
+      parts.forEach(function(p) {
+        u.set(p, k);
+        k += p.length;
+      });
+      return u.buffer;
+    });
+  });
+}
+function install(id) {
+  var c = cat(id);
+  if (!c) return Promise.reject(new Error("部品が見つかりません"));
+  var ac = new AbortController();
+  DL$1[id] = ac;
+  var srcs = [near() && near() + c.file, c.url].filter(Boolean), prog = throttle(function(i, p) {
+    BUS.ai.emit({ id: i, state: "progress", p, data: null });
+  });
+  var tryAt = function(i) {
+    if (i >= srcs.length) return Promise.reject(new Error("ダウンロードできませんでした"));
+    return fetchOne(srcs[i], c.size, ac.signal, function(p) {
+      prog(id, p);
+    }).then(function(b) {
+      return crypto.subtle.digest("SHA-256", b).then(function(d) {
+        if (hex(d) !== c.sha) throw new Error("ファイルが正しくありません");
+        return b;
+      });
+    }).catch(function(e) {
+      if (ac.signal.aborted) throw new Error("中止しました");
+      return tryAt(i + 1);
+    });
+  };
+  tryAt(0).then(function(b) {
+    return put$1("part:" + id, b).then(function(ok2) {
+      if (!ok2) throw new Error("保存できませんでした（ブラウザの空き容量を確かめてください）");
+      return installed();
+    });
+  }).then(function(L) {
+    L[id] = c.sha;
+    return put$1("installed", L);
+  }).then(function() {
+    delete DL$1[id];
+    BUS.ai.emit({ id, state: "done", p: 1, data: null });
+  }).catch(function(e) {
+    delete DL$1[id];
+    BUS.ai.emit({ id, state: "error", p: 0, data: { message: String(e && e.message || e) } });
+  });
+  return Promise.resolve();
+}
+function remove(id) {
+  return installed().then(function(L) {
+    delete L[id];
+    return put$1("installed", L);
+  }).then(function() {
+    return del("part:" + id);
+  }).then(function() {
+    if (W$1 && (id === "ort" || W$1.models[id])) {
+      W$1.w.terminate();
+      W$1 = null;
+    }
+  });
+}
+var WSRC = "var ort,S={};self.onmessage=async function(e){var d=e.data;try{if(d.t==='init'){if(!ort){var err;for(var b of d.bases){try{ort=await import(b+'ort.wasm.min.mjs');ort.env.wasm.wasmPaths=b;break;}catch(x){err=x;ort=null;}}if(!ort)throw new Error('ONNX Runtime を読み込めませんでした：'+(err&&err.message||''));ort.env.wasm.numThreads=1;ort.env.wasm.wasmBinary=d.wasm;}S[d.model]=await ort.InferenceSession.create(new Uint8Array(d.bytes));postMessage({n:d.n,ok:1});}else if(d.t==='run'){var s=S[d.model],f={};f[s.inputNames[0]]=new ort.Tensor('float32',d.x,d.dims);var r=await s.run(f),o={},tr=[];for(var k of s.outputNames){o[k]=r[k].data;tr.push(r[k].data.buffer);}postMessage({n:d.n,ok:1,out:o},tr);}}catch(x){postMessage({n:d.n,err:String(x&&x.message||x)});}};";
+var W$1 = null;
+function worker() {
+  if (W$1) return W$1;
+  var w = new Worker(URL.createObjectURL(new Blob([WSRC], { type: "text/javascript" })), { type: "module" }), wait = {}, n = 0;
+  w.onmessage = function(e) {
+    var d = e.data, p = wait[d.n];
+    if (!p) return;
+    delete wait[d.n];
+    if (d.err) p[1](new Error(d.err));
+    else p[0](d);
+  };
+  w.onerror = function(e) {
+    Object.keys(wait).forEach(function(k) {
+      wait[k][1](new Error(e.message || "計算を始められませんでした"));
+    });
+    wait = {};
+  };
+  W$1 = { w, models: {}, call: function(msg, tr) {
+    return new Promise(function(res, rej) {
+      msg.n = ++n;
+      wait[msg.n] = [res, rej];
+      w.postMessage(msg, tr || []);
+    });
+  } };
+  return W$1;
+}
+function session(model2) {
+  var w = worker();
+  if (w.models[model2]) return w.models[model2];
+  var p = Promise.all([get("part:ort"), get("part:" + model2)]).then(function(b) {
+    if (!b[0]) throw new Error("ONNX Runtime が未インストールです");
+    if (!b[1]) throw new Error(cat(model2).name + " が未インストールです");
+    var bases = [near(), CDN].filter(Boolean);
+    return w.call({ t: "init", model: model2, bases, wasm: b[0].slice(0), bytes: b[1] });
+  });
+  p.catch(function() {
+    if (W$1) delete W$1.models[model2];
+  });
+  w.models[model2] = p;
+  return p;
+}
+function run(model2, x, dims) {
+  return session(model2).then(function() {
+    return W$1.call({ t: "run", model: model2, x, dims }, [x.buffer]);
+  }).then(function(d) {
+    return d.out;
+  });
+}
+function frames(req) {
+  if (req.k === "画像") {
+    return new Promise(function(res, rej) {
+      var im = new Image();
+      im.onload = function() {
+        res({ el: im, w: im.naturalWidth, h: im.naturalHeight, at: function() {
+          return Promise.resolve(true);
+        }, close: function() {
+        } });
+      };
+      im.onerror = function() {
+        rej(new Error("素材を読めませんでした"));
+      };
+      im.src = req.url;
+    });
+  }
+  return new Promise(function(res, rej) {
+    var v = document.createElement("video");
+    v.muted = true;
+    v.preload = "auto";
+    v.playsInline = true;
+    v.onloadeddata = function() {
+      v.onloadeddata = null;
+      res({
+        el: v,
+        w: v.videoWidth,
+        h: v.videoHeight,
+        at: function(t) {
+          if (t > v.duration + 0.01) return Promise.resolve(false);
+          return new Promise(function(ok2) {
+            var done = false, fin = function(r) {
+              if (done) return;
+              done = true;
+              v.removeEventListener("seeked", on);
+              clearTimeout(to);
+              ok2(r);
+            }, on = function() {
+              fin(true);
+            }, to = setTimeout(function() {
+              fin(v.readyState >= 2);
+            }, 8e3);
+            v.addEventListener("seeked", on);
+            v.currentTime = Math.min(t, Math.max(0, v.duration - 1e-3));
+          });
+        },
+        close: function() {
+          v.removeAttribute("src");
+          try {
+            v.load();
+          } catch (e) {
+          }
+        }
+      });
+    };
+    v.onerror = function() {
+      rej(new Error("素材を読めませんでした"));
+    };
+    v.src = req.url;
+  });
+}
+function pixels(src, w, h2) {
+  var cv = pixels.cv || (pixels.cv = document.createElement("canvas"));
+  cv.width = w;
+  cv.height = h2;
+  var x = cv.getContext("2d", { willReadFrequently: true });
+  x.imageSmoothingQuality = "high";
+  x.clearRect(0, 0, w, h2);
+  x.drawImage(src, 0, 0, w, h2);
+  return x.getImageData(0, 0, w, h2).data;
+}
+function fnv(s) {
+  var h1 = 2166136261, h2 = 84696351;
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+  }
+  return ("0000000" + h1.toString(16)).slice(-8) + ("0000000" + h2.toString(16)).slice(-8);
+}
+function keyOf$3(kind, req, model2, extra) {
+  return fnv(["web1", kind, req.mid || "", req.size || 0, (+req.from).toFixed(3), (+req.to).toFixed(3), model2, cat(model2).sha, extra].join("|"));
+}
+function record(model2, settings) {
+  return { model: cat(model2).name, id: model2, settings, at: Math.floor(Date.now() / 1e3) };
+}
+var JOBS$1 = {};
+function cancel(id) {
+  if (JOBS$1[id]) JOBS$1[id].stop = true;
+  return Promise.resolve();
+}
+var MAX_SECONDS = 1200, MAX_FPS = 30;
+function segStart$1(req) {
+  var fps = Math.min(MAX_FPS, Math.max(1, +req.fps || 30)), a = Math.max(0, +req.from), dur = Math.min(MAX_SECONDS, Math.max(0, +req.to - a));
+  if (dur < 1 / fps) return Promise.reject(new Error("切り抜く長さがありません"));
+  var key = keyOf$3("seg", { mid: req.mid, size: req.size, from: a, to: a + dur }, "hseg", "fps=" + fps.toFixed(3)), name = key + ".gray", job = JOBS$1[req.id] = {};
+  var emit = function(st, p, data) {
+    BUS.seg.emit({ id: req.id, state: st, p, data });
+  }, prog = throttle(function(i, p, d) {
+    emit("progress", p, d || null);
+  });
+  Promise.all([get("cache:" + key), get("mask:" + name)]).then(function(c) {
+    if (c[0] && c[1]) {
+      emit("done", 1, Object.assign({}, c[0], { cached: true }));
+      return;
+    }
+    var total = Math.max(1, Math.ceil(dur * fps)), fs = SEG_SIZE * SEG_SIZE;
+    return Promise.all([session("hseg"), get("resume:" + key), frames(req)]).then(function(r) {
+      var part = r[1], src = r[2], out = [], prev = null, i = 0;
+      if (part && part.n > 0 && part.n < total && part.b) {
+        out.push(new Uint8Array(part.b));
+        i = part.n;
+        prev = new Uint8Array(part.b, (part.n - 1) * fs, fs);
+        emit("progress", i / total, { resume: true });
+      }
+      var save2 = function() {
+        var u = new Uint8Array(i * fs), k = 0;
+        out.forEach(function(q) {
+          u.set(q, k);
+          k += q.length;
+        });
+        return put$1("resume:" + key, { n: i, b: u.buffer });
+      };
+      var step = function() {
+        if (job.stop) return save2().then(function() {
+          throw new Error("中止しました");
+        });
+        if (i >= total) return null;
+        return src.at(a + i / fps).then(function(ok2) {
+          if (!ok2) {
+            total = i;
+            return null;
+          }
+          return run("hseg", segPrep(pixels(src.el, SEG_SIZE, SEG_SIZE), 4), [1, 3, SEG_SIZE, SEG_SIZE]).then(function(o) {
+            var m = segMaskOf(o[Object.keys(o)[0]], prev, 0.7);
+            out.push(m);
+            prev = m;
+            i++;
+            prog(req.id, Math.min(0.99, i / total));
+            return step();
+          });
+        });
+      };
+      return step().then(function() {
+        src.close();
+        if (!i) throw new Error("素材を読めませんでした");
+        var v = { f: name, w: SEG_SIZE, h: SEG_SIZE, fps, t0: a, n: i, ai: record("hseg", { fps }) };
+        return put$1("mask:" + name, new Blob(out)).then(function() {
+          MB.delete(name);
+          return put$1("cache:" + key, v);
+        }).then(function() {
+          return del("resume:" + key);
+        }).then(function() {
+          emit("done", 1, v);
+        });
+      }, function(e) {
+        src.close();
+        throw e;
+      });
+    });
+  }).catch(function(e) {
+    emit("error", 0, { message: String(e && e.message || e) });
+  }).then(function() {
+    delete JOBS$1[req.id];
+  });
+  return Promise.resolve();
+}
+function faceStart$1(req) {
+  var fps = Math.min(MAX_FPS, Math.max(1, +req.fps || 30)), a = Math.max(0, +req.from), dur = Math.min(MAX_SECONDS, Math.max(0, +req.to - a)), ar = +req.ar || 16 / 9;
+  if (dur < 1 / fps) return Promise.reject(new Error("探す長さがありません"));
+  var key = keyOf$3("face", { mid: req.mid, size: req.size, from: a, to: a + dur }, "yunet", "fps=" + fps.toFixed(3) + "|ar=" + ar.toFixed(4)), job = JOBS$1[req.id] = {};
+  var emit = function(st, p, data) {
+    BUS.face.emit({ id: req.id, state: st, p, data });
+  }, prog = throttle(function(i, p, d) {
+    emit("progress", p, d || null);
+  });
+  Promise.all([get("cache:" + key), get("mask:" + key + ".gray")]).then(function(c) {
+    if (c[0] && c[1]) {
+      emit("done", 1, Object.assign({}, c[0], { f: key + ".gray", cached: true }));
+      return;
+    }
+    var total = Math.max(1, Math.ceil(dur * fps)), wh = faceFit(ar), fw = wh[0], fh = wh[1];
+    return Promise.all([session("yunet"), get("resume:" + key), frames(req)]).then(function(r) {
+      var part = r[1], src = r[2], list = [], tr = new Tracker(Math.round(fps));
+      if (part && part.frames && part.frames.length && part.frames.length < total) {
+        list = part.frames;
+        tr = Tracker.from(part.tracker);
+        emit("progress", list.length / total, { resume: true });
+      }
+      var saved = performance.now(), save2 = function() {
+        return put$1("resume:" + key, { frames: list, tracker: { next: tr.next, live: tr.live, keep: tr.keep } });
+      };
+      var step = function() {
+        if (job.stop) return save2().then(function() {
+          throw new Error("中止しました");
+        });
+        if (list.length >= total) return null;
+        if (performance.now() - saved > 2e4) {
+          saved = performance.now();
+          save2();
+        }
+        return src.at(a + list.length / fps).then(function(ok2) {
+          if (!ok2) {
+            total = list.length;
+            return null;
+          }
+          return run("yunet", facePrep(pixels(src.el, fw, fh), fw, fh, 4, true), [1, 3, FACE_SIZE, FACE_SIZE]).then(function(o) {
+            var L = [8, 16, 32].map(function(s) {
+              return [o["cls_" + s], o["obj_" + s], o["bbox_" + s], o["kps_" + s]];
+            });
+            list.push(tr.step(faceDecode(L, fw, fh, 0.6)));
+            prog(req.id, Math.min(0.99, list.length / total));
+            return step();
+          });
+        });
+      };
+      return step().then(function() {
+        src.close();
+        if (!list.length) throw new Error("素材を読めませんでした");
+        var mw = faceMaskSize(ar), d = faceDocOf(list, fps, a), j = key + ".json", f = key + ".gray";
+        var doc = { fps, t0: a, n: list.length, mw: mw[0], mh: mw[1], frames: d.list };
+        var v = { f, j, w: mw[0], h: mw[1], fps, t0: a, n: list.length, faces: d.faces, ai: record("yunet", { fps }) };
+        return put$1("json:" + j, doc).then(function() {
+          return writeMask(f, list.map(function(fr) {
+            return fr.map(function(q) {
+              return q[1];
+            });
+          }), mw[0], mw[1]);
+        }).then(function() {
+          return put$1("cache:" + key, v);
+        }).then(function() {
+          return del("resume:" + key);
+        }).then(function() {
+          emit("done", 1, v);
+        });
+      }, function(e) {
+        src.close();
+        throw e;
+      });
+    });
+  }).catch(function(e) {
+    emit("error", 0, { message: String(e && e.message || e) });
+  }).then(function() {
+    delete JOBS$1[req.id];
+  });
+  return Promise.resolve();
+}
+function writeMask(name, frames2, mw, mh) {
+  MB.delete(name);
+  return put$1("mask:" + name, new Blob(frames2.map(function(fs) {
+    return faceMask$1(fs, mw, mh);
+  })));
+}
+function faceMask(req) {
+  return get("json:" + req.j).then(function(doc) {
+    if (!doc || !doc.frames || !doc.frames.length) throw new Error("顔の結果がありません");
+    var ids = req.ids, f = req.name + ".gray";
+    var L = doc.frames.map(function(fr) {
+      return fr.filter(function(q) {
+        return !ids || ids.indexOf(q[0]) >= 0;
+      }).map(function(q) {
+        return { x: q[1], y: q[2], w: q[3], h: q[4] };
+      });
+    });
+    return writeMask(f, L, doc.mw || 256, doc.mh || 144).then(function() {
+      return f;
+    });
+  });
+}
+var MB = /* @__PURE__ */ new Map();
+function webMaskBytes(name, a, b) {
+  var p = MB.get(name);
+  if (!p) {
+    p = get("mask:" + name).then(function(bl) {
+      if (!bl) {
+        MB.delete(name);
+        throw new Error("no mask");
+      }
+      return bl;
+    });
+    MB.set(name, p);
+  }
+  return p.then(function(bl) {
+    return bl.slice(a, b).arrayBuffer();
+  }).then(function(x) {
+    return new Uint8Array(x);
+  });
+}
+function webJson(name) {
+  return get("json:" + name).then(function(o) {
+    if (!o) throw new Error("no json");
+    return o;
+  });
+}
+function ok() {
+  try {
+    return typeof WebAssembly === "object" && typeof Worker === "function" && !!(window.crypto && crypto.subtle);
+  } catch (e) {
+    return false;
+  }
+}
+var WEBAI = HOST || !ok() ? null : {
+  web: true,
+  ai: {
+    list: function() {
+      return installed().then(function(L) {
+        return CAT.map(function(c) {
+          return { id: c.id, name: c.name, desc: c.desc, size: c.size, installed: L[c.id] === c.sha, available: true, needs: c.needs.slice() };
+        });
+      });
+    },
+    install,
+    cancel: function(id) {
+      if (DL$1[id]) DL$1[id].abort();
+      return Promise.resolve();
+    },
+    remove,
+    onJob: BUS.ai.on
+  },
+  seg: { start: segStart$1, cancel, onJob: BUS.seg.on },
+  face: { start: faceStart$1, mask: faceMask, cancel, onJob: BUS.face.on }
+};
+function aiHost() {
+  return HOST || WEBAI;
+}
 var AI = { list: null, job: {}, queue: [] };
 var hook = null;
 function onAiChange(f) {
   hook = f;
 }
 function aiRefresh() {
-  if (!HOST || !HOST.ai) return Promise.resolve();
-  return HOST.ai.list().then(function(L) {
+  var H = aiHost();
+  if (!H || !H.ai) return Promise.resolve();
+  return H.ai.list().then(function(L) {
     AI.list = L || [];
     if (hook) hook();
   }).catch(function() {
@@ -2055,7 +2725,8 @@ function mb$1(n) {
   return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB";
 }
 function aiPrefs() {
-  if (!HOST || !HOST.ai) return '<p class="mu">AI 機能はデスクトップ版で使えます</p>';
+  var H = aiHost();
+  if (!H || !H.ai) return '<p class="mu">このブラウザでは AI 機能を使えません</p>';
   if (!AI.list) {
     aiRefresh();
     return '<p class="mu">読み込み中…</p>';
@@ -2090,22 +2761,24 @@ function aiPrefs() {
   var all = todo.length ? '<div class="row" style="justify-content:flex-end;margin:4px 0 2px">' + (busy2 ? btn("一括ダウンロードを中止", "aiCancelAll", "", "s") : btn("一括ダウンロード（" + mb$1(todo.reduce(function(a, x) {
     return a + x.size;
   }, 0)) + "）", "aiInstallAll", "", "s")) + "</div>" : "";
-  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join("") : "");
+  return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIは' + (H.web ? "このブラウザ" : "PC") + "の中だけで動作し、外部にデータが送信されることはありません。</p>" + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join("") : "");
 }
 var CATS = [["実行環境", ["ort"]], ["トラッキング", ["vit"]], ["人物の切り抜き", ["hseg"]], ["顔", ["yunet"]], ["物体検出", ["yolox_nano", "yolox_tiny", "yolox_s"]], ["文字起こし", ["w_tiny", "w_base", "w_small", "w_medium", "w_turbo"]]];
 var BIG = ["w_medium", "w_turbo"];
 function aiInstall(id) {
-  if (!HOST) return;
+  var H = aiHost();
+  if (!H) return;
   AI.job[id] = 0;
   if (hook) hook();
-  HOST.ai.install(id).catch(function(e) {
+  H.ai.install(id).catch(function(e) {
     delete AI.job[id];
     toast(String(e));
     if (hook) hook();
   });
 }
 function aiCancel(id) {
-  if (HOST) HOST.ai.cancel(id);
+  var H = aiHost();
+  if (H) H.ai.cancel(id);
 }
 function aiInstallAll() {
   if (!AI.list) return;
@@ -2131,8 +2804,9 @@ function next() {
   else if (hook) hook();
 }
 function aiRemove(id) {
-  if (!HOST) return;
-  HOST.ai.remove(id).then(function() {
+  var H = aiHost();
+  if (!H) return;
+  H.ai.remove(id).then(function() {
     toast("削除しました");
     return aiRefresh();
   }).catch(function(e) {
@@ -2140,8 +2814,9 @@ function aiRemove(id) {
   });
 }
 function init$E() {
-  if (!HOST || !HOST.ai) return;
-  HOST.ai.onJob(function(e) {
+  var H = aiHost();
+  if (!H || !H.ai) return;
+  H.ai.onJob(function(e) {
     if (e.state === "progress") {
       AI.job[e.id] = e.p;
       if (hook) hook();
@@ -2160,8 +2835,8 @@ function init$E() {
   });
   aiRefresh();
 }
-function chromaOpt(hex, t, b, sp) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 65280;
+function chromaOpt(hex2, t, b, sp) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex2 || ""), v = m ? parseInt(m[1], 16) : 65280;
   return {
     key: [v >> 16 & 255, v >> 8 & 255, v & 255],
     sim: Math.max(0.01, Math.min(1, (+t || 0) / 100)),
@@ -2306,13 +2981,13 @@ function hasShadow(c) {
 function needsOrder(c) {
   return !!c && (hasOver(c) || hasMask(c) || (+c.rbA || 0) >= 0.5 || (+c.lbR || 0) >= 0.5 || !!+c.rsOn || !!+c.flOn || !!+c.lpOn || !!+c.ckOn || (+c.glS || 0) > 0 || (+c.flA || 0) > 0 || !!+c.dcOn || (+c.srA || 0) > 0 || (+c.moS || 0) > 0 || !!c.icM || !!c.sgM || !!c.fcM || !!(c.fxOrder && c.fxOrder.length) || !!(c.fxx && Object.keys(c.fxx).length));
 }
-function rgb$1(hex) {
-  var m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+function rgb$1(hex2) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex2 || "");
   var v = m ? parseInt(m[1], 16) : 0;
   return [v >> 16 & 255, v >> 8 & 255, v & 255];
 }
-function rgba(hex, a) {
-  var c = rgb$1(hex);
+function rgba(hex2, a) {
+  var c = rgb$1(hex2);
   return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a + ")";
 }
 var CACHE$1 = {}, KEYS = [];
@@ -3889,16 +4564,16 @@ function stampPose(q, part, ar) {
   return { u: q[1] + q[3] / 2, v: q[2] + q[4] / 2, s: q[3] * 1.4, r: ang };
 }
 function imgSize(m) {
-  return new Promise(function(ok) {
+  return new Promise(function(ok2) {
     var r = String(m.res || "").split(/[×x]/);
-    if (+r[0] && +r[1]) return ok([+r[0], +r[1]]);
+    if (+r[0] && +r[1]) return ok2([+r[0], +r[1]]);
     var e = m.url ? imgFor(m) : null;
-    if (!e) return ok([1, 1]);
-    if (e.naturalWidth) return ok([e.naturalWidth, e.naturalHeight]);
+    if (!e) return ok2([1, 1]);
+    if (e.naturalWidth) return ok2([e.naturalWidth, e.naturalHeight]);
     var n = 0, w = setInterval(function() {
       if (e.naturalWidth || ++n > 50) {
         clearInterval(w);
-        ok(e.naturalWidth ? [e.naturalWidth, e.naturalHeight] : [1, 1]);
+        ok2(e.naturalWidth ? [e.naturalWidth, e.naturalHeight] : [1, 1]);
       }
     }, 100);
   });
@@ -4210,6 +4885,31 @@ function xStart(j) {
     draw();
     return;
   }
+  var pre = maskPreload(j.set.from || 0, j.set.to != null ? j.set.to : progDur());
+  if (pre) {
+    j.st = "run";
+    j.p = 0;
+    X = { j, run: true, prep: true, paused: false };
+    draw();
+    pre.then(function() {
+      if (!X || X.j !== j) return;
+      if (X.cancel) {
+        maskUnpin();
+        X = null;
+        j.st = "err";
+        j.msg = "中止しました";
+        draw();
+        xNext();
+        return;
+      }
+      X = null;
+      xStartWeb(j);
+    });
+    return;
+  }
+  xStartWeb(j);
+}
+function xStartWeb(j) {
   audioInit();
   if (!E.ctx) {
     j.st = "err";
@@ -4246,6 +4946,7 @@ function xStart(j) {
     if (ev.data && ev.data.size) chunks.push(ev.data);
   };
   rec.onstop = function() {
+    maskUnpin();
     E.master.disconnect(dest);
     E.mon.gain.value = 1;
     if (X.cancel) {
@@ -4314,7 +5015,7 @@ function xTick() {
   if (tx) tx.textContent = Math.round(x.j.p) + "%　残り約" + mmss(x.dur - x.t);
 }
 function xPause() {
-  if (!X) return;
+  if (!X || X.prep) return;
   X.paused = !X.paused;
   if (X.paused) {
     X.rec.pause();
@@ -4333,6 +5034,7 @@ function xCancel() {
     return;
   }
   X.cancel = true;
+  if (X.prep) return;
   clearInterval(X.iv);
   X.run = false;
   sync$1(X.t, false);
@@ -4341,7 +5043,7 @@ function xCancel() {
   } catch (e) {
   }
 }
-function deskEnqueue(j, run) {
+function deskEnqueue(j, run2) {
   var ext = j.n.match(/\.([a-z0-9]+)$/i)[1];
   HOST.export.pick(j.n, ext).then(function(path) {
     if (!path) return;
@@ -4349,7 +5051,7 @@ function deskEnqueue(j, run) {
     j.n = path.split(/[\\/]/).pop();
     S.queue.push(j);
     draw();
-    if (!run) return toast("キューに追加しました");
+    if (!run2) return toast("キューに追加しました");
     if (X && X.run) toast("いまの書き出しが終わったら始めます");
     else xStart(j);
   }).catch(function(e) {
@@ -4535,8 +5237,8 @@ function saveJob(j) {
   if (!j || !j.blob) return;
   if (HOST) {
     var ext = (j.n.match(/\.([a-z0-9]+)$/i) || [0, "mp4"])[1];
-    HOST.saveFile(j.n, ext, j.blob).then(function(ok) {
-      if (ok) toast("保存しました");
+    HOST.saveFile(j.n, ext, j.blob).then(function(ok2) {
+      if (ok2) toast("保存しました");
     }).catch(function(e) {
       toast("保存できませんでした：" + e);
     });
@@ -4601,18 +5303,25 @@ function exportFrame() {
 var SEG = { job: null };
 var SEG_MODES = [["blur", "背景をぼかす"], ["mono", "背景を白黒"], ["dark", "背景を暗く"], ["cut", "背景を消す"]];
 function segReady() {
-  return !!(HOST && HOST.seg);
+  var a = aiHost();
+  return !!(a && a.seg);
+}
+function aiSrcOk(m) {
+  return !!m && (HOST ? !!m.path : !!m.url);
+}
+function webSrc(m) {
+  return HOST ? {} : { url: m.url, mid: m.id, size: m.size || 0, k: m.k };
 }
 function segStart(c) {
   if (!segReady()) return;
   if (SEG.job) return toast("人物を探しています");
   if (!aiHas("hseg")) return toast("PP-HumanSeg が未インストールです");
   var m = M(c.m);
-  if (!m || !m.path) return toast("素材のファイルがありません");
+  if (!aiSrcOk(m)) return toast("素材のファイルがありません");
   var id = uid("seg"), name = String(c.id).replace(/[^A-Za-z0-9_-]/g, "") + "_" + id.replace(/[^A-Za-z0-9]/g, "").slice(-8) + ".gray";
   SEG.job = { id, cid: c.id, p: 0 };
   var pic = m.k === "画像";
-  HOST.seg.start({ id, path: m.path, from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), name }).then(function() {
+  aiHost().seg.start(Object.assign({ id, path: m.path || "", from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), name }, webSrc(m))).then(function() {
     draw();
   }).catch(function(e) {
     SEG.job = null;
@@ -4621,7 +5330,7 @@ function segStart(c) {
   });
 }
 function segCancel() {
-  if (SEG.job && HOST) HOST.seg.cancel(SEG.job.id);
+  if (SEG.job && segReady()) aiHost().seg.cancel(SEG.job.id);
 }
 function onJob$2(e) {
   var j = SEG.job;
@@ -4644,23 +5353,27 @@ function onJob$2(e) {
     draw();
     return;
   }
+  var cached2 = e.data.cached;
   mark();
   c.sg = e.data;
   delete c.sg.cached;
   if (!c.sgM) c.sgM = "blur";
   clearFxCache();
-  toast(e.data.cached ? "前に作ったマスクを使いました" : "人物のマスクを作りました");
+  toast(cached2 ? "前に作ったマスクを使いました" : "人物のマスクを作りました");
   changed();
 }
 var CH = 16, CACHE = /* @__PURE__ */ new Map(), WAIT = {}, CVS = /* @__PURE__ */ new Map();
 function fileUrl(f) {
+  if (!HOST) return null;
   var cur = HOST && HOST.project && HOST.project.current;
   if (!cur || !cur.dir) return null;
   var d = cur.dir, sep = d.indexOf("\\") >= 0 ? "\\" : "/";
   return HOST.media.url(d.replace(/[\\/]+$/, "") + sep + "cache" + sep + "mask" + sep + f);
 }
 function chunk(sg, k) {
-  var key = sg.f + "#" + k, hit2 = CACHE.get(key);
+  var key = sg.f + "#" + k, hit2 = PIN.get(key);
+  if (hit2) return hit2;
+  hit2 = CACHE.get(key);
   if (hit2) {
     CACHE.delete(key);
     CACHE.set(key, hit2);
@@ -4668,16 +5381,18 @@ function chunk(sg, k) {
   }
   if (WAIT[key]) return null;
   var url = fileUrl(sg.f);
-  if (!url) return null;
+  if (!url && HOST) return null;
   var fs = sg.w * sg.h, a = k * CH * fs, n = Math.min(CH, sg.n - k * CH);
   if (n <= 0) return null;
   WAIT[key] = 1;
-  fetch(url, { headers: { Range: "bytes=" + a + "-" + (a + n * fs - 1) } }).then(function(r) {
+  (HOST ? fetch(url, { headers: { Range: "bytes=" + a + "-" + (a + n * fs - 1) } }).then(function(r) {
     if (!r.ok) throw new Error(String(r.status));
     return r.arrayBuffer().then(function(b) {
       return { b, full: r.status === 200 };
     });
-  }).then(function(o) {
+  }) : webMaskBytes(sg.f, a, a + n * fs).then(function(u) {
+    return { b: u, full: false };
+  })).then(function(o) {
     var u = new Uint8Array(o.b);
     if (o.full) u = u.subarray(a, a + n * fs);
     CACHE.set(key, u);
@@ -4691,6 +5406,30 @@ function chunk(sg, k) {
     }, 3e3);
   });
   return null;
+}
+var PIN = /* @__PURE__ */ new Map();
+function maskPreload(from, to) {
+  PIN.clear();
+  if (HOST) return null;
+  var L = [];
+  P.clips.forEach(function(c) {
+    if (c.start >= to || cEnd(c) <= from) return;
+    [c.sg, c.fc].forEach(function(sg) {
+      if (!sg || !sg.f || !sg.n || !sg.w) return;
+      var fs = sg.w * sg.h;
+      for (var k = 0; k * CH < sg.n; k++) (function(k2) {
+        var n = Math.min(CH, sg.n - k2 * CH);
+        L.push(webMaskBytes(sg.f, k2 * CH * fs, (k2 * CH + n) * fs).then(function(u) {
+          PIN.set(sg.f + "#" + k2, u);
+        }).catch(function() {
+        }));
+      })(k);
+    });
+  });
+  return L.length ? Promise.all(L) : null;
+}
+function maskUnpin() {
+  PIN.clear();
 }
 function segMask(sg, lt, inv) {
   if (!sg || !sg.f || !sg.n || !sg.w) return null;
@@ -4718,18 +5457,19 @@ function segMask(sg, lt, inv) {
 var FACE = { job: null };
 var FACE_MODES = [["mosaic", "モザイク"], ["blur", "ぼかし"], ["fill", "塗りつぶし"]];
 function faceReady() {
-  return !!(HOST && HOST.face);
+  var a = aiHost();
+  return !!(a && a.face);
 }
 function faceStart(c) {
   if (!faceReady()) return;
   if (FACE.job) return toast("顔を探しています");
   if (!aiHas("yunet")) return toast("YuNet が未インストールです");
   var m = M(c.m);
-  if (!m || !m.path) return toast("素材のファイルがありません");
+  if (!aiSrcOk(m)) return toast("素材のファイルがありません");
   var id = uid("face"), name = String(c.id).replace(/[^A-Za-z0-9_-]/g, "") + "_f" + id.replace(/[^A-Za-z0-9]/g, "").slice(-8), pic = m.k === "画像";
   var e = E.els[c.id], r = String(m.res || "").split(/[×x]/), ar = e && e.videoWidth ? e.videoWidth / e.videoHeight : +r[0] && +r[1] ? +r[0] / +r[1] : 16 / 9;
   FACE.job = { id, cid: c.id, p: 0 };
-  HOST.face.start({ id, path: m.path, from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), ar, name }).then(function() {
+  aiHost().face.start(Object.assign({ id, path: m.path || "", from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), ar, name }, webSrc(m))).then(function() {
     draw();
   }).catch(function(e2) {
     FACE.job = null;
@@ -4738,7 +5478,7 @@ function faceStart(c) {
   });
 }
 function faceCancel() {
-  if (FACE.job && HOST) HOST.face.cancel(FACE.job.id);
+  if (FACE.job && faceReady()) aiHost().face.cancel(FACE.job.id);
 }
 function onFace(e) {
   var j = FACE.job;
@@ -4797,7 +5537,7 @@ function faceRemask(c) {
     return (a * 31 + b) % 1000003;
   }, 7);
   var my = ++REMASK, cid = c.id;
-  HOST.face.mask({ j: c.fc.j, name, ids }).then(function(f) {
+  aiHost().face.mask({ j: c.fc.j, name, ids }).then(function(f) {
     if (my !== REMASK) return;
     var cc = C(cid);
     if (!cc || !cc.fc) return;
@@ -4826,10 +5566,10 @@ function faceDoc(c) {
   var d = FJ[fc.j];
   if (d && d !== "wait") return Promise.resolve(d);
   var url = fileUrl(fc.j);
-  if (!url) return Promise.reject(new Error("顔のデータを読めません"));
-  return fetch(url).then(function(r) {
+  if (!url && HOST) return Promise.reject(new Error("顔のデータを読めません"));
+  return (HOST ? fetch(url).then(function(r) {
     return r.json();
-  }).then(function(o) {
+  }) : webJson(fc.j)).then(function(o) {
     FJ[fc.j] = o;
     return o;
   });
@@ -4841,9 +5581,9 @@ function faceBoxes(c, lt) {
   if (!d) {
     FJ[fc.j] = "wait";
     var url = fileUrl(fc.j);
-    if (url) fetch(url).then(function(r) {
+    if (url || !HOST) (HOST ? fetch(url).then(function(r) {
       return r.json();
-    }).then(function(o) {
+    }) : webJson(fc.j)).then(function(o) {
       FJ[fc.j] = o;
       idleRedraw();
     }).catch(function() {
@@ -4856,11 +5596,11 @@ function faceBoxes(c, lt) {
   return d.frames[i] || [];
 }
 function init$A() {
-  if (segReady()) HOST.seg.onJob(onJob$2);
-  if (faceReady()) HOST.face.onJob(onFace);
+  if (segReady()) aiHost().seg.onJob(onJob$2);
+  if (faceReady()) aiHost().face.onJob(onFace);
 }
-function rgb(hex) {
-  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
+function rgb(hex2) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex2 || ""), v = m ? parseInt(m[1], 16) : 16777215;
   return [v >> 16 & 255, v >> 8 & 255, v & 255];
 }
 var TMP = null, SM = null;
@@ -5387,14 +6127,14 @@ function importFiles(list) {
     draw();
   }
 }
-function probeDone(m, ok) {
+function probeDone(m, ok2) {
   m.loading = 0;
   delete m.viaEl;
   IMP.done++;
   if (IMP.done >= IMP.total) {
     IMP.total = IMP.done = 0;
   }
-  if (!ok) {
+  if (!ok2) {
     P.media = P.media.filter(function(x) {
       return x !== m;
     });
@@ -6096,11 +6836,11 @@ function canFx(c, id) {
   if (id === "chroma" || id === "icomp") return pic;
   if (id === "seg") {
     var sm = c.type === "media" && M(c.m);
-    return !!(HOST && HOST.seg) && !!sm && (sm.k === "映像" || sm.k === "画像") && !!sm.path;
+    return segReady() && !!sm && (sm.k === "映像" || sm.k === "画像") && aiSrcOk(sm);
   }
   if (id === "face") {
     var fm = c.type === "media" && M(c.m);
-    return !!(HOST && HOST.face) && !!fm && (fm.k === "映像" || fm.k === "画像") && !!fm.path;
+    return faceReady() && !!fm && (fm.k === "映像" || fm.k === "画像") && aiSrcOk(fm);
   }
   if (id.indexOf("tr:") === 0) return !!(HOST && HOST.track) && isVideoClip(c);
   if (id === "glow" || id === "flash" || id === "dclip" || id === "sharp" || id === "mono" || id === "fade") return pic || tit;
@@ -6129,8 +6869,8 @@ function libPanel(c) {
     if (!items2.length) return "";
     var closed = !!S.fxClosed[g[0]] && !q;
     return "<button" + A("fxg", g[0]) + ' aria-expanded="' + !closed + '" style="width:100%;height:30px;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">' + (closed ? TRI.rr : TRI.d) + "<span>" + h(g[0]) + "</span></button>" + (closed ? "" : items2.map(function(e) {
-      var ok = canFx(c, e[0]);
-      return '<div class="li' + (S.fx === e[0] ? " selr" : "") + '" role="button" tabindex="0"' + A("fxApply", e[0]) + ' title="' + h(ok ? e[1] + " を適用" : "このクリップには適用できません") + '" style="display:flex;align-items:center;gap:10px;height:34px;padding:0 16px' + (ok ? "" : ";opacity:.45") + '"><span style="width:24px;height:24px;border-radius:3px;background:' + e[2] + ';border:1px solid var(--bd2);flex:none"></span><span>' + h(e[1]) + "</span></div>";
+      var ok2 = canFx(c, e[0]);
+      return '<div class="li' + (S.fx === e[0] ? " selr" : "") + '" role="button" tabindex="0"' + A("fxApply", e[0]) + ' title="' + h(ok2 ? e[1] + " を適用" : "このクリップには適用できません") + '" style="display:flex;align-items:center;gap:10px;height:34px;padding:0 16px' + (ok2 ? "" : ";opacity:.45") + '"><span style="width:24px;height:24px;border-radius:3px;background:' + e[2] + ';border:1px solid var(--bd2);flex:none"></span><span>' + h(e[1]) + "</span></div>";
     }).join(""));
   }).join("");
 }
@@ -6216,8 +6956,8 @@ function kfTimeline(c) {
   return '<div class="tl" data-fxtl data-h="' + tot + '" data-s="' + a + '" data-e="' + b + '">' + hd + '<div class="ar" data-fxar style="overflow:hidden' + (SW2 ? ";right:auto;width:" + SW2 + "px" : "") + '">' + ru + ar + "</div>" + sb + "</div>";
 }
 function kfBar(c) {
-  var ok = canKf(c), p = curProp(c), i = ok ? kfIndex(c, p, srcTime(c, S.t.edit)) : -1, k = i >= 0 ? kfList(c, p)[i] : null, e = k ? k.e || "linear" : null;
-  var dis = ok ? "" : " disabled";
+  var ok2 = canKf(c), p = curProp(c), i = ok2 ? kfIndex(c, p, srcTime(c, S.t.edit)) : -1, k = i >= 0 ? kfList(c, p)[i] : null, e = k ? k.e || "linear" : null;
+  var dis = ok2 ? "" : " disabled";
   var mode = function(v, l, aria) {
     return '<button class="b s' + (e === v ? " on" : "") + '"' + A("kfEase", v) + (k ? "" : " disabled") + ' aria-label="' + aria + '" title="' + aria + '">' + l + "</button>";
   };
@@ -6226,14 +6966,14 @@ function kfBar(c) {
   }).join("") + "</select>" + btn("すべて外す", "kfClear", "", "s", "このプロパティのキーフレームをすべて外す") + "</div>";
 }
 function segForm(c) {
-  var run = SEG.job && SEG.job.cid === c.id, has = !!(c.sg && c.sg.f), mode = dv(c, "sgM") || "blur", ok = aiHas("hseg");
-  return '<div class="fg"><span>マスク</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-segbar style="width:' + Math.round(SEG.job.p * 100) + '%"></i></span>' + btn("中止", "segStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">作成済み</span>' : '<span class="mu">なし</span>') + btn(has ? "作り直す" : "人物を探す", "segGo", "", "s")) + "</span></div>" + (has && !run ? aiRecord(c.sg.ai) : "") + '<div class="fg"><span>掛け方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="sgM" aria-label="人物の切り抜きの掛け方">' + SEG_MODES.map(function(x) {
+  var run2 = SEG.job && SEG.job.cid === c.id, has = !!(c.sg && c.sg.f), mode = dv(c, "sgM") || "blur", ok2 = aiHas("hseg");
+  return '<div class="fg"><span>マスク</span><span class="row" style="gap:8px;min-width:0">' + (run2 ? '<span class="prog" style="flex:1"><i data-segbar style="width:' + Math.round(SEG.job.p * 100) + '%"></i></span>' + btn("中止", "segStop", "", "s") : !ok2 ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">作成済み</span>' : '<span class="mu">なし</span>') + btn(has ? "作り直す" : "人物を探す", "segGo", "", "s")) + "</span></div>" + (has && !run2 ? aiRecord(c.sg.ai) : "") + '<div class="fg"><span>掛け方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="sgM" aria-label="人物の切り抜きの掛け方">' + SEG_MODES.map(function(x) {
     return '<option value="' + x[0] + '"' + (mode === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
   }).join("") + "</select></div>" + (mode === "blur" || mode === "dark" ? numRow("強さ", c, "sgA") : "") + '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? " checked" : "") + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
 }
 function faceForm(c) {
-  var run = FACE.job && FACE.job.cid === c.id, has = !!(c.fc && c.fc.j), mode = dv(c, "fcM") || "mosaic", ok = aiHas("yunet"), L = has ? c.fc.faces || [] : [], sel2 = c.fcSel || [], ft = c.fcT === "sel" ? "sel" : "all";
-  return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn("中止", "faceStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">' + L.length + " 人</span>" : '<span class="mu">なし</span>') + btn(has ? "探し直す" : "顔を探す", "faceGo", "", "s")) + "</span></div>" + (has && !run ? aiRecord(c.fc.ai) : "") + (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [["all", "全員"], ["sel", "選んだ顔"]].map(function(x) {
+  var run2 = FACE.job && FACE.job.cid === c.id, has = !!(c.fc && c.fc.j), mode = dv(c, "fcM") || "mosaic", ok2 = aiHas("yunet"), L = has ? c.fc.faces || [] : [], sel2 = c.fcSel || [], ft = c.fcT === "sel" ? "sel" : "all";
+  return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' + (run2 ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn("中止", "faceStop", "", "s") : !ok2 ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">' + L.length + " 人</span>" : '<span class="mu">なし</span>') + btn(has ? "探し直す" : "顔を探す", "faceGo", "", "s")) + "</span></div>" + (has && !run2 ? aiRecord(c.fc.ai) : "") + (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [["all", "全員"], ["sel", "選んだ顔"]].map(function(x) {
     return btn(x[1], "faceT", x[0], "s" + (ft === x[0] ? " on" : ""));
   }).join("") + "</span></div>" + (ft === "sel" ? '<div class="fg"><span>選んだ顔</span><span class="row" style="gap:4px;flex-wrap:wrap">' + L.map(function(q) {
     return btn(String(q.id), "facePick", String(q.id), "s" + (sel2.indexOf(q.id) >= 0 ? " on" : ""), "顔 " + q.id);
@@ -6255,7 +6995,7 @@ function stampRows() {
 }
 function trackForm(c) {
   if (c.trM && S.trMethod !== c.trM && !(TRK.job && TRK.job.cid === c.id)) S.trMethod = c.trM;
-  var run = TRK.job && TRK.job.cid === c.id, L = c.track && c.track.pts || [], has = L.length > 1, box = S.trBox && S.trBox.cid === c.id;
+  var run2 = TRK.job && TRK.job.cid === c.id, L = c.track && c.track.pts || [], has = L.length > 1, box = S.trBox && S.trBox.cid === c.id;
   var range2 = has ? tc(c.start + (L[0][0] - c.in)) + "〜" + tc(c.start + (L[L.length - 1][0] - c.in)) : "";
   var others = P.clips.filter(function(x) {
     var t = T(x.tr);
@@ -6270,7 +7010,7 @@ function trackForm(c) {
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("対象を探す", "trFind", "", "s" + (S.trFinding ? " on" : "")) + (S.trDets && S.trDets.cid === c.id ? '<span class="t-ac">' + S.trDets.list.length + " 個。追うものを押してください</span>" : S.trBox && S.trBox.cid === c.id && S.trCls != null ? '<span class="t-ok">選びました：' + h(S.trClsName || "") + "</span>" : "") + "</div>" : "") + /* 追う形と、大きさ・向きも追うか */
   '<div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
     return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
-  }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range2 : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
+  }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run2 ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range2 : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="fg"><span>範囲に掛ける</span><span class="row" style="gap:6px;min-width:0"><select class="inp" data-in="trFx" aria-label="範囲に掛けるエフェクト" style="flex:1;min-width:0">' + TR_FX.map(function(x) {
     return '<option value="' + x[0] + '"' + ((S.trFx || "mosaic") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
@@ -6684,8 +7424,8 @@ function kfPaste() {
   mark();
   S.kfClip.items.forEach(function(it) {
     var p = it.p, inst = p.indexOf("/") > 0 ? p.slice(0, p.indexOf("/")) : null;
-    var ok = inst ? !!(c.fxx && c.fxx[inst]) : KF_PROPS.indexOf(p) >= 0 || !!PROPS[p];
-    if (!ok) {
+    var ok2 = inst ? !!(c.fxx && c.fxx[inst]) : KF_PROPS.indexOf(p) >= 0 || !!PROPS[p];
+    if (!ok2) {
       skip++;
       return;
     }
@@ -7473,7 +8213,7 @@ function diffLink(prev, next2) {
   return d;
 }
 function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ */ new Date()).toISOString()) {
-  const ok = (c) => choice.accept && c.key in choice.accept ? !!choice.accept[c.key] : true;
+  const ok2 = (c) => choice.accept && c.key in choice.accept ? !!choice.accept[c.key] : true;
   const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
   const byRow = /* @__PURE__ */ new Map();
   for (const c of diff.changes) byRow.set(c.rowId, (byRow.get(c.rowId) || []).concat(c));
@@ -7483,13 +8223,13 @@ function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ *
     if (!o) {
       if (r.deleted) continue;
       const c = cs[0];
-      if (c && !ok(c)) continue;
+      if (c && !ok2(c)) continue;
       rows.push({ ...r });
       continue;
     }
     const x = { ...r };
     for (const c of cs) {
-      if (ok(c)) continue;
+      if (ok2(c)) continue;
       if (c.kind === "change") {
         for (const k of ROW_TEXT_KEYS) x[k] = o[k];
         x.rev = o.rev;
@@ -7513,7 +8253,7 @@ function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ *
   for (const o of prev ? prev.rows : []) if (!ids.has(o.id)) rows.push({ ...o });
   const nl = links2.map((l) => ({ ...l }));
   for (const c of diff.changes) {
-    if (c.kind !== "merge" || !ok(c) || !c.other) continue;
+    if (c.kind !== "merge" || !ok2(c) || !c.other) continue;
     if (choice.relink && c.rowId in choice.relink && !choice.relink[c.rowId]) continue;
     const to = rows.find((r) => r.id === c.other && !r.deleted);
     if (!to) continue;
@@ -7621,7 +8361,7 @@ function readZip(b) {
 }
 async function unzipSwdx(b, inflate) {
   const list = readZip(b);
-  const get = async (name) => {
+  const get2 = async (name) => {
     const e = list.find((x) => x.name === name);
     if (!e) return null;
     if (e.method === 0) return e.data;
@@ -7629,9 +8369,9 @@ async function unzipSwdx(b, inflate) {
     throw new Error("この圧縮の形式には対応していません");
   };
   const dec = new TextDecoder();
-  const m = await get("mimetype");
+  const m = await get2("mimetype");
   if (!m || dec.decode(m).trim() !== SWDX_MIME) throw new Error("台本アプリの .swdx ではありません");
-  const p = await get("project.json");
+  const p = await get2("project.json");
   if (!p) throw new Error(".swdx の中に project.json がありません");
   return dec.decode(p);
 }
@@ -7794,7 +8534,7 @@ function shrinkCards(cards) {
   return Promise.all(cards.map(function(c) {
     var o = { id: c.id, sceneId: c.sceneId, caption: c.caption };
     if (!c.img) return o;
-    return new Promise(function(ok) {
+    return new Promise(function(ok2) {
       var im = new Image();
       im.onload = function() {
         try {
@@ -7808,10 +8548,10 @@ function shrinkCards(cards) {
           o.img = cv.toDataURL("image/jpeg", 0.8);
         } catch (e) {
         }
-        ok(o);
+        ok2(o);
       };
       im.onerror = function() {
-        ok(o);
+        ok2(o);
       };
       im.src = c.img;
     });
@@ -8671,8 +9411,8 @@ function relabel(c, next2) {
 var PRESET = ["#ffffff", "#d9d9d9", "#8c8c8c", "#404040", "#000000", "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#30b0ff", "#007aff", "#5856d6", "#af52de", "#ff2d55", "#a2845e"];
 var POP = null;
 var DROP = '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="currentColor"><path d="M15.7 2.3a2.5 2.5 0 0 0-3.5 0l-2 2-.9-.9a.8.8 0 0 0-1.1 1.1l.6.6-6.1 6.1a1.6 1.6 0 0 0-.4.8L2 14.6l-.7.7a.8.8 0 0 0 1.1 1.1l.7-.7 2.6-.3a1.6 1.6 0 0 0 .8-.4l6.1-6.1.6.6a.8.8 0 0 0 1.1-1.1l-.9-.9 2-2a2.5 2.5 0 0 0 .3-3.2zM5.4 13.7l-1.8.2.2-1.8 6-6 1.6 1.6z"/></svg>';
-function hexToRgb(hex) {
-  var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), v = m ? parseInt(m[1], 16) : 16777215;
+function hexToRgb(hex2) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(hex2 || ""), v = m ? parseInt(m[1], 16) : 16777215;
   return [v >> 16 & 255, v >> 8 & 255, v & 255];
 }
 function rgbToHex(r, g, b) {
@@ -8687,8 +9427,8 @@ function toHex(v) {
   var m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(v);
   return m ? rgbToHex(+m[1], +m[2], +m[3]) : "#ffffff";
 }
-function hexToHsv(hex) {
-  var c = hexToRgb(hex), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
+function hexToHsv(hex2) {
+  var c = hexToRgb(hex2), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
   if (d) hh = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [hh * 60, mx ? d / mx : 0, mx];
 }
@@ -8706,12 +9446,12 @@ function recent() {
     return [];
   }
 }
-function remember(hex) {
+function remember(hex2) {
   try {
     var L = recent().filter(function(x) {
-      return x !== hex;
+      return x !== hex2;
     });
-    L.unshift(hex);
+    L.unshift(hex2);
     localStorage.setItem("matsuko.recentColors", JSON.stringify(L.slice(0, 8)));
   } catch (e) {
   }
@@ -8769,7 +9509,7 @@ function openPicker(btn2) {
     report("色を付けるものが見つかりません（" + (btn2.dataset.cid || "") + "）");
     return;
   }
-  var path = key.split("."), get = btn2._get || function() {
+  var path = key.split("."), get2 = btn2._get || function() {
     var o = host;
     for (var i = 0; i < path.length; i++) {
       if (o == null) return null;
@@ -8785,7 +9525,7 @@ function openPicker(btn2) {
     }
     o[path[path.length - 1]] = v;
   };
-  var hex = String(get() || btn2.dataset.v || "#ffffff").toLowerCase(), hsv = hexToHsv(hex);
+  var hex2 = String(get2() || btn2.dataset.v || "#ffffff").toLowerCase(), hsv = hexToHsv(hex2);
   var el = document.createElement("div");
   el.className = "cpkpop";
   el.setAttribute("role", "dialog");
@@ -8799,7 +9539,7 @@ function openPicker(btn2) {
   el.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
   el.style.top = (r.bottom + hgt + 8 < innerHeight ? r.bottom + 6 : Math.max(8, r.top - hgt - 6)) + "px";
   var area = el.querySelector(".cpkarea"), slider = el.querySelector(".cpkslider"), ah = el.querySelector(".cpkah"), sh = el.querySelector(".cpksh"), ins = el.querySelectorAll(".cpkin");
-  var p = POP = { el, hex, dirty: false };
+  var p = POP = { el, hex: hex2, dirty: false };
   function paint() {
     area.style.setProperty("--hue", "hsl(" + hsv[0] + ",100%,50%)");
     ah.style.left = hsv[1] * 100 + "%";
@@ -9181,12 +9921,12 @@ function drawSel() {
 function handleAt(f) {
   var g = GEO;
   if (!g) return null;
-  var near = function(q, r) {
+  var near2 = function(q, r) {
     return Math.hypot((f.fx - q[0]) * f.bw, (f.fy - q[1]) * f.bh) <= r;
   };
-  if (near(g.rh, 9)) return "r";
-  for (var i = 0; i < 8; i++) if (near(g.pts[i], 9)) return "s" + i;
-  if (near(g.ctr, 10)) return "m";
+  if (near2(g.rh, 9)) return "r";
+  for (var i = 0; i < 8; i++) if (near2(g.pts[i], 9)) return "s" + i;
+  if (near2(g.ctr, 10)) return "m";
   return null;
 }
 var CURS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"];
@@ -9586,25 +10326,25 @@ function render() {
     closeAsr();
     return;
   }
-  var m = M(c.m), run = !!ASR.job, L = models(), cur = model(), fs = foreignScript();
+  var m = M(c.m), run2 = !!ASR.job, L = models(), cur = model(), fs = foreignScript();
   var title = S.asrTitle !== false, scr = !fs && !!S.asrScript;
   var row = function(k, v) {
     return '<div class="fg"><span>' + k + "</span>" + v + "</div>";
   };
-  var dis = run ? " disabled" : "", set = ASR.rng === "set", rg = range(c), sty = S.asrStyle === "sub" ? "sub" : "plus";
+  var dis = run2 ? " disabled" : "", set = ASR.rng === "set", rg = range(c), sty = S.asrStyle === "sub" ? "sub" : "plus";
   var tin = function(k, v, lab) {
     return '<span class="row" style="gap:6px"><input class="inp" data-in="asrRng" data-k="' + k + '" value="' + tc(v) + '" aria-label="' + lab + '" style="width:120px;font-variant-numeric:tabular-nums"' + dis + ">" + btn("再生ヘッド", "asrHead", k, "s") + "</span>";
   };
   var body = row("クリップ", "<span>" + h(m ? m.n : "") + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + "</span>") + row("範囲", '<span class="seg">' + [["all", "クリップ全体"], ["set", "指定"]].map(function(x) {
     return '<button class="b s' + ((set ? "set" : "all") === x[0] ? " on" : "") + '"' + A("asrMode", x[0]) + dis + ">" + x[1] + "</button>";
-  }).join("") + "</span>") + (set ? row("開始", tin("a", rg[0], "開始")) + row("終了", tin("b", rg[1], "終了")) : "") + row("モデル", L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? " disabled" : "") + ">" + L.map(function(x) {
+  }).join("") + "</span>") + (set ? row("開始", tin("a", rg[0], "開始")) + row("終了", tin("b", rg[1], "終了")) : "") + row("モデル", L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run2 ? " disabled" : "") + ">" + L.map(function(x) {
     return '<option value="' + x[0] + '"' + (x[0] === cur ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select>" : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn("環境設定", "asrPrefs", "", "s") + "</span>") + row("言語", '<select class="inp" data-in="asrLang" aria-label="言語"' + (run ? " disabled" : "") + ">" + LANGS.map(function(x) {
+  }).join("") + "</select>" : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn("環境設定", "asrPrefs", "", "s") + "</span>") + row("言語", '<select class="inp" data-in="asrLang" aria-label="言語"' + (run2 ? " disabled" : "") + ">" + LANGS.map(function(x) {
     return '<option value="' + x[0] + '"' + ((S.asrLang || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select>") + row("GPUを使用", '<label class="row"><input type="checkbox" data-in="asrGpu" aria-label="GPUを使用"' + (S.asrGpu !== false ? " checked" : "") + dis + "></label>") + row("出力", '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? " checked" : "") + dis + '>テロップ</label><label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? " checked" : "") + (run || fs ? " disabled" : "") + ">台本</label>" + (fs ? '<span class="mu">台本アプリの台本があります</span>' : "") + "</span>") + (title ? row("スタイル", '<select class="inp" data-in="asrStyle" aria-label="テロップのスタイル"' + dis + ">" + STYLES.map(function(x) {
+  }).join("") + "</select>") + row("GPUを使用", '<label class="row"><input type="checkbox" data-in="asrGpu" aria-label="GPUを使用"' + (S.asrGpu !== false ? " checked" : "") + dis + "></label>") + row("出力", '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? " checked" : "") + dis + '>テロップ</label><label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? " checked" : "") + (run2 || fs ? " disabled" : "") + ">台本</label>" + (fs ? '<span class="mu">台本アプリの台本があります</span>' : "") + "</span>") + (title ? row("スタイル", '<select class="inp" data-in="asrStyle" aria-label="テロップのスタイル"' + dis + ">" + STYLES.map(function(x) {
     return '<option value="' + x[0] + '"' + (sty === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select>") : "") + (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + "%</span></div>" : "");
-  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn("中止", "asrStop") : '<button class="b sec"' + A("asrClose") + '>キャンセル</button><button class="b pri"' + A("asrGo") + (cur && (title || scr) ? "" : " disabled") + ">文字にする</button>") + "</div></div>";
+  }).join("") + "</select>") : "") + (run2 ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + "%</span></div>" : "");
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run2 ? btn("中止", "asrStop") : '<button class="b sec"' + A("asrClose") + '>キャンセル</button><button class="b pri"' + A("asrGo") + (cur && (title || scr) ? "" : " disabled") + ">文字にする</button>") + "</div></div>";
   d.hidden = false;
 }
 function asrSet(k, v) {
@@ -11167,7 +11907,7 @@ function init$o() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.20.1（ブラウザ版）"], ["更新日時", "2026/12/05 20:53"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.20.1（ブラウザ版）"], ["更新日時", "2026/12/05 21:36"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -11627,7 +12367,7 @@ function renderPrefs() {
       return '<div class="krow"><span>' + h(m[1]) + "</span><span><kbd>" + h(m[0]) + "</kbd></span><span></span></div>";
     }).join("") + '<div class="row" style="justify-content:flex-end;margin-top:12px">' + btn("すべて初期設定に戻す", "kResetAll", "", "s") + "</div>";
   }
-  d.innerHTML = '<div class="dlg prefs" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">環境設定</h2>' + btn("閉じる", "dlgNo", "", "s") + '</div><div class="pbody"><nav class="pnav" aria-label="設定の分類">' + [["general", "一般"], ["timeline", "タイムライン"], ["keys", "ショートカット"]].concat(window.MatsukoHost && window.MatsukoHost.desktop ? [["ai", "AI 機能"]] : []).map(function(x) {
+  d.innerHTML = '<div class="dlg prefs" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">環境設定</h2>' + btn("閉じる", "dlgNo", "", "s") + '</div><div class="pbody"><nav class="pnav" aria-label="設定の分類">' + [["general", "一般"], ["timeline", "タイムライン"], ["keys", "ショートカット"]].concat(aiHost() ? [["ai", "AI 機能"]] : []).map(function(x) {
     return "<button" + (t === x[0] ? ' aria-current="true"' : "") + A("ptab", x[0]) + ">" + x[1] + "</button>";
   }).join("") + '</nav><div class="pcont">' + body + "</div></div></div>";
   d.hidden = false;
@@ -12145,10 +12885,10 @@ function hotEdit(el) {
   inp.focus();
   inp.select();
   var done = false;
-  function fin(ok) {
+  function fin(ok2) {
     if (done) return;
     done = true;
-    if (ok && inp.value !== "" && +inp.value !== propVal(c, key)) {
+    if (ok2 && inp.value !== "" && +inp.value !== propVal(c, key)) {
       mark();
       setProp(cid, key, parseFloat(inp.value));
     }
@@ -12454,11 +13194,11 @@ function init$k() {
     } else if (S.etab === "trans") left = '<div class="scroll" style="padding:14px">' + transGallery() + "</div>";
     else if (S.etab === "shape") left = '<div class="scroll" style="padding:14px">' + shapeGallery() + "</div>";
     else {
-      var cat = function(id, name, body) {
+      var cat2 = function(id, name, body) {
         var closed = !!(S.tcatClosed || {})[id];
         return "<button" + A("tcat", id) + ' aria-expanded="' + !closed + '" style="width:100%;height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">' + (closed ? TRI.rr : TRI.d) + "<span>" + h(name) + "</span></button>" + (closed ? "" : '<div style="padding:14px">' + body + "</div>");
       };
-      left = '<div class="scroll">' + cat("std", "標準テキストスタイル", styleGallery()) + cat("mine", "マイテンプレート", myGallery()) + "</div>";
+      left = '<div class="scroll">' + cat2("std", "標準テキストスタイル", styleGallery()) + cat2("mine", "マイテンプレート", myGallery()) + "</div>";
     }
     var tools = [["select", "選択", keyOf("tSel")], ["split", "分割", keyOf("tSplit")], ["trash", "削除", ""], ["hand", "ハンド", keyOf("tHand")], ["text", "文字", ""]], ins = inspector(), rngOn = P.pin != null || P.pout != null;
     return '<div class="pn l" style="width:' + pw("editL") + 'px">' + splitter("editL", "l") + ph("素材") + tabs([["assets", "アセット"], ["text", "テロップ"], ["shape", "図形"], ["trans", "トランジション"]], S.etab === "text" || S.etab === "trans" || S.etab === "shape" ? S.etab : "assets", "etab", "素材の種類") + left + '</div><div class="pc" style="background:var(--bg0)"><div ' + pvh("editP", 280) + ';flex:none;display:flex;flex-direction:column;background:var(--bg1)">' + ph("プレビュー", '<span class="x">全長 ' + mmss(progDur()) + "</span>") + '<div class="mon" style="flex:1;min-height:0"><canvas data-prog ' + canvasAttrs() + " " + pvh("editP", 203) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + vsplitter("editP") + '</div><div class="tp" style="height:34px;border-bottom:0;padding:0 12px"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("inPt", "イン点を設定（I キー）", "pin") + ibtn("outPt", "アウト点を設定（O キー）", "pout") + '<span class="vsep"></span>' + ibtn("prevCut", "前の編集点へ（↑）", "prev") + ibtn("back", "1フレーム戻る（←）", "fb") + playBtn(E.playing) + ibtn("fwd", "1フレーム進む（→）", "ff") + ibtn("nextCut", "次の編集点へ（↓）", "next") + '<span class="vsep"></span>' + ibtn("split", "再生ヘッドで分割（S キー）", "split") + '</span><span class="end row" style="justify-content:flex-end;gap:6px"><button class="b s" style="height:24px;padding:0 8px;border:0;background:none;color:var(--mu)" title="プレビューの画質"' + A("psOpen") + ">" + pqLabel() + "</button>" + ibtn("full", "全画面", "todo") + '</span></div></div><div style="flex:1;min-height:0;display:flex"><div style="width:44px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;background:var(--bg1);border-right:1px solid var(--ln)">' + tools.map(function(t) {
@@ -12872,8 +13612,8 @@ function saveP() {
     var o = JSON.parse(JSON.stringify(P, function(k, v) {
       return k === "url" || k === "loading" ? void 0 : v;
     }));
-    IDB.put("kv", "project", o).then(function(ok) {
-      if (ok) {
+    IDB.put("kv", "project", o).then(function(ok2) {
+      if (ok2) {
         S.savedAt = hm();
         var e = document.querySelector("[data-saved]");
         if (e) e.textContent = "● 自動保存済み " + S.savedAt;
@@ -12948,13 +13688,14 @@ function init$h() {
     open: function() {
       return new Promise(function(res) {
         try {
-          var r = indexedDB.open("matsuko-editor", 2);
+          var r = indexedDB.open("matsuko-editor", 3);
           r.onupgradeneeded = function() {
             var db = r.result, has = function(n) {
               return db.objectStoreNames.contains(n);
             };
             if (!has("files")) db.createObjectStore("files");
             if (!has("kv")) db.createObjectStore("kv");
+            if (!has("ai")) db.createObjectStore("ai");
             if (!has("history")) db.createObjectStore("history", { keyPath: "id", autoIncrement: true });
           };
           r.onsuccess = function() {
@@ -13266,9 +14007,9 @@ function toast(m) {
     t.hidden = true;
   }, 2600);
 }
-function ask(title, msg, ok, fn) {
+function ask(title, msg, ok2, fn) {
   var d = document.getElementById("dlg");
-  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">' + h(title) + "</h2><p>" + h(msg) + '</p><div class="row" style="gap:8px;justify-content:flex-end">' + btn("キャンセル", "dlgNo", "", "sec") + btn(ok, "dlgOk", "", "pri") + "</div></div>";
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h2 id="dlgT">' + h(title) + "</h2><p>" + h(msg) + '</p><div class="row" style="gap:8px;justify-content:flex-end">' + btn("キャンセル", "dlgNo", "", "sec") + btn(ok2, "dlgOk", "", "pri") + "</div></div>";
   d.hidden = false;
   ask.fn = fn;
   d.querySelector('[data-a="dlgOk"]').focus();
@@ -13843,8 +14584,8 @@ function init$f() {
     addEventListener("pagehide", function() {
       saveNow();
     });
-  } else queryLocalFontsIfGranted().then(function(ok) {
-    if (ok && S.page === "edit") draw();
+  } else queryLocalFontsIfGranted().then(function(ok2) {
+    if (ok2 && S.page === "edit") draw();
   });
 }
 function packProject(asNew) {
@@ -14069,14 +14810,14 @@ function elFor(c, m, audio) {
   e._audio = audio;
   if (!audio) {
     e.muted = true;
-    var ok = function() {
+    var ok2 = function() {
       if (!E.playing) E.idle.fresh = (E.idle.fresh || 0) + 1;
       if (!E.playing && e.readyState >= 2 && e.videoWidth && E.els[c.id] === e) keepFrame(c.id, e, e.videoWidth, e.videoHeight);
       seekNext(e);
       idleRedraw();
     };
-    e.addEventListener("seeked", ok);
-    e.addEventListener("loadeddata", ok);
+    e.addEventListener("seeked", ok2);
+    e.addEventListener("loadeddata", ok2);
   } else route(e);
   e.addEventListener("error", function() {
     playErr(m, e);
@@ -14212,7 +14953,7 @@ function driftFix(e, lt, master) {
   }
 }
 function sync$1(t, play) {
-  var want = {}, near = [];
+  var want = {}, near2 = [];
   P.clips.forEach(function(c) {
     if (c.type !== "media") return;
     var m = M(c.m), tr = T(c.tr);
@@ -14221,9 +14962,9 @@ function sync$1(t, play) {
     if (a ? !audible(tr) : m.k !== "映像" || tr.hide) return;
     if (t >= s - 1e-6 && t < e) want[c.id] = { c, m, a, lt: c.in + (t - s) };
     else if (s > t && s - t < 1.5) want[c.id] = { c, m, a, lt: c.in, pre: 1 };
-    else if (!play && !a && (s > t && s - t < 20 || e <= t && t - e < 20)) near.push({ c, m, a, lt: s > t ? c.in : Math.max(c.in, c.in + (e - s) - 0.05), pre: 1, d: s > t ? s - t : t - e });
+    else if (!play && !a && (s > t && s - t < 20 || e <= t && t - e < 20)) near2.push({ c, m, a, lt: s > t ? c.in : Math.max(c.in, c.in + (e - s) - 0.05), pre: 1, d: s > t ? s - t : t - e });
   });
-  near.sort(function(x, y) {
+  near2.sort(function(x, y) {
     return x.d - y.d;
   }).slice(0, 4).forEach(function(w) {
     want[w.c.id] = w;
@@ -16765,7 +17506,7 @@ function pdMarks() {
     x.classList.remove("dragl", "dragr");
   });
 }
-function pdEnd(e, ok) {
+function pdEnd(e, ok2) {
   var d = PD;
   PD = null;
   if (!d || !d.on) return;
@@ -16784,16 +17525,16 @@ function pdEnd(e, ok) {
   [].forEach.call(document.querySelectorAll(".bin.dropon"), function(x) {
     x.classList.remove("dropon");
   });
-  if (ok && d.kind === "tobin") {
+  if (ok2 && d.kind === "tobin") {
     var bt = pdUnder(e, "[data-binid]");
     if (bt) moveToBin(d.id, bt.dataset.binid);
-  } else if (ok && d.kind === "cut") {
+  } else if (ok2 && d.kind === "cut") {
     var t = pdUnder(e, "[data-rc]");
     if (t && t.dataset.rc !== d.id) {
       var rc = t.getBoundingClientRect();
       reorderV1(d.id, t.dataset.rc, e.clientX > rc.left + rc.width / 2);
     }
-  } else if (ok && pdUnder(e, "[data-body]")) {
+  } else if (ok2 && pdUnder(e, "[data-body]")) {
     if (d.kind === "title") dropTitle(e, d.id);
     else if (d.kind === "mytpl") dropMyTpl(e, d.id);
     else if (d.kind === "shape") dropShape(e, d.id);
@@ -17468,8 +18209,8 @@ function init$5() {
     });
     watchPackageProgress();
     watchClose();
-  } else IDB.open().then(function(ok) {
-    if (!ok) return;
+  } else IDB.open().then(function(ok2) {
+    if (!ok2) return;
     return IDB.get("kv", "project").then(function(o) {
       if (!o || !o.media) return;
       return Promise.all(o.media.map(function(m) {
@@ -17536,8 +18277,8 @@ function openPlayer(id, key) {
   stopAll();
   if (HOST && HOST.player) {
     if (key && LAST === id) {
-      HOST.player.toggle().then(function(ok) {
-        if (!ok) {
+      HOST.player.toggle().then(function(ok2) {
+        if (!ok2) {
           LAST = null;
           openPlayer(id);
         }

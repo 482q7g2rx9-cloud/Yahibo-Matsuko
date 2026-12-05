@@ -34,7 +34,7 @@ import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, TR_FX, detModel, detModels, STAMP_PARTS, isVideoClip, trShape } from '../tracking';
 import { wheelPx, wheelZoom } from '../wheel';
-import { FACE, FACE_MODES, SEG, SEG_MODES } from '../segment';
+import { FACE, FACE_MODES, SEG, SEG_MODES, aiSrcOk, faceReady, segReady } from '../segment';
 
 var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
 /* 行の名前：重ねたエフェクトの値（「重ねた鍵/値の鍵」）にも名前を付ける */
@@ -84,8 +84,8 @@ export function canFx(c, id) {
   if (id.indexOf('st:') === 0) return pic || tit;
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
   if (id === 'chroma' || id === 'icomp') return pic;
-  if (id === 'seg') { var sm = c.type === 'media' && M(c.m); return !!(HOST && HOST.seg) && !!sm && (sm.k === '映像' || sm.k === '画像') && !!sm.path; }
-  if (id === 'face') { var fm = c.type === 'media' && M(c.m); return !!(HOST && HOST.face) && !!fm && (fm.k === '映像' || fm.k === '画像') && !!fm.path; }
+  if (id === 'seg') { var sm = c.type === 'media' && M(c.m); return segReady() && !!sm && (sm.k === '映像' || sm.k === '画像') && aiSrcOk(sm); }
+  if (id === 'face') { var fm = c.type === 'media' && M(c.m); return faceReady() && !!fm && (fm.k === '映像' || fm.k === '画像') && aiSrcOk(fm); }
   if (id.indexOf('tr:') === 0) return !!(HOST && HOST.track) && isVideoClip(c);
   if (id === 'glow' || id === 'flash' || id === 'dclip' || id === 'sharp' || id === 'mono' || id === 'fade') return pic || tit;
   if (id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop') return pic || tit;
@@ -172,7 +172,7 @@ function kfBar(c) {
     btn('すべて外す', 'kfClear', '', 's', 'このプロパティのキーフレームをすべて外す') + '</div>';
 }
 
-/* 人物の切り抜き（デスクトップ版・映像のクリップ）：マスクを作り、掛け方を選ぶ */
+/* 人物の切り抜き（映像・画像のクリップ）：マスクを作り、掛け方を選ぶ */
 function segForm(c) {
   var run = SEG.job && SEG.job.cid === c.id, has = !!(c.sg && c.sg.f), mode = dv(c, 'sgM') || 'blur', ok = aiHas('hseg');
   return '<div class="fg"><span>マスク</span><span class="row" style="gap:8px;min-width:0">' +
@@ -185,7 +185,7 @@ function segForm(c) {
     '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? ' checked' : '') + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
 }
 
-/* 顔を隠す（デスクトップ版）：顔を探し、全員か選んだ顔に掛ける。顔の番号はプレビューの枠と同じ */
+/* 顔を隠す：顔を探し、全員か選んだ顔に掛ける。顔の番号はプレビューの枠と同じ */
 function faceForm(c) {
   var run = FACE.job && FACE.job.cid === c.id, has = !!(c.fc && c.fc.j), mode = dv(c, 'fcM') || 'mosaic', ok = aiHas('yunet'), L = has ? c.fc.faces || [] : [], sel = c.fcSel || [], ft = c.fcT === 'sel' ? 'sel' : 'all';
   return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' +

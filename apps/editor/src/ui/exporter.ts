@@ -20,6 +20,7 @@ import { decoImages, needsOrder } from './deco';
 import { colorOf } from '../core/color';
 import { srcDims } from './tracking';
 import { animDur, hasTitleAnim } from './titleAnim';
+import { maskPreload, maskUnpin } from './segment';
 
 /* ================================================================
    書き出し（canvas と Web Audio をそのまま録画する。実時間かかる）
@@ -36,6 +37,11 @@ export function xBits(){return {v:S.x.audio?0:num(S.x.br)*1e6,a:num(S.x.au)*1e3}
 export var X; /* 実行中の書き出し */
 export function xNext(){if(X&&X.run)return;var j=S.queue.filter(function(q){return q.st==='wait';})[0];if(j)xStart(j);}
 export function xStart(j){if(HOST)return deskStart(j);if(!P.clips.length){j.st='err';j.msg='タイムラインが空です';draw();return;}
+  /* 人物の切り抜き・顔を隠すのマスクを、先に読んでおく */
+  var pre=maskPreload(j.set.from||0,j.set.to!=null?j.set.to:progDur());
+  if(pre){j.st='run';j.p=0;X={j:j,run:true,prep:true,paused:false};draw();pre.then(function(){if(!X||X.j!==j)return;if(X.cancel){maskUnpin();X=null;j.st='err';j.msg='中止しました';draw();xNext();return;}X=null;xStartWeb(j);});return;}
+  xStartWeb(j);}
+function xStartWeb(j){
   audioInit();if(!E.ctx){j.st='err';j.msg='このブラウザでは音声を扱えません';draw();return;}
   if(E.ctx.state==='suspended')E.ctx.resume();stopAll();
   var set=j.set,cv=null,cx=null,tracks=[],dest=E.ctx.createMediaStreamDestination();E.master.connect(dest);
@@ -44,7 +50,7 @@ export function xStart(j){if(HOST)return deskStart(j);if(!P.clips.length){j.st='
   tracks=tracks.concat(dest.stream.getAudioTracks());
   var rec;try{rec=new MediaRecorder(new MediaStream(tracks),{mimeType:set.mime,videoBitsPerSecond:set.v||undefined,audioBitsPerSecond:set.a});}catch(e){E.master.disconnect(dest);j.st='err';j.msg='この形式では書き出せません';draw();return;}
   var chunks=[];rec.ondataavailable=function(ev){if(ev.data&&ev.data.size)chunks.push(ev.data);};
-  rec.onstop=function(){E.master.disconnect(dest);E.mon.gain.value=1;if(X.cancel){j.st='err';j.msg='中止しました';}else{j.blob=new Blob(chunks,{type:set.mime.split(';')[0]});j.url=URL.createObjectURL(j.blob);j.st='done';j.at=hm();j.size=j.blob.size;toast('「'+j.n+'」の書き出しが終わりました');}
+  rec.onstop=function(){maskUnpin();E.master.disconnect(dest);E.mon.gain.value=1;if(X.cancel){j.st='err';j.msg='中止しました';}else{j.blob=new Blob(chunks,{type:set.mime.split(';')[0]});j.url=URL.createObjectURL(j.blob);j.st='done';j.at=hm();j.size=j.blob.size;toast('「'+j.n+'」の書き出しが終わりました');}
     X=null;sync(S.t.edit,false);draw();xNext();};
   E.mon.gain.value=0;clearTops();j.st='run';j.p=0;X={j:j,run:true,rec:rec,cv:cv,cx:cx,t:set.from||0,from:set.from||0,dur:set.to!=null?set.to:progDur(),paused:false};S.xplay=null;
   sync(X.t,false);draw();
@@ -54,8 +60,8 @@ export function xTick(){var x=X;if(!x)return;var now=performance.now();if(x.paus
   sync(x.t,true);if(x.cx)drawFrame(x.cx,x.cv.width,x.cv.height,x.t);x.j.p=(x.t-x.from)/Math.max(0.01,x.dur-x.from)*100;
   S.t.edit=x.t;[].forEach.call(document.querySelectorAll('canvas[data-prog]'),function(c){if(x.cv)c.getContext('2d').drawImage(x.cv,0,0,c.width,c.height);else drawFrame(c.getContext('2d'),c.width,c.height,x.t);});heads();
   var f=document.querySelector('[data-q="'+x.j.id+'"]'),tx=document.querySelector('[data-qt="'+x.j.id+'"]');if(f)f.style.width=x.j.p+'%';if(tx)tx.textContent=Math.round(x.j.p)+'%　残り約'+mmss(x.dur-x.t);}
-export function xPause(){if(!X)return;X.paused=!X.paused;if(X.paused){X.rec.pause();sync(X.t,false);X.j.st='pause';}else{X.rec.resume();X.j.st='run';}draw();}
-export function xCancel(){if(!X)return;if(X.desk){HOST.export.cancel(X.j.id);return;}X.cancel=true;clearInterval(X.iv);X.run=false;sync(X.t,false);try{X.rec.stop();}catch(e){}}
+export function xPause(){if(!X||X.prep)return;X.paused=!X.paused;if(X.paused){X.rec.pause();sync(X.t,false);X.j.st='pause';}else{X.rec.resume();X.j.st='run';}draw();}
+export function xCancel(){if(!X)return;if(X.desk){HOST.export.cancel(X.j.id);return;}X.cancel=true;if(X.prep)return;clearInterval(X.iv);X.run=false;sync(X.t,false);try{X.rec.stop();}catch(e){}}
 /* ---------- デスクトップ版：FFmpeg で書き出す（Rust の matsuko-core が組み立てる） ----------
    保存先は、キューに入れるときに選ぶ。一時停止はできない（中止して、やり直す） */
 export function deskEnqueue(j,run){var ext=j.n.match(/\.([a-z0-9]+)$/i)[1];
