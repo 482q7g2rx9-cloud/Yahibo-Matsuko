@@ -36,6 +36,62 @@ fn command(exe: &Path) -> Command {
 }
 
 /// FFmpeg を1回動かす。`each` は -progress の1行ごとに呼ぶ
+/// これより長い -filter_complex はファイルにする
+const LONG_FILTER: usize = 4000;
+
+/// FFmpeg の大きい版の番号（"ffmpeg version 7.1.1 ..." の 7。読めなければ 0）。1 回だけ調べる
+fn ffmpeg_major(exe: &Path) -> u32 {
+    static V: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, u32>>,
+    > = std::sync::OnceLock::new();
+    let m = V.get_or_init(Default::default);
+    if let Some(v) = m.lock().unwrap().get(exe) {
+        return *v;
+    }
+    let v = command(exe)
+        .arg("-version")
+        .output()
+        .ok()
+        .and_then(|o| {
+            let t = String::from_utf8_lossy(&o.stdout).to_string();
+            let rest = t
+                .split("version ")
+                .nth(1)?
+                .trim_start_matches('n')
+                .to_string();
+            rest.split(|c: char| !c.is_ascii_digit())
+                .next()?
+                .parse::<u32>()
+                .ok()
+        })
+        .unwrap_or(0);
+    m.lock().unwrap().insert(exe.to_path_buf(), v);
+    v
+}
+
+/// -filter_complex の中身が長ければ、作業用フォルダーのファイルに書き、ファイルで渡す形にする
+/// （FFmpeg 7 からは「-/filter_complex ファイル」、それより前は「-filter_complex_script ファイル」）
+pub fn filter_to_file(exe: &Path, work: &Path, args: &[String]) -> Result<Vec<String>, String> {
+    let Some(i) = args.iter().position(|a| a == "-filter_complex") else {
+        return Ok(args.to_vec());
+    };
+    let Some(f) = args.get(i + 1).filter(|f| f.len() > LONG_FILTER) else {
+        return Ok(args.to_vec());
+    };
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let name = format!("filter{:05}.txt", N.fetch_add(1, Ordering::Relaxed));
+    std::fs::write(work.join(&name), f)
+        .map_err(|e| format!("フィルターのファイルを書けませんでした：{e}"))?;
+    let mut v = args.to_vec();
+    if ffmpeg_major(exe) >= 7 {
+        v[i] = "-/filter_complex".into();
+    } else {
+        v[i] = "-filter_complex_script".into();
+    }
+    v[i + 1] = name;
+    Ok(v)
+}
+
 fn run_one(
     exe: &Path,
     work: &Path,
@@ -43,10 +99,12 @@ fn run_one(
     cancel: &AtomicBool,
     mut each: impl FnMut(&str),
 ) -> Result<(), String> {
+    // 長いフィルターはファイルに書いて渡す（Windows はコマンドの長さが 32767 文字まで。キーフレームの式で超えることがある）
+    let args = filter_to_file(exe, work, args)?;
     // 作業用フォルダーで動かす（色補正の LUT を名前だけで指定するため）
     let mut child = command(exe)
         .current_dir(work)
-        .args(args)
+        .args(&args)
         .spawn()
         .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
     let mut err = child.stderr.take();

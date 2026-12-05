@@ -2600,3 +2600,117 @@ fn shaped_adjustment_range() {
     assert!(!flat(&t, 320 + 120, 180), "回した四角の外");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// キーフレームが多くてフィルターが長いとき（Windows のコマンドの長さの上限を超える）も書き出せる：フィルターはファイルで渡す
+#[test]
+fn long_filter_goes_through_a_file() {
+    let Some(ffmpeg) = tool("ffmpeg") else { return };
+    let dir = std::env::temp_dir().join(format!("matsuko-export-{}-long", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("a.png");
+    ff(
+        &ffmpeg,
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x180",
+            "-frames:v",
+            "1",
+            &img.to_string_lossy(),
+        ],
+    );
+    // 2 秒に 1200 個の位置のキーフレーム（ジグザグ）
+    let kf: Vec<matsuko_core::keyframes::Kf> = (0..1200)
+        .map(|i| matsuko_core::keyframes::Kf {
+            t: i as f64 * 0.0016,
+            v: if i % 2 == 0 { -10.0 } else { 10.0 },
+            e: None,
+        })
+        .collect();
+    let project = Project {
+        v: 2,
+        media: vec![Media {
+            id: "a".into(),
+            n: "a".into(),
+            k: "画像".into(),
+            file: 1,
+            path: Some(img.to_string_lossy().into_owned()),
+            ..Default::default()
+        }],
+        tracks: vec![Track {
+            id: "V1".into(),
+            kind: TrackKind::Video,
+            h: 40.0,
+            ..Default::default()
+        }],
+        clips: vec![Clip {
+            id: "c".into(),
+            tr: "V1".into(),
+            kind: ClipType::Media,
+            m: Some("a".into()),
+            src_out: 2.0,
+            scale: Some(50.0),
+            kf: Some([("x".to_string(), kf)].into_iter().collect()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // 組み立てたフィルターが本当に長いこと
+    let pl = matsuko_core::export::plan(
+        &project,
+        &[],
+        &settings(0.0, 2.0),
+        &dir.join("w"),
+        &dir.join("o.mp4"),
+        "libx264",
+    )
+    .unwrap();
+    let longest = pl
+        .steps
+        .iter()
+        .filter_map(|s| match s {
+            matsuko_core::export::Step::Video { args, .. } => args.iter().map(|a| a.len()).max(),
+            _ => None,
+        })
+        .max()
+        .unwrap();
+    assert!(longest > 4_000, "フィルターの長さ {longest}");
+    // 長いフィルターはファイルで渡す形になる（FFmpeg 7 からは -/filter_complex、それより前は -filter_complex_script）
+    let args = pl
+        .steps
+        .iter()
+        .find_map(|s| match s {
+            matsuko_core::export::Step::Video { args, .. }
+                if args.iter().any(|a| a.len() > 4_000) =>
+            {
+                Some(args.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    std::fs::create_dir_all(dir.join("w")).unwrap();
+    let v = matsuko_core::run::filter_to_file(&ffmpeg, &dir.join("w"), &args).unwrap();
+    let i = v
+        .iter()
+        .position(|a| a == "-/filter_complex" || a == "-filter_complex_script")
+        .expect("ファイルで渡す");
+    assert!(dir.join("w").join(&v[i + 1]).is_file() && v.iter().all(|a| a.len() < 4_000));
+    let out = dir.join("long.mp4");
+    let encs: Vec<String> = ["libopenh264", "libx264"].map(String::from).to_vec();
+    export(
+        &ffmpeg,
+        &project,
+        &[],
+        &settings(0.0, 2.0),
+        &dir.join("w"),
+        &out,
+        &encs,
+        &AtomicBool::new(false),
+        |_| {},
+    )
+    .unwrap();
+    assert!(out.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
