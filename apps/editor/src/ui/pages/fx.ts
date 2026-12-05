@@ -25,10 +25,11 @@ import { FX_KF, fxKfKeys, kfName } from '../fxkf';
 import { KF_EPS, KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { blendRow, colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm, titleBgForm } from './edit';
+import { blendRow, colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm, titleBgForm, inspectorSecs, motionForm, titleMotion } from './edit';
 import { R } from './media';
 import { fxApplySel } from '../colorUI';
 import { multiTitles } from '../fanout';
+import { isShape } from '../shapes';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
@@ -243,6 +244,7 @@ export function refreshKfSplit() {
   if (S.page !== 'fx' || tlMode() !== 'split' || KFR) return;
   KFR = requestAnimationFrame(function () { KFR = 0; var el = document.querySelector('.kfnoru [data-fxtl]'); if (el) el.outerHTML = kfTimeline(fxClip()); });
 }
+export function fxTlMode() { return tlMode(); }
 function tlMode() { return S.fxTl === 'tl' || S.fxTl === 'split' ? S.fxTl : 'kf'; }
 function tlModeBtns() {
   /* 素材の一覧の表示切り替え（リスト・グリッド）と同じ、枠でまとめたボタン */
@@ -322,13 +324,19 @@ function unitSec(c, key, drag) {
 function controls(c) {
   if (!c) return '<div class="mu" style="padding:16px">再生ヘッドの位置にクリップがありません</div>';
   var m = c.m && M(c.m), pic = c.type === 'media' && m && (m.k === '映像' || m.k === '画像'), out = '';
+  /* インスペクタの項目（クリップ・テロップの文字・図形・音量・台本行・クリップの色など）。ここで別に出すもの（モーション・アニメーション・背景・範囲・色補正・開始トランジション）は除く */
+  var skip = { motion: 1, tanim: 1, tbg: 1, mask: 1, color: 1 }, ins = inspectorSecs(c), insTop = '', insEnd = '';
+  if (c.type !== 'trans') skip.trans = 1;
+  ins.forEach(function (q) { if (skip[q.key]) return; if (q.key === 'clip' || q.key === 'shape' || q.key === 'trans') insTop += q.html; else insEnd += q.html; });
+  /* 複数を選んでいるとき（テロップ以外）は、インスペクタと同じまとめだけ */
+  if (S.sel.length > 1 && !multiTitles() && !(S.sel.length === 2 && C(S.sel[0]) && C(S.sel[0]).link && C(S.sel[0]).link === (C(S.sel[1]) || {}).link)) return insTop + insEnd;
+  out += insTop;
   /* トラッキング：左の一覧から付けたもの（trM）か、追跡の結果があるときだけ。× で外す（結果も消す） */
   if (HOST && HOST.track && isVideoClip(c) && (c.trM || c.track)) out += fsec('track', 'トラッキング', null, trackForm(c), 1).replace('</button>', '</button><button class="ib fxx" aria-label="トラッキングを外す" title="外す"' + A('trOff', c.id) + '>' + ic('close', 12) + '</button>');
   if (c.type === 'adj') out += fsec('mask', '範囲', null, maskForm(c), 1);
   if (c.type === 'title' && c.st !== 'credit') out += fsec('tanim', 'アニメーション', null, titleAnimForm(c), 1);
   if (c.type === 'title' && c.st !== 'credit' && c.st !== 'shape') out += fsec('tbg', '背景', null, titleBgForm(c), 1);
-  if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') + blendRow(c) +
-    '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
+  if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, c.type === 'title' && !isShape(c) ? titleMotion(c) : motionForm(c), 1);
   var tit = c.type === 'title' && c.st !== 'credit';
   if (pic || tit || c.type === 'adj') {
     /* 付けているエフェクトだけ、掛ける順に出す（見出しをドラッグして順を変える。× で外す） */
@@ -337,6 +345,9 @@ function controls(c) {
   }
   var tq = c.type === 'media' && trPairs().filter(function (q) { return q.b === c; })[0];
   if (tq) out += fsec('tin', '開始トランジション', null, tq ? '<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">' + TRANSITIONS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === tq.k ? ' selected' : '') + '>' + h(x.name) + '</option>'; }).join('') + '</select></div>' + numRow('長さ', c, 'xd') + '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('外す', 'trDel', c.id, 's') + '</div>' : '<div class="mu" style="padding:6px 0">なし</div>', 1);
+  /* 色補正を付けていない映像・画像も、インスペクタと同じく色補正を変えられるように */
+  if (pic && !hasColor(c)) out += fsec('color', '色補正', null, colorForm(c), 1);
+  out += insEnd;
   return out;
 }
 

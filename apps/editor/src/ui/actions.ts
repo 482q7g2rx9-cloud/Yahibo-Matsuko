@@ -23,7 +23,7 @@ import { addTitle, addToTimeline, addTrack, carve, closeRange, copySel, delClips
 import { X, deskEnqueue, exportFrame, presetX, saveJob, xCancel, xPause, xStart } from './exporter';
 import { PROPS, detectSilence, drawTL, keepSegs, propVal, saveAview, selTimed, selTitle, setProp, toggleInspector } from './pages/edit';
 import { newJob } from './pages/export';
-import { fxZoom } from './pages/fx';
+import { fxTlMode, fxZoom } from './pages/fx';
 import { styleSelection, unstyleSelection } from './canvasEdit';
 import { instValue } from './fxkf';
 import { applyTemplate, createTemplate, deleteTemplate, nameDlg, renameTemplate } from './myTemplates';
@@ -76,13 +76,13 @@ ACT={
     mark();grp.forEach(function(g){rm(g);});closeRange('V1',t0,t0+cLen(p));insertSegs(m,m.k==='画像'?[[a,b]]:keepSegs(m,a,b),t0);changed();toast('カットを上書きしました');},
   detect:function(){var m=M(S.src);if(!m)return;var r=detectSilence(m);if(!r)return toast(m.sample?'見本の素材では検出できません':'この素材は音声の波形がないため検出できません');mark();m.marks=r;saveP();draw();toast(r.length?'無音を '+r.length+'件見つけました。削除する部分を選んでください':'無音は見つかりませんでした（音量や長さの設定を変えてみてください）');},
   smk:function(v){var m=M(S.src);if(!m||!m.marks)return;mark();m.marks[+v].done=!m.marks[+v].done;saveP();draw();},
-  pin:function(){if(S.page!=='edit')return;mark();P.pin=S.t.edit;if(P.pout!=null&&P.pout<=P.pin)P.pout=null;saveP();draw();toast('イン点を '+tc(P.pin)+' にしました');},
-  pout:function(){if(S.page!=='edit')return;mark();P.pout=S.t.edit;if(P.pin!=null&&P.pin>=P.pout)P.pin=null;saveP();draw();toast('アウト点を '+tc(P.pout)+' にしました');},
+  pin:function(){if(S.page!=='edit'&&S.page!=='fx')return;mark();P.pin=S.t.edit;if(P.pout!=null&&P.pout<=P.pin)P.pout=null;saveP();draw();toast('イン点を '+tc(P.pin)+' にしました');},
+  pout:function(){if(S.page!=='edit'&&S.page!=='fx')return;mark();P.pout=S.t.edit;if(P.pin!=null&&P.pin>=P.pout)P.pin=null;saveP();draw();toast('アウト点を '+tc(P.pout)+' にしました');},
   pclear:function(){mark();P.pin=P.pout=null;saveP();draw();toast('書き出し範囲を消去しました');},
   addTitle:function(v){addTitle(v||'center',S.t.edit);},
   tToHead:function(){var c=selTimed();if(!c)return;mark();c.start=S.t.edit;carve(c.tr,c.start,cEnd(c),(function(){var o={};o[c.id]=1;return o;})());changed();},
   delSel:function(){delClips(S.sel.slice(),false);},rdel:function(){delClips(S.sel.slice(),true);},
-  split:function(){if(S.page!=='edit')go('edit');var ids=S.sel.filter(function(id){var c=C(id);return c&&S.t.edit>c.start&&S.t.edit<cEnd(c);});splitAt(S.t.edit,ids);},
+  split:function(){if(S.page!=='edit'&&S.page!=='fx')go('edit');var ids=S.sel.filter(function(id){var c=C(id);return c&&S.t.edit>c.start&&S.t.edit<cEnd(c);});splitAt(S.t.edit,ids);},
   /* エフェクトページでキーフレームを選んでいるときは、キーフレームのコピー・切り取り・貼り付け */
   copy:function(){if(kfCopySel())return;if(copySel())toast('コピーしました');},cut2:function(){if(kfCopySel(true))return;if(copySel())delClips(S.sel.slice(),false);},paste:function(){if(kfPaste())return;pasteAt(S.t.edit,null,S.tgtTrack);},
   /* 右クリックした所（トラックと時刻）に貼り付ける */
@@ -93,7 +93,7 @@ ACT={
   /* クリップの色：選んでいるクリップ（リンクしたものも）に。-1 で元の色 */
   clipClr:function(v){var n=+v,L=S.sel.map(C).filter(Boolean);if(!L.length)return;mark();L.forEach(function(c){if(n<0)delete c.clr;else c.clr=n;});changed();},
   thUp:function(){trackH(12);},thDn:function(){trackH(-12);},
-  zin:function(){if(S.page==='fx')return fxZoom(1.5);zoomTo((S.pps||10)*1.5);},zout:function(){if(S.page==='fx')return fxZoom(1/1.5);zoomTo((S.pps||10)/1.5);},zfit:function(){if(S.page==='fx'){S.fxv={z:1,o:0};return draw();}fitZoom();drawTL();},
+  zin:function(){if(S.page==='fx'&&fxTlMode()==='kf')return fxZoom(1.5);zoomTo((S.pps||10)*1.5);},zout:function(){if(S.page==='fx'&&fxTlMode()==='kf')return fxZoom(1/1.5);zoomTo((S.pps||10)/1.5);},zfit:function(){if(S.page==='fx'&&fxTlMode()==='kf'){S.fxv={z:1,o:0};return draw();}fitZoom();drawTL();},
   addTrk:function(){var b=document.querySelector('[data-a="addTrk"]'),r=b?b.getBoundingClientRect():{left:300,bottom:300};openCx(r.left,r.bottom,[['映像トラックを追加','addV'],['音声トラックを追加','addA']]);},
   addV:function(){mark();var t=addTrack('v');changed();toast(t.id+' を追加しました');},addA:function(){mark();var t=addTrack('a');changed();toast(t.id+' を追加しました');},
   delTrk:function(){if(S.cxTrack)delTrack(S.cxTrack);},

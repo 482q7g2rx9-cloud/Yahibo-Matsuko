@@ -216,6 +216,9 @@ export function selTitle(){var c=primary();return c&&c.type==='title'?c:null;}
 /** 開始・長さを数で決めるもの（テロップ・トランジションのオブジェクト） */
 export function selTimed(){var c=primary();return c&&(c.type==='title'||c.type==='trans')?c:null;}
 /* インスペクタ：いちばん下に「クリップの色」 */
+/** インスペクタの欄を、鍵ごとに分けて返す（エフェクトコントロールでも同じ項目を編集できるように）。c が選んでいるものでなければ、c を選んだときの欄 */
+export function inspectorSecs(c){var keep=S.sel;if(c&&primary()!==c)S.sel=[c.id];var r;try{r=inspector();}finally{S.sel=keep;}
+  return r.html.split('<div class="fs">').slice(1).map(function(x){var m=/data-a="sec" data-v="([^"]*)"/.exec(x);return {key:m?m[1]:'',html:'<div class="fs">'+x};});}
 export function inspector(){var r=inspector0(),c=primary();if(c)r.html+=fsec('clipclr','クリップの色',null,colorChips(c),1);return r;}
 function inspector0(){var L=S.sel.map(C).filter(Boolean),c=primary();
   if(!c)return {name:'',html:fsec('clip','クリップ',null,'')};
