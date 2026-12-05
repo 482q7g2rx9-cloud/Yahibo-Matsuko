@@ -217,6 +217,16 @@ export function selTitle(){var c=primary();return c&&c.type==='title'?c:null;}
 export function selTimed(){var c=primary();return c&&(c.type==='title'||c.type==='trans')?c:null;}
 /* インスペクタ：いちばん下に「クリップの色」 */
 /** インスペクタの欄を、鍵ごとに分けて返す（エフェクトコントロールでも同じ項目を編集できるように）。c が選んでいるものでなければ、c を選んだときの欄 */
+/** タイムラインの部分（左のツール・スナップ・トラックの追加・書き出し範囲・タイムライン・拡大率）。編集ページとエフェクトページで使う */
+export function tlPanel(compact){var tools=[['select','選択',keyOf('tSel')],['split','分割',keyOf('tSplit')],['trash','削除',''],['hand','ハンド',keyOf('tHand')],['text','文字','']],rngOn=P.pin!=null||P.pout!=null;
+  return '<div style="flex:1;min-height:0;display:flex"><div style="width:'+(compact?'36px':'44px')+';flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:'+(compact?'4px':'6px')+';background:var(--bg1);border-right:1px solid var(--ln)">'+
+      tools.map(function(t){var on=S.tool===t[0];return '<button aria-label="'+t[1]+'" title="'+t[1]+(t[2]?'（'+t[2]+' キー）':'')+'" aria-pressed="'+on+'"'+A('tool',t[0])+' style="width:'+(compact?'30px;height:28px;':'38px;height:44px;')+'padding:0;border:0;border-radius:4px;background:'+(on?'var(--bg4)':'transparent')+';color:'+(on?'var(--ac)':'var(--tx2)')+';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">'+ic(t[0],16)+(compact?'':'<span style="font-size:10px;color:var(--tx2)">'+t[1]+'</span>')+'</button>';}).join('')+'</div>'+
+      '<div style="flex:1;min-width:0;display:flex;flex-direction:column"><div class="row tlbar">'+
+        '<button class="b s'+(S.snap?' on':'')+'" aria-pressed="'+S.snap+'"'+A('snapT')+' title="スナップ（N キー）">スナップ</button>'+
+        btn('＋ トラック','addTrk','','s','トラックを追加')+
+        (rngOn?'<span class="t-ac" style="margin-left:6px">書き出し範囲 '+tc(P.pin||0)+' – '+tc(P.pout!=null?P.pout:progDur())+'</span>'+btn('範囲を消去','pclear','','s'):'')+
+        '</div><div class="tl tl2" data-tlwrap>'+tlInner()+'</div>'+
+      '<div class="tlfoot"><button aria-label="縮小" title="縮小（'+keyOf('zout')+'）"'+A('zout')+'>−</button><input type="range" min="0" max="100" value="'+zoomVal()+'" data-in="zoom" aria-label="タイムラインの拡大率"><button aria-label="拡大" title="拡大（'+keyOf('zin')+'）"'+A('zin')+'>＋</button></div></div></div>';}
 export function inspectorSecs(c){var keep=S.sel;if(c&&primary()!==c)S.sel=[c.id];var r;try{r=inspector();}finally{S.sel=keep;}
   return r.html.split('<div class="fs">').slice(1).map(function(x){var m=/data-a="sec" data-v="([^"]*)"/.exec(x);return {key:m?m[1]:'',html:'<div class="fs">'+x};});}
 export function inspector(){var r=inspector0(),c=primary();if(c)r.html+=fsec('clipclr','クリップの色',null,colorChips(c),1);return r;}
@@ -290,19 +300,12 @@ R.edit=function(){
   else{var cat=function(id,name,body){var closed=!!(S.tcatClosed||{})[id];return '<button'+A('tcat',id)+' aria-expanded="'+!closed+'" style="width:100%;height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--dv);border-bottom:1px solid var(--dv);background:var(--bg2);color:var(--tx2)">'+(closed?TRI.rr:TRI.d)+'<span>'+h(name)+'</span></button>'+(closed?'':'<div style="padding:14px">'+body+'</div>');};
     /* テロップのテンプレート：分類ごとに開閉できる。マイテンプレートは右クリックの「テンプレートを作成」で増える（myTemplates.ts） */
     left='<div class="scroll">'+cat('std','標準テキストスタイル',styleGallery())+cat('mine','マイテンプレート',myGallery())+'</div>';}
-  var tools=[['select','選択',keyOf('tSel')],['split','分割',keyOf('tSplit')],['trash','削除',''],['hand','ハンド',keyOf('tHand')],['text','文字','']],ins=inspector(),rngOn=P.pin!=null||P.pout!=null;
+  var ins=inspector();
   return '<div class="pn l" style="width:'+pw('editL')+'px">'+splitter('editL','l')+''+ph('素材')+tabs([['assets','アセット'],['text','テロップ'],['shape','図形'],['trans','トランジション']],S.etab==='text'||S.etab==='trans'||S.etab==='shape'?S.etab:'assets','etab','素材の種類')+left+'</div>'+
   '<div class="pc" style="background:var(--bg0)">'+
     '<div '+pvh('editP',280)+';flex:none;display:flex;flex-direction:column;background:var(--bg1)">'+ph('プレビュー','<span class="x">全長 '+mmss(progDur())+'</span>')+'<div class="mon" style="flex:1;min-height:0"><canvas data-prog '+canvasAttrs()+' '+pvh('editP',203)+';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>'+vsplitter('editP')+'</div>'+
       '<div class="tp" style="height:34px;border-bottom:0;padding:0 12px"><span class="tc" data-time="edit">'+tc(S.t.edit)+'</span><span class="mid">'+ibtn('inPt','イン点を設定（I キー）','pin')+ibtn('outPt','アウト点を設定（O キー）','pout')+'<span class="vsep"></span>'+ibtn('prevCut','前の編集点へ（↑）','prev')+ibtn('back','1フレーム戻る（←）','fb')+playBtn(E.playing)+ibtn('fwd','1フレーム進む（→）','ff')+ibtn('nextCut','次の編集点へ（↓）','next')+'<span class="vsep"></span>'+ibtn('split','再生ヘッドで分割（S キー）','split')+'</span><span class="end row" style="justify-content:flex-end;gap:6px"><button class="b s" style="height:24px;padding:0 8px;border:0;background:none;color:var(--mu)" title="プレビューの画質"'+A('psOpen')+'>'+pqLabel()+'</button>'+ibtn('full','全画面','todo')+'</span></div></div>'+
-    '<div style="flex:1;min-height:0;display:flex"><div style="width:44px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:6px;background:var(--bg1);border-right:1px solid var(--ln)">'+
-      tools.map(function(t){var on=S.tool===t[0];return '<button aria-label="'+t[1]+'" title="'+t[1]+(t[2]?'（'+t[2]+' キー）':'')+'" aria-pressed="'+on+'"'+A('tool',t[0])+' style="width:38px;height:44px;padding:0;border:0;border-radius:4px;background:'+(on?'var(--bg4)':'transparent')+';color:'+(on?'var(--ac)':'var(--tx2)')+';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">'+ic(t[0],16)+'<span style="font-size:10px;color:var(--tx2)">'+t[1]+'</span></button>';}).join('')+'</div>'+
-      '<div style="flex:1;min-width:0;display:flex;flex-direction:column"><div class="row tlbar">'+
-        '<button class="b s'+(S.snap?' on':'')+'" aria-pressed="'+S.snap+'"'+A('snapT')+' title="スナップ（N キー）">スナップ</button>'+
-        btn('＋ トラック','addTrk','','s','トラックを追加')+
-        (rngOn?'<span class="t-ac" style="margin-left:6px">書き出し範囲 '+tc(P.pin||0)+' – '+tc(P.pout!=null?P.pout:progDur())+'</span>'+btn('範囲を消去','pclear','','s'):'')+
-        '</div><div class="tl tl2" data-tlwrap>'+tlInner()+'</div>'+
-      '<div class="tlfoot"><button aria-label="縮小" title="縮小（'+keyOf('zout')+'）"'+A('zout')+'>−</button><input type="range" min="0" max="100" value="'+zoomVal()+'" data-in="zoom" aria-label="タイムラインの拡大率"><button aria-label="拡大" title="拡大（'+keyOf('zin')+'）"'+A('zin')+'>＋</button></div></div></div></div>'+
+    tlPanel()+'</div>'+
   /* インスペクタ：幅は固定（前にドラッグで広げられた最大の幅の 85%）。見出しの右のボタンで閉じて、細い帯にできる */
   (insClosed()?'<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"'+A('insToggle')+'>'+ic('chevL',16)+'</button><span class="vt">インスペクタ</span></div>':
   (asrTab()?'<div class="pn r" style="width:'+insWidth()+'px">'+insHead('')+asrPanel()+'</div>':

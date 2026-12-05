@@ -68,14 +68,14 @@ function monitorItems() {
   if (S.page === 'cut') return [playItem(), '-', ['イン点を設定', 'setIn'], ['アウト点を設定', 'setOut'], '-', ['インサート', 'cutIns'], ['上書き', 'cutOvr']];
   var st = C(S.sel[0]), tpl = st && st.type === 'title' && st.st !== 'credit' && (S.page === 'edit' || S.page === 'fx') ? ['-', ['テンプレートを作成', 'tplNew@' + st.id]].concat(splittable(st) && !st.link ? [['文字ごとに分ける', 'tSplit@' + st.id]] : []) : [];
   var fo = ['-', ['現在のフレームを画像で書き出す…', 'frameOut']];
-  if (S.page === 'fx') return [playItem(), '-'].concat(kfItems().slice(0, 3), tpl, fo);
+  if (S.page === 'fx') return [playItem(), '-', ['イン点を設定', 'pin'], ['アウト点を設定', 'pout'], ['イン・アウトを消去', 'pclear', '', '', P.pin == null && P.pout == null], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect'], '-'].concat(kfItems().slice(0, 3), tpl, fo);
   if (S.page === 'edit') return [playItem(), '-', ['イン点を設定', 'pin'], ['アウト点を設定', 'pout'], ['イン・アウトを消去', 'pclear', '', '', P.pin == null && P.pout == null], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect']].concat(tpl, fo);
   return [playItem()];
 }
 
 /** ページの空いた所 */
-function pageItems() {
-  var p = S.page;
+function pageItems(pg) {
+  var p = pg || S.page;
   if (p === 'media') return [['ファイルを読み込む…', 'imp'], ['ビンを追加', 'binAdd'], '-'].concat(UNDO);
   if (p === 'cut') return monitorItems().concat(['-'], UNDO);
   if (p === 'edit') return UNDO.concat(['-', ['貼り付け', 'paste', '', '', !S.clipboard], ['すべて選択', 'selAll'], '-', ['テロップを追加', 'addTitle'], ['図形を追加', 'shapeAdd@rect'], '-', ['映像トラックを追加', 'addV'], ['音声トラックを追加', 'addA']]);
@@ -136,6 +136,8 @@ function itemsFor(t) {
   }
   /* プレビュー */
   if (q('canvas[data-prog],canvas[data-progtop],canvas[data-trov],[data-srcbox],[data-scrub],video,.mon')) return monitorItems();
+  /* エフェクトページのタイムラインは、編集ページと同じ */
+  if (S.page === 'fx' && q('[data-tlwrap],.tlbar,.tlfoot')) return pageItems('edit');
   return pageItems();
 }
 

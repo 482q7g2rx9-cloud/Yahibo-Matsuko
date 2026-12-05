@@ -8,7 +8,7 @@
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
 import { aiHas, aiRecord } from '../aiParts';
-import { tlInner } from './edit';
+import { tlInner, tlPanel } from './edit';
 import { IC_MODES } from '../fxExtra';
 import { pvh, pw, splitter, vsplitter } from '../panels';
 import { C, M, P, T, cEnd, cLen, vTracks } from '../project';
@@ -162,7 +162,7 @@ function kfBar(c) {
   var ok = canKf(c), p = curProp(c), i = ok ? kfIndex(c, p, srcTime(c, S.t.edit)) : -1, k = i >= 0 ? kfList(c, p)[i] : null, e = k ? k.e || 'linear' : null;
   var dis = ok ? '' : ' disabled';
   var mode = function (v, l, aria) { return '<button class="b s' + (e === v ? ' on' : '') + '"' + A('kfEase', v) + (k ? '' : ' disabled') + ' aria-label="' + aria + '" title="' + aria + '">' + l + '</button>'; };
-  return '<div class="row" style="height:40px;flex:none;gap:6px;padding:0 12px;border-bottom:1px solid var(--dv)"><span style="font-weight:500;margin-right:4px;white-space:nowrap">キーフレーム</span>' +
+  return '<div class="row kfbar" style="height:40px;flex:none;gap:6px;padding:0 12px;border-bottom:1px solid var(--dv)"><span style="font-weight:500;margin-right:4px;white-space:nowrap">キーフレーム</span>' +
     '<button class="b s" aria-label="前のキーフレーム" title="前のキーフレーム"' + A('kfPrev') + dis + '>' + TRI.l + '</button>' +
     '<button class="b s' + (k ? ' on' : '') + '" aria-label="キーフレームを追加／削除" title="キーフレームを追加／削除"' + A('kfToggle') + dis + '>' + diamond(!!k) + '追加／削除</button>' +
     '<button class="b s" aria-label="次のキーフレーム" title="次のキーフレーム"' + A('kfNext') + dis + '>' + TRI.r + '</button><span class="vsep"></span>' +
@@ -245,6 +245,13 @@ export function refreshKfSplit() {
   KFR = requestAnimationFrame(function () { KFR = 0; var el = document.querySelector('.kfnoru [data-fxtl]'); if (el) el.outerHTML = kfTimeline(fxClip()); });
 }
 export function fxTlMode() { return tlMode(); }
+/** キーフレームの側を操作しているか（両方を表示のときは、最後に押した側。タイムラインの側なら、削除・コピーなどはクリップに効く） */
+export function kfFocus() { var m = tlMode(); return S.page === 'fx' && m !== 'tl' && (m === 'kf' || S.fxFoc === 'kf'); }
+function onFocusDown(e) {
+  if (S.page !== 'fx' || !e.target.closest) return;
+  if (e.target.closest('[data-tlwrap],.tlbar,.tlfoot')) S.fxFoc = 'tl';
+  else if (e.target.closest('.kfnoru,.kfbar,[data-fxtl]')) S.fxFoc = 'kf';
+}
 function tlMode() { return S.fxTl === 'tl' || S.fxTl === 'split' ? S.fxTl : 'kf'; }
 function tlModeBtns() {
   /* 素材の一覧の表示切り替え（リスト・グリッド）と同じ、枠でまとめたボタン */
@@ -256,13 +263,13 @@ function tlModeBtns() {
     b('split', '両方を表示', sv('<rect x="2" y="2" width="12" height="12"/><path d="M2 8h12"/>')) + '</span>';
 }
 function lowerArea(c) {
-  var m = tlMode(), kf = kfBar(c) + kfTimeline(c), tl = '<div class="tl tl2" data-tlwrap style="flex:1;min-height:0">' + tlInner() + '</div>';
+  var m = tlMode(), kf = kfBar(c) + kfTimeline(c), tl = tlPanel(m === 'split');
   if (m === 'kf') return kf;
   if (m === 'tl') return tl;
   /* 両方：上に通常のタイムライン、下にキーフレーム。時刻と目盛りは上のタイムラインのものだけにする */
   /* キーフレームの操作の段は、いちばん上（タイムラインの時刻・目盛りの上） */
   /* 上下の境目をドラッグして、タイムラインとキーフレームの高さの割合を変えられる（panels.ts の fxS） */
-  return kfBar(c) + '<div ' + pvh('fxS', 200, true) + ';flex:none;position:relative;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + vsplitter('fxS') + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="kfttl"><span>キーフレーム</span><span class="x">' + h(clipName(c)) + '</span></div>' + kfTimeline(c) + '</div>';
+  return kfBar(c) + '<div ' + pvh('fxS', 260, true) + ';flex:none;position:relative;display:flex;flex-direction:column;border-bottom:1px solid var(--ln)">' + tl + vsplitter('fxS') + '</div><div class="kfnoru" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden"><div class="kfttl"><span>キーフレーム</span><span class="x">' + h(clipName(c)) + '</span></div>' + kfTimeline(c) + '</div>';
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
@@ -563,13 +570,14 @@ function onSecDown(e) {
 }
 
 export function init() {
+  document.addEventListener('pointerdown', onFocusDown, true);
   document.addEventListener('pointerdown', onBarDown, true);
   document.addEventListener('pointerdown', onDown);
   /* エフェクトページ：Delete・Backspace で、選んだキーフレームを消す（文字の欄に入力中は除く） */
   addEventListener('keydown', function (e) {
     if (S.page !== 'fx' || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
     var t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
-    if (!(S.kfSel || []).length) return;
+    if (!(S.kfSel || []).length || !kfFocus()) return;
     e.preventDefault(); e.stopPropagation(); kfDeleteSel();
   }, true);
   document.addEventListener('wheel', onWheel, { passive: false });
@@ -584,7 +592,7 @@ export function init() {
       '<div class="pc">' + ph('プレビュー', '<span class="x">' + h(clipName(c)) + '</span><span class="seg">' + btn('適用前', 'ba', 'before', 's' + (after ? '' : ' on')) + btn('適用後', 'ba', 'after', 's' + (after ? ' on' : '')) + '</span>') +
       '<div class="mon" ' + pvh('fxP', 290) + '"><canvas data-prog ' + canvasAttrs() + ' ' + pvh('fxP', 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
       (c && (isVideoClip(c) || c.fc) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : S.trDets && S.trDets.cid === c.id || c.fc && c.fcT === 'sel' ? 'cursor:pointer' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
-      '<div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
+      '<div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn('inPt', 'イン点を設定（I キー）', 'pin') + ibtn('outPt', 'アウト点を設定（O キー）', 'pout') + '<span class="vsep"></span>' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + ibtn('back', '1フレーム戻る（←）', 'fb') + playBtn(E.playing) + ibtn('fwd', '1フレーム進む（→）', 'ff') + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '<span class="vsep"></span>' + ibtn('split', '再生ヘッドで分割（S キー）', 'split') + '</span><span class="end"></span></div>' +
       lowerArea(c) + '</div>' +
       (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :
       '<div class="pn r" style="width:' + insWidth() + 'px">' + ph('エフェクトコントロール', '<span class="x">' + h(clipName(c)) + '</span><button class="ib" aria-label="エフェクトコントロールを閉じる" title="エフェクトコントロールを閉じる"' + A('insToggle') + '>' + ic('chevR', 16) + '</button>') + '<div class="scroll">' + controls(c) + '</div></div>');
