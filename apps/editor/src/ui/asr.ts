@@ -5,7 +5,10 @@
    - 出力：テロップ（字幕。新しいトラックに 1 行ずつ）・台本（台本ページの「文字起こし」のシーン。テロップと紐づける）
    - 台本アプリの台本を取り込んでいるときは、台本には出さない（控えの差分が崩れるため）
    ================================================================ */
-import { C, M, P, cEnd, uid } from './project';
+import { C, M, P, T, cEnd, uid } from './project';
+import { E, redrawProg, setProg } from './engine';
+import { relabel } from './richText';
+import { saveP } from './store';
 import { S } from './state';
 import { HOST } from './desktop';
 import { changed, mark } from './store';
@@ -95,7 +98,7 @@ export function place(c, lines, title, script) {
   mark();
   var ids = [];
   if (title) {
-    var tr = addTrack('v');
+    var tr = addTrack('v'); tr.asr = 1;
     L.forEach(function (x) { var t = { id: uid('c'), tr: tr.id, type: 'title', start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: 'sub', label: x.text }; P.clips.push(t); ids.push(t.id); });
   }
   if (script) toScript(c, L, ids);
@@ -118,4 +121,56 @@ function toScript(c, L, ids) {
   });
 }
 
-export function init() { if (asrReady()) HOST.asr.onJob(onJob); }
+/* ---------- 右パネルの一覧（編集ページ：インスペクタと切り替え） ----------
+   文字起こしで作ったトラック（tr.asr）のテロップを、時刻の順に並べる。
+   行を押す：そのテロップを選び、再生ヘッドを頭へ。文字はその場で直せる。再生中は今の行へ一覧を動かす */
+export function asrTracks() { return P.tracks.filter(function (t) { return t.asr && P.clips.some(function (c) { return c.tr === t.id && c.type === 'title'; }); }); }
+function curTrack() { var L = asrTracks(); return L.filter(function (t) { return t.id === S.asrTr; })[0] || L[0] || null; }
+function titlesOf(tr) { return P.clips.filter(function (c) { return c.tr === tr.id && c.type === 'title'; }).sort(function (a, b) { return a.start - b.start; }); }
+function hit(c, q) { return !q || String(c.label || '').toLowerCase().indexOf(q.toLowerCase()) >= 0; }
+/** パネルの中身（見出しの下） */
+export function asrPanel() {
+  var tr = curTrack(); if (!tr) return '<div class="mu" style="padding:16px">なし</div>';
+  var L = titlesOf(tr), q = S.asrQ || '', t = S.t.edit;
+  requestAnimationFrame(fitAll);
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none">' +
+    '<div class="fg"><span>トラック</span><select class="inp" data-in="asrTr" aria-label="文字起こしのトラック">' + asrTracks().map(function (x) { return '<option value="' + x.id + '"' + (x.id === tr.id ? ' selected' : '') + '>' + h(x.id) + '（字幕 ' + titlesOf(x).length + ' 行）</option>'; }).join('') + '</select></div>' +
+    '<input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div>' +
+    '<div class="scroll asrl" data-asrlist>' + L.map(function (c) {
+      var on = S.sel.indexOf(c.id) >= 0, now = t >= c.start - 1e-6 && t < cEnd(c);
+      return '<div class="asrr' + (on ? ' on' : '') + (now ? ' now' : '') + '" data-asrrow="' + c.id + '" data-a="' + c.start + '" data-b="' + cEnd(c) + '"' + (hit(c, q) ? '' : ' hidden') + '>' +
+        '<span class="mu">' + tc(c.start) + '</span><span class="mu" style="text-align:right">' + (cEnd(c) - c.start).toFixed(1) + ' 秒</span>' +
+        '<textarea class="asrt" data-in="asrText" data-cid="' + c.id + '" rows="1" aria-label="テロップの文字">' + h(String(c.label || '')) + '</textarea></div>';
+    }).join('') + '</div>';
+}
+/** 行を押した：選んで、再生ヘッドをその頭へ */
+export function asrPick(cid, keep) {
+  var c = C(cid); if (!c) return;
+  setProg(c.start); S.sel = [cid];
+  if (!keep) { draw(); return; }
+  [].forEach.call(document.querySelectorAll('[data-asrrow]'), function (r) { r.classList.toggle('on', r.dataset.asrrow === cid); });
+  follow(S.t.edit);
+}
+function fitAll() { [].forEach.call(document.querySelectorAll('[data-in="asrText"]'), function (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }); }
+export function asrSearch(v) {
+  S.asrQ = v;
+  [].forEach.call(document.querySelectorAll('[data-asrrow]'), function (r) { var c = C(r.dataset.asrrow); r.hidden = !(c && hit(c, v)); });
+}
+export function asrEdit(cid, v) { var c = C(cid); if (!c) return; relabel(c, v); saveP(); redrawProg(); }
+export function asrPickTrack(id) { S.asrTr = id; draw(); }
+/* 今の行の印と、再生中は一覧を動かす */
+function follow(t) {
+  var box = document.querySelector('[data-asrlist]'); if (!box) return;
+  var cur = null;
+  [].forEach.call(box.querySelectorAll('[data-asrrow]'), function (r) { var on = t >= +r.dataset.a - 1e-6 && t < +r.dataset.b; r.classList.toggle('now', on); if (on) cur = r; });
+  if (cur && E.playing && !box.contains(document.activeElement)) {
+    var a = cur.offsetTop - box.offsetTop, b = a + cur.offsetHeight;
+    if (a < box.scrollTop || b > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, a - box.clientHeight / 3);
+  }
+}
+
+export function init() {
+  if (asrReady()) HOST.asr.onJob(onJob);
+  E.onHead = follow;
+  document.addEventListener('click', function (e) { var r = e.target.closest && e.target.closest('[data-asrrow]'); if (r && !e.target.closest('textarea')) asrPick(r.dataset.asrrow); });
+}

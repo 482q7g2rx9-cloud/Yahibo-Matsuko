@@ -20,7 +20,9 @@ import { redrawProg } from './engine';
 import { addTitle, addToTimeline, carve, gapAt, locked, placeMedia, reorderV1, selClips, selIds, zoomTo } from './editOps';
 import { CLIP_COLORS, drawTL, saveAview, selTimed, selTitle, setProp, syncTLScroll } from './pages/edit';
 import { draw, go } from './render';
-import { asrReady, asrSet, asrable } from './asr';
+import { asrEdit, asrPick, asrPickTrack, asrReady, asrSearch, asrSet, asrable } from './asr';
+/** 文字起こしの一覧の文字の欄：中身に合わせた高さ */
+function fitTa(t){t.style.height='auto';t.style.height=t.scrollHeight+'px';}
 import { closeMenu, mbOpen, menuAct, openCx, openMenu, toast } from './menus';
 import { KEY_GLOBAL, actionFor, comboOf, runKey } from './keys';
 import { PREF, assignKey, renderPrefs, savePref } from './prefs';
@@ -143,10 +145,12 @@ document.addEventListener('input',function(e){var k=e.target.dataset&&e.target.d
   else if(k==='zoom'){var v=+e.target.value;zoomTo(2*Math.pow(200,v/100));}
   else if(k==='cp'){setProp(e.target.dataset.cid,e.target.dataset.k,parseFloat(e.target.value));}
   else if(k==='fxq'){S.fxq=e.target.value;draw();var q=document.querySelector('[data-in="fxq"]');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length);}}
+  else if(k==='asrQ'){asrSearch(e.target.value);}
+  else if(k==='asrText'){if(!e.target._m){mark();e.target._m=1;}asrEdit(e.target.dataset.cid,e.target.value);fitTa(e.target);}
   else if(k==='ttext'){var ti=selTitle();if(ti){relabel(ti,e.target.value);saveP();redrawProg();}}
   /* 色を選んでいる途中も、プレビューに反映する（元に戻すの記録は最初の 1 回だけ。決めたときに画面全体を描き直す） */
   else if(k==='fxColor'){var hc=hostById(e.target.dataset.cid);if(hc){if(!e.target._marked){mark();e.target._marked=1;}hc[e.target.dataset.k]=e.target.value;redrawProg();saveP();}}});
-document.addEventListener('focusin',function(e){var k=e.target.dataset&&e.target.dataset.in;if(k==='ttext'||k==='cp'&&Date.now()-(S.rgMark||0)>500)mark();});
+document.addEventListener('focusin',function(e){var k=e.target.dataset&&e.target.dataset.in;if(k==='asrText'){e.target._m=0;asrPick(e.target.dataset.cid,true);}if(k==='ttext'||k==='cp'&&Date.now()-(S.rgMark||0)>500)mark();});
 document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.dataset.in;if(!k)return;
   if(k==='mtype'){S.mtype=e.target.value;draw();}else if(k==='msort'){S.msort=e.target.value;draw();}else if(k==='countin')S.countin=e.target.checked;
   else if(k==='tfont'){var tf=selTitle();if(tf){mark();tf.font=e.target.value;if(fontById(tf.font).weight)delete tf.weight;changed();}}
@@ -168,6 +172,8 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='trPose'){S.trPose=e.target.checked;}
   else if(k==='stampM'){S.stampM=e.target.value;}
   else if(k==='trMethod'){S.trMethod=e.target.value;var tcl=fxClip();if(tcl&&tcl.trM){tcl.trM=S.trMethod;changed();}else draw();}
+  else if(k==='asrTr'){asrPickTrack(e.target.value);}
+  else if(k==='asrText'){if(e.target._m)changed();}
   else if(k==='asrModel'||k==='asrLang'){asrSet(k,e.target.value);}
   else if(k==='asrTitle'||k==='asrScript'){asrSet(k,e.target.checked);}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}

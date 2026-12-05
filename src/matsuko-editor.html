@@ -671,6 +671,15 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 .airow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--dv)}
 .airow .mu{display:inline-block;margin-top:3px}
 
+/* 文字起こしの一覧（編集ページの右パネル） */
+.asrl{padding:4px 0}
+.asrr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 12px 8px 9px;border-left:3px solid transparent;border-bottom:1px solid var(--dv);cursor:pointer;font-size:11px;font-variant-numeric:tabular-nums}
+.asrr.now{border-left-color:var(--ac)}
+.asrr.on{background:var(--bg4)}
+.asrt{grid-column:1/3;width:100%;box-sizing:border-box;resize:none;overflow:hidden;font:inherit;font-size:13px;line-height:1.5;color:var(--tx);background:transparent;border:1px solid transparent;border-radius:3px;padding:3px 5px;field-sizing:content}
+.asrt:hover{border-color:var(--ln)}
+.asrt:focus{outline:none;border-color:var(--ac);background:var(--bg0)}
+
 </style>
 <div id="app">
 <header id="top"></header>
@@ -4761,16 +4770,16 @@ function onDown$3(e) {
   }
   if (!S.trSel && S.trDets && S.trDets.cid === c.id) {
     var r0 = ov.getBoundingClientRect(), k0 = ov.width / r0.width, p = fromCanvas(c, S.t.edit, (e.clientX - r0.left) * k0, (e.clientY - r0.top) * k0, ov.width, ov.height);
-    var hit = S.trDets.list.filter(function(q) {
+    var hit2 = S.trDets.list.filter(function(q) {
       return p[0] >= q.x && p[0] <= q.x + q.w && p[1] >= q.y && p[1] <= q.y + q.h;
     }).sort(function(a, b) {
       return a.w * a.h - b.w * b.h;
     })[0];
-    if (!hit) return;
+    if (!hit2) return;
     e.preventDefault();
-    S.trBox = { cid: c.id, u: hit.x + hit.w / 2, v: hit.y + hit.h / 2, w: hit.w, h: hit.h };
-    S.trCls = hit.cls;
-    S.trClsName = hit.name;
+    S.trBox = { cid: c.id, u: hit2.x + hit2.w / 2, v: hit2.y + hit2.h / 2, w: hit2.w, h: hit2.h };
+    S.trCls = hit2.cls;
+    S.trClsName = hit2.name;
     S.trDets = null;
     draw();
     return;
@@ -5361,11 +5370,11 @@ function fileUrl(f) {
   return HOST.media.url(d.replace(/[\\/]+$/, "") + sep + "cache" + sep + "mask" + sep + f);
 }
 function chunk(sg, k) {
-  var key = sg.f + "#" + k, hit = CACHE.get(key);
-  if (hit) {
+  var key = sg.f + "#" + k, hit2 = CACHE.get(key);
+  if (hit2) {
     CACHE.delete(key);
-    CACHE.set(key, hit);
-    return hit;
+    CACHE.set(key, hit2);
+    return hit2;
   }
   if (WAIT[key]) return null;
   var url = fileUrl(sg.f);
@@ -6302,10 +6311,10 @@ function fxClip() {
   var L = vTracks();
   for (var i = 0; i < L.length; i++) {
     if (L[i].hide) continue;
-    var hit = P.clips.filter(function(x) {
+    var hit2 = P.clips.filter(function(x) {
       return x.tr === L[i].id && S.t.edit >= x.start - 1e-6 && S.t.edit < cEnd(x);
     })[0];
-    if (hit) return hit;
+    if (hit2) return hit2;
   }
   return null;
 }
@@ -8721,8 +8730,8 @@ function layers(t) {
 var AC = /* @__PURE__ */ new Map();
 function alphaOf(c, ar, t) {
   var key = ar.toFixed(4) + "|" + t.toFixed(3) + "|" + JSON.stringify(c);
-  var hit = AC.get(key);
-  if (hit) return hit;
+  var hit2 = AC.get(key);
+  if (hit2) return hit2;
   var w = SW, h2 = Math.max(1, Math.round(SW / ar)), x = scratch(w, h2);
   if (c.type === "title") drawTitleClip(x, w, h2, c, t);
   else drawClip(x, w, h2, c, t);
@@ -9488,6 +9497,7 @@ function place(c, lines, title, script) {
   var ids = [];
   if (title) {
     var tr = addTrack("v");
+    tr.asr = 1;
     L.forEach(function(x) {
       var t = { id: uid("c"), tr: tr.id, type: "title", start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: "sub", label: x.text };
       P.clips.push(t);
@@ -9516,8 +9526,100 @@ function toScript(c, L, ids) {
     if (ids[i]) links().push({ id: uid("lk"), clipId: ids[i], rowId: r.id, rev: 1, seen: rowText(r) });
   });
 }
+function asrTracks() {
+  return P.tracks.filter(function(t) {
+    return t.asr && P.clips.some(function(c) {
+      return c.tr === t.id && c.type === "title";
+    });
+  });
+}
+function curTrack() {
+  var L = asrTracks();
+  return L.filter(function(t) {
+    return t.id === S.asrTr;
+  })[0] || L[0] || null;
+}
+function titlesOf(tr) {
+  return P.clips.filter(function(c) {
+    return c.tr === tr.id && c.type === "title";
+  }).sort(function(a, b) {
+    return a.start - b.start;
+  });
+}
+function hit(c, q) {
+  return !q || String(c.label || "").toLowerCase().indexOf(q.toLowerCase()) >= 0;
+}
+function asrPanel() {
+  var tr = curTrack();
+  if (!tr) return '<div class="mu" style="padding:16px">なし</div>';
+  var L = titlesOf(tr), q = S.asrQ || "", t = S.t.edit;
+  requestAnimationFrame(fitAll);
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none"><div class="fg"><span>トラック</span><select class="inp" data-in="asrTr" aria-label="文字起こしのトラック">' + asrTracks().map(function(x) {
+    return '<option value="' + x.id + '"' + (x.id === tr.id ? " selected" : "") + ">" + h(x.id) + "（字幕 " + titlesOf(x).length + " 行）</option>";
+  }).join("") + '</select></div><input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div><div class="scroll asrl" data-asrlist>' + L.map(function(c) {
+    var on = S.sel.indexOf(c.id) >= 0, now = t >= c.start - 1e-6 && t < cEnd(c);
+    return '<div class="asrr' + (on ? " on" : "") + (now ? " now" : "") + '" data-asrrow="' + c.id + '" data-a="' + c.start + '" data-b="' + cEnd(c) + '"' + (hit(c, q) ? "" : " hidden") + '><span class="mu">' + tc(c.start) + '</span><span class="mu" style="text-align:right">' + (cEnd(c) - c.start).toFixed(1) + ' 秒</span><textarea class="asrt" data-in="asrText" data-cid="' + c.id + '" rows="1" aria-label="テロップの文字">' + h(String(c.label || "")) + "</textarea></div>";
+  }).join("") + "</div>";
+}
+function asrPick(cid, keep) {
+  var c = C(cid);
+  if (!c) return;
+  setProg(c.start);
+  S.sel = [cid];
+  if (!keep) {
+    draw();
+    return;
+  }
+  [].forEach.call(document.querySelectorAll("[data-asrrow]"), function(r) {
+    r.classList.toggle("on", r.dataset.asrrow === cid);
+  });
+  follow(S.t.edit);
+}
+function fitAll() {
+  [].forEach.call(document.querySelectorAll('[data-in="asrText"]'), function(t) {
+    t.style.height = "auto";
+    t.style.height = t.scrollHeight + "px";
+  });
+}
+function asrSearch(v) {
+  S.asrQ = v;
+  [].forEach.call(document.querySelectorAll("[data-asrrow]"), function(r) {
+    var c = C(r.dataset.asrrow);
+    r.hidden = !(c && hit(c, v));
+  });
+}
+function asrEdit(cid, v) {
+  var c = C(cid);
+  if (!c) return;
+  relabel(c, v);
+  saveP();
+  redrawProg();
+}
+function asrPickTrack(id) {
+  S.asrTr = id;
+  draw();
+}
+function follow(t) {
+  var box = document.querySelector("[data-asrlist]");
+  if (!box) return;
+  var cur = null;
+  [].forEach.call(box.querySelectorAll("[data-asrrow]"), function(r) {
+    var on = t >= +r.dataset.a - 1e-6 && t < +r.dataset.b;
+    r.classList.toggle("now", on);
+    if (on) cur = r;
+  });
+  if (cur && E.playing && !box.contains(document.activeElement)) {
+    var a = cur.offsetTop - box.offsetTop, b = a + cur.offsetHeight;
+    if (a < box.scrollTop || b > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, a - box.clientHeight / 3);
+  }
+}
 function init$n() {
   if (asrReady()) HOST.asr.onJob(onJob$1);
+  E.onHead = follow;
+  document.addEventListener("click", function(e) {
+    var r = e.target.closest && e.target.closest("[data-asrrow]");
+    if (r && !e.target.closest("textarea")) asrPick(r.dataset.asrrow);
+  });
 }
 var RC = { on: false, count: 0, t: 0, lv: [0, 0], devs: null, dev: "", at: null, row: null, play: null, playId: null, web: null };
 function loadDevices() {
@@ -10877,7 +10979,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 16:53"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 17:04"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10960,6 +11062,10 @@ function init$l() {
     },
     insToggle: function() {
       toggleInspector();
+    },
+    insTab: function(v) {
+      S.insTab = v;
+      draw();
     },
     binAdd: function() {
       addBin();
@@ -12326,7 +12432,7 @@ function init$j() {
       var on = S.tool === t[0];
       return '<button aria-label="' + t[1] + '" title="' + t[1] + (t[2] ? "（" + t[2] + " キー）" : "") + '" aria-pressed="' + on + '"' + A("tool", t[0]) + ' style="width:38px;height:44px;padding:0;border:0;border-radius:4px;background:' + (on ? "var(--bg4)" : "transparent") + ";color:" + (on ? "var(--ac)" : "var(--tx2)") + ';display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">' + ic(t[0], 16) + '<span style="font-size:10px;color:var(--tx2)">' + t[1] + "</span></button>";
     }).join("") + '</div><div style="flex:1;min-width:0;display:flex;flex-direction:column"><div class="row tlbar"><button class="b s' + (S.snap ? " on" : "") + '" aria-pressed="' + S.snap + '"' + A("snapT") + ' title="スナップ（N キー）">スナップ</button>' + btn("＋ トラック", "addTrk", "", "s", "トラックを追加") + (rngOn ? '<span class="t-ac" style="margin-left:6px">書き出し範囲 ' + tc(P.pin || 0) + " – " + tc(P.pout != null ? P.pout : progDur()) + "</span>" + btn("範囲を消去", "pclear", "", "s") : "") + '</div><div class="tl tl2" data-tlwrap>' + tlInner() + '</div><div class="tlfoot"><button aria-label="縮小" title="縮小（' + keyOf("zout") + '）"' + A("zout") + '>−</button><input type="range" min="0" max="100" value="' + zoomVal() + '" data-in="zoom" aria-label="タイムラインの拡大率"><button aria-label="拡大" title="拡大（' + keyOf("zin") + '）"' + A("zin") + ">＋</button></div></div></div></div>" + /* インスペクタ：幅は固定（前にドラッグで広げられた最大の幅の 85%）。見出しの右のボタンで閉じて、細い帯にできる */
-    (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">インスペクタ</span></div>' : '<div class="pn r" style="width:' + insWidth() + 'px">' + ph("インスペクタ", '<span class="x">' + h(ins.name) + '</span><button class="ib" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button>") + '<div class="scroll">' + ins.html + (P.sample ? '<div style="padding:10px 16px 12px"><div style="font-weight:500;margin-bottom:6px">コメント</div><div class="box"><span class="t-lb">山本（講師）</span><br>質問テロップを入れて意図を伝えましょう。</div></div>' : "") + "</div></div>");
+    (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">インスペクタ</span></div>' : asrTab() ? '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead("") + asrPanel() + "</div>" : '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead('<span class="x">' + h(ins.name) + "</span>") + '<div class="scroll">' + ins.html + (P.sample ? '<div style="padding:10px 16px 12px"><div style="font-weight:500;margin-bottom:6px">コメント</div><div class="box"><span class="t-lb">山本（講師）</span><br>質問テロップを入れて意図を伝えましょう。</div></div>' : "") + "</div></div>");
   };
 }
 function assetItem(m, av) {
@@ -12351,6 +12457,16 @@ function loadAview() {
     if (typeof o.b === "string") S.ebin = o.b;
   } catch (e) {
   }
+}
+function asrTab() {
+  return S.insTab === "asr" && asrTracks().length > 0;
+}
+function insHead(x) {
+  var hasA = asrTracks().length > 0, cur = asrTab() ? "asr" : "ins";
+  var t = hasA ? '<span class="seg">' + [["ins", "インスペクタ"], ["asr", "文字起こし"]].map(function(q) {
+    return btn(q[1], "insTab", q[0], "s" + (cur === q[0] ? " on" : ""));
+  }).join("") + "</span>" : "インスペクタ";
+  return '<div class="ph"><span class="t">' + t + "</span>" + x + '<button class="ib" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button></div>";
 }
 function insKey() {
   return S.page === "fx" ? "matsuko.fxcontrols" : "matsuko.inspector";
@@ -14301,10 +14417,10 @@ function drawClip(cx, W2, H, c, t) {
         var tf0 = cx.getTransform ? cx.getTransform() : null, zs0 = (tf0 ? Math.hypot(tf0.a, tf0.b) : 1) * sc, zf = Math.max(1, Math.min(zs0, Math.sqrt(8e6 / Math.max(1, fw * fh)), 8));
         zf = Math.ceil(zf * 4) / 4;
         var vid = m.k === "映像", sk0 = vid ? src.currentTime != null ? "v" + src.currentTime : "f" + (src._t != null ? src._t : src.width) : "i", useC = !(vid && E.playing);
-        var ck = useC ? "c|" + fxKey(c) + "|" + m.id + "|" + (m.url || "") + "|" + sk0 + "|" + Math.round(fw * zf) + "x" + Math.round(fh * zf) + "|" + (H * zf).toFixed(1) : null, hit = ck && ucGet(ck);
-        if (hit) {
-          src = hit;
-          UBUF_M = hit.m;
+        var ck = useC ? "c|" + fxKey(c) + "|" + m.id + "|" + (m.url || "") + "|" + sk0 + "|" + Math.round(fw * zf) + "x" + Math.round(fh * zf) + "|" + (H * zf).toFixed(1) : null, hit2 = ck && ucGet(ck);
+        if (hit2) {
+          src = hit2;
+          UBUF_M = hit2.m;
         } else {
           src = runUnits(src, fw * zf, fh * zf, c, ord, cp, H * zf);
           UBUF_M = UBUF.m || 0;
@@ -14872,7 +14988,7 @@ function setProg(t) {
     redrawProg();
   }
 }
-function heads(follow) {
+function heads(follow2) {
   var t = S.t.edit, d = progDur() || 1, pps = S.pps || 10;
   [].forEach.call(document.querySelectorAll('[data-head="edit"]'), function(e) {
     e.style.left = t * pps + "px";
@@ -14883,12 +14999,13 @@ function heads(follow) {
   [].forEach.call(document.querySelectorAll('[data-time="edit"],[data-time="fx"]'), function(e) {
     e.textContent = tc(t);
   });
+  if (E.onHead && S.page === "edit") E.onHead(t);
   [].forEach.call(document.querySelectorAll("[data-fxhead]"), function(e) {
     var a = +e.dataset.a, b2 = +e.dataset.b, q = (t - a) / Math.max(0.01, b2 - a) * 100;
     e.style.left = q + "%";
     e.style.display = q < -0.01 || q > 100.01 ? "none" : "";
   });
-  if (follow && PREF.follow) {
+  if (follow2 && PREF.follow) {
     var b = document.querySelector("[data-body]");
     if (b) {
       var x = t * pps;
@@ -16058,7 +16175,7 @@ function init$7() {
         q.hidden = false;
         q.style.cssText = "left:" + x1 + "px;top:" + y1 + "px;width:" + (x2 - x1) + "px;height:" + (y2 - y1) + "px";
       }
-      var hit = P.clips.filter(function(c) {
+      var hit2 = P.clips.filter(function(c) {
         var r2 = ROWS.filter(function(z) {
           return z.id === c.tr;
         })[0];
@@ -16066,9 +16183,9 @@ function init$7() {
       }).map(function(c) {
         return c.id;
       });
-      S.sel = d.add ? d.base.concat(hit.filter(function(id) {
+      S.sel = d.add ? d.base.concat(hit2.filter(function(id) {
         return d.base.indexOf(id) < 0;
-      })) : hit;
+      })) : hit2;
       [].forEach.call(document.querySelectorAll("[data-c]"), function(el) {
         el.classList.toggle("on", S.sel.indexOf(el.dataset.c) >= 0);
       });
@@ -16269,6 +16386,10 @@ document.addEventListener("pointerdown", function(e) {
   if (!S.tgtTrack) delete S.tgtTrack;
   markTarget();
 });
+function fitTa(t) {
+  t.style.height = "auto";
+  t.style.height = t.scrollHeight + "px";
+}
 function dtHas(e, t) {
   return [].indexOf.call(e.dataTransfer.types, t) >= 0;
 }
@@ -16754,6 +16875,15 @@ function init$6() {
         q.focus();
         q.setSelectionRange(q.value.length, q.value.length);
       }
+    } else if (k === "asrQ") {
+      asrSearch(e.target.value);
+    } else if (k === "asrText") {
+      if (!e.target._m) {
+        mark();
+        e.target._m = 1;
+      }
+      asrEdit(e.target.dataset.cid, e.target.value);
+      fitTa(e.target);
     } else if (k === "ttext") {
       var ti = selTitle();
       if (ti) {
@@ -16776,6 +16906,10 @@ function init$6() {
   });
   document.addEventListener("focusin", function(e) {
     var k = e.target.dataset && e.target.dataset.in;
+    if (k === "asrText") {
+      e.target._m = 0;
+      asrPick(e.target.dataset.cid, true);
+    }
     if (k === "ttext" || k === "cp" && Date.now() - (S.rgMark || 0) > 500) mark();
   });
   document.addEventListener("change", function(e) {
@@ -16885,6 +17019,10 @@ function init$6() {
         tcl.trM = S.trMethod;
         changed();
       } else draw();
+    } else if (k === "asrTr") {
+      asrPickTrack(e.target.value);
+    } else if (k === "asrText") {
+      if (e.target._m) changed();
     } else if (k === "asrModel" || k === "asrLang") {
       asrSet(k, e.target.value);
     } else if (k === "asrTitle" || k === "asrScript") {

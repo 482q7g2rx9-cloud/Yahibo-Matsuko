@@ -29,7 +29,10 @@ fn is_cjk(c: char) -> bool {
         0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0xAC00..=0xD7AF)
 }
 fn ends_sentence(s: &str) -> bool {
-    matches!(s.trim_end().chars().last(), Some('。' | '？' | '！' | '?' | '!' | '.' | '．'))
+    matches!(
+        s.trim_end().chars().last(),
+        Some('。' | '？' | '！' | '?' | '!' | '.' | '．')
+    )
 }
 fn ends_comma(s: &str) -> bool {
     matches!(s.trim_end().chars().last(), Some('、' | '，' | ','))
@@ -48,7 +51,11 @@ pub fn group(pieces: &[Piece]) -> Vec<Line> {
         let s = String::from_utf8_lossy(buf).trim().to_string();
         buf.clear();
         if !s.is_empty() {
-            out.push(Line { t0, t1: t1.max(t0 + 0.2), text: s });
+            out.push(Line {
+                t0,
+                t1: t1.max(t0 + 0.2),
+                text: s,
+            });
         }
     };
     for (i, p) in pieces.iter().enumerate() {
@@ -93,7 +100,11 @@ pub fn pcm_f32(raw: &[u8]) -> Vec<f32> {
 mod tests {
     use super::*;
     fn p(t0: f64, t1: f64, s: &str) -> Piece {
-        Piece { t0, t1, bytes: s.as_bytes().to_vec() }
+        Piece {
+            t0,
+            t1,
+            bytes: s.as_bytes().to_vec(),
+        }
     }
 
     #[test]
@@ -114,19 +125,33 @@ mod tests {
     fn joins_broken_utf8() {
         let b = "あい".as_bytes();
         let l = group(&[
-            Piece { t0: 0.0, t1: 0.1, bytes: b[..2].to_vec() },
-            Piece { t0: 0.1, t1: 0.2, bytes: b[2..].to_vec() },
+            Piece {
+                t0: 0.0,
+                t1: 0.1,
+                bytes: b[..2].to_vec(),
+            },
+            Piece {
+                t0: 0.1,
+                t1: 0.2,
+                bytes: b[2..].to_vec(),
+            },
         ]);
         assert_eq!(l[0].text, "あい");
     }
 
     #[test]
     fn long_lines_and_words() {
-        let words: Vec<Piece> = (0..20).map(|i| p(i as f64 * 0.3, i as f64 * 0.3 + 0.3, " word")).collect();
+        let words: Vec<Piece> = (0..20)
+            .map(|i| p(i as f64 * 0.3, i as f64 * 0.3 + 0.3, " word"))
+            .collect();
         let l = group(&words);
         assert!(l.len() >= 2);
-        assert!(l.iter().all(|l| !l.text.starts_with("ord") && l.text.chars().count() <= 63));
-        let ja: Vec<Piece> = (0..30).map(|i| p(i as f64 * 0.2, i as f64 * 0.2 + 0.2, "あいう")).collect();
+        assert!(l
+            .iter()
+            .all(|l| !l.text.starts_with("ord") && l.text.chars().count() <= 63));
+        let ja: Vec<Piece> = (0..30)
+            .map(|i| p(i as f64 * 0.2, i as f64 * 0.2 + 0.2, "あいう"))
+            .collect();
         let l = group(&ja);
         assert!(l.iter().all(|l| l.text.chars().count() <= 21), "{l:?}");
     }

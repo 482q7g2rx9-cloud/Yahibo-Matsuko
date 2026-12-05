@@ -658,3 +658,12 @@ html.touch .kd::before{content:'';position:absolute;inset:-6px}
 /* 環境設定の AI 機能：部品の行 */
 .airow{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--dv)}
 .airow .mu{display:inline-block;margin-top:3px}
+
+/* 文字起こしの一覧（編集ページの右パネル） */
+.asrl{padding:4px 0}
+.asrr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px 12px 8px 9px;border-left:3px solid transparent;border-bottom:1px solid var(--dv);cursor:pointer;font-size:11px;font-variant-numeric:tabular-nums}
+.asrr.now{border-left-color:var(--ac)}
+.asrr.on{background:var(--bg4)}
+.asrt{grid-column:1/3;width:100%;box-sizing:border-box;resize:none;overflow:hidden;font:inherit;font-size:13px;line-height:1.5;color:var(--tx);background:transparent;border:1px solid transparent;border-radius:3px;padding:3px 5px;field-sizing:content}
+.asrt:hover{border-color:var(--ln)}
+.asrt:focus{outline:none;border-color:var(--ac);background:var(--bg0)}
