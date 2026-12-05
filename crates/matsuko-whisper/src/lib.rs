@@ -7,8 +7,11 @@ use std::sync::Arc;
 pub use matsuko_core::asr::{group, pcm_f32, Line, Piece};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
-/// whisper.cpp のログを止める
+/// whisper.cpp のログを止める（MATSUKO_WHISPER_LOG があるときは出す）
 pub fn quiet() {
+    if std::env::var_os("MATSUKO_WHISPER_LOG").is_some() {
+        return;
+    }
     whisper_rs::install_logging_hooks();
 }
 
@@ -61,8 +64,15 @@ pub fn transcribe(
         p.set_initial_prompt("こんにちは。今日は、いい天気ですね。");
     }
     p.set_progress_callback_safe(progress);
-    let c2 = cancel.clone();
-    p.set_abort_callback_safe(move || c2.load(Ordering::Relaxed));
+    /* 中止：whisper-rs の set_abort_callback_safe は、渡した関数を正しく呼ばない（0.16.0）ので、自前で渡す。
+    cancel（Arc）は、この関数の終わりまで生きている */
+    unsafe extern "C" fn abort(data: *mut std::ffi::c_void) -> bool {
+        (*(data as *const AtomicBool)).load(Ordering::Relaxed)
+    }
+    unsafe {
+        p.set_abort_callback(Some(abort));
+        p.set_abort_callback_user_data(Arc::as_ptr(&cancel) as *mut std::ffi::c_void);
+    }
     let r = st.full(p, pcm);
     if cancel.load(Ordering::Relaxed) {
         return Err("中止しました".into());
