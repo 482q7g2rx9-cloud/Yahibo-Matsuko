@@ -4584,6 +4584,73 @@ function hideTrack(c, kind, outside) {
   changed();
   toast(a.label + "を " + tr.id + " に作りました");
 }
+var STAMP_PARTS = [["face", "顔"], ["eyes", "目"], ["mouth", "口"], ["nose", "鼻"]];
+function stampPose(q, part, ar) {
+  var ex = q[7] - q[5], ey = (q[8] - q[6]) / ar, ed = Math.hypot(ex, ey), ang = Math.atan2(ey, ex) * 180 / Math.PI;
+  if (part === "eyes") return { u: (q[5] + q[7]) / 2, v: (q[6] + q[8]) / 2, s: ed * 2.2, r: ang };
+  if (part === "mouth") {
+    var mx = q[13] - q[11], my = (q[14] - q[12]) / ar;
+    return { u: (q[11] + q[13]) / 2, v: (q[12] + q[14]) / 2, s: Math.hypot(mx, my) * 1.8, r: Math.atan2(my, mx) * 180 / Math.PI };
+  }
+  if (part === "nose") return { u: q[9], v: q[10], s: ed * 0.8, r: ang };
+  return { u: q[1] + q[3] / 2, v: q[2] + q[4] / 2, s: q[3] * 1.4, r: ang };
+}
+function imgSize(m) {
+  return new Promise(function(ok) {
+    var r = String(m.res || "").split(/[×x]/);
+    if (+r[0] && +r[1]) return ok([+r[0], +r[1]]);
+    var e = m.url ? imgFor(m) : null;
+    if (!e) return ok([1, 1]);
+    if (e.naturalWidth) return ok([e.naturalWidth, e.naturalHeight]);
+    var n = 0, w = setInterval(function() {
+      if (e.naturalWidth || ++n > 50) {
+        clearInterval(w);
+        ok(e.naturalWidth ? [e.naturalWidth, e.naturalHeight] : [1, 1]);
+      }
+    }, 100);
+  });
+}
+function faceStamp(c, mid, part) {
+  var m = M(mid);
+  if (!m || m.k !== "画像") return toast("スタンプにする画像を選んでください");
+  if (!c.fc || !c.fc.j) return toast("先に顔を探してください");
+  var ids = c.fcT === "sel" ? (c.fcSel || []).slice() : (c.fc.faces || []).map(function(q) {
+    return q.id;
+  });
+  if (!ids.length) return toast("対象の顔がありません");
+  Promise.all([faceDoc(c), imgSize(m)]).then(function(r) {
+    var d = r[0], iw = r[1][0], ih = r[1][1], wh = seqWH(), W2 = wh[0], H = wh[1], fps = +d.fps || 30, sd = srcDims(c), ar = sd[0] / sd[1];
+    var by = {};
+    (d.frames || []).forEach(function(fr, i) {
+      var s = (+d.t0 || 0) + i / fps, t = c.start + (s - c.in);
+      if (t < c.start - 1e-6 || t > cEnd(c) + 1e-6) return;
+      fr.forEach(function(q) {
+        if (ids.indexOf(q[0]) < 0 || q.length < 15) return;
+        var ps0 = stampPose(q, part, ar), p = toCanvas(c, t, ps0.u, ps0.v, W2, H), sz = ps0.s * p[2];
+        (by[q[0]] = by[q[0]] || []).push({ t, x: (p[0] - W2 / 2) / W2 * 100, y: (p[1] - H / 2) / H * 100, s: sz / (iw * Math.min(W2 / iw, H / ih)) * 100, r: ps0.r });
+      });
+    });
+    var keys = Object.keys(by);
+    if (!keys.length) return toast("スタンプを置ける顔がありません");
+    mark();
+    keys.forEach(function(k) {
+      var L = by[k], tr = addTrack("v"), runs = [[L[0]]];
+      for (var i = 1; i < L.length; i++) {
+        if (L[i].t - L[i - 1].t > 0.3) runs.push([]);
+        runs[runs.length - 1].push(L[i]);
+      }
+      runs.forEach(function(R2) {
+        var a = { id: uid("c"), tr: tr.id, type: "media", m: m.id, start: +R2[0].t.toFixed(4), in: 0, out: Math.max(1 / fps, R2[R2.length - 1].t - R2[0].t + 1 / fps), link: null, x: +R2[0].x.toFixed(3), y: +R2[0].y.toFixed(3), scale: +R2[0].s.toFixed(3), rot: +R2[0].r.toFixed(3) };
+        if (R2.length > 1) a.kf = { x: toKf(a, R2, "x", 0), y: toKf(a, R2, "y", 0), scale: toKf(a, R2, "s", 0, 1, 0.3), rot: toKf(a, R2, "r", 0, 1, 0.5) };
+        P.clips.push(a);
+      });
+    });
+    changed();
+    toast(keys.length + " 人の顔にスタンプを置きました");
+  }).catch(function(e) {
+    toast(String(e && e.message || e));
+  });
+}
 function drawOverlay() {
   var ov = document.querySelector("canvas[data-trov]"), pg = document.querySelector(".pc canvas[data-prog]");
   if (!ov || !pg) return;
@@ -5450,6 +5517,20 @@ function facePick(c, id) {
   faceRemask(c);
 }
 var FJ = {};
+function faceDoc(c) {
+  var fc = c && c.fc;
+  if (!fc || !fc.j) return Promise.reject(new Error("先に顔を探してください"));
+  var d = FJ[fc.j];
+  if (d && d !== "wait") return Promise.resolve(d);
+  var url = fileUrl(fc.j);
+  if (!url) return Promise.reject(new Error("顔のデータを読めません"));
+  return fetch(url).then(function(r) {
+    return r.json();
+  }).then(function(o) {
+    FJ[fc.j] = o;
+    return o;
+  });
+}
 function faceBoxes(c, lt) {
   var fc = c && c.fc;
   if (!fc || !fc.j) return null;
@@ -6388,7 +6469,19 @@ function faceForm(c) {
     return btn(String(q.id), "facePick", String(q.id), "s" + (sel2.indexOf(q.id) >= 0 ? " on" : ""), "顔 " + q.id);
   }).join("") + "</span></div>" : "") : "") + '<div class="fg"><span>隠し方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="fcM" aria-label="顔の隠し方">' + FACE_MODES.map(function(x) {
     return '<option value="' + x[0] + '"' + (mode === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select></div>" + (mode === "fill" ? colorRow("色", c, "fcC") : numRow("強さ", c, "fcA"));
+  }).join("") + "</select></div>" + (mode === "fill" ? colorRow("色", c, "fcC") : numRow("強さ", c, "fcA")) + (has && L.length ? stampRows() : "");
+}
+function stampRows() {
+  var imgs = P.media.filter(function(m) {
+    return m.k === "画像";
+  }), cur = imgs.some(function(m) {
+    return m.id === S.stampM;
+  }) ? S.stampM : imgs.length ? imgs[0].id : "", part = S.stampP || "eyes";
+  return '<div class="fg"><span>スタンプ</span>' + (imgs.length ? '<select class="inp" data-in="stampM" aria-label="スタンプの画像">' + imgs.map(function(m) {
+    return '<option value="' + h(m.id) + '"' + (m.id === cur ? " selected" : "") + ">" + h(m.n) + "</option>";
+  }).join("") + "</select>" : '<span class="mu">画像がありません</span>') + '</div><div class="fg"><span>位置</span><span class="seg">' + STAMP_PARTS.map(function(x) {
+    return btn(x[1], "stampP", x[0], "s" + (part === x[0] ? " on" : ""));
+  }).join("") + "</span></div>" + (imgs.length ? '<div class="row" style="gap:6px">' + btn("スタンプを置く", "stampGo", cur, "s") + "</div>" : "");
 }
 function trackForm(c) {
   if (c.trM && S.trMethod !== c.trM && !(TRK.job && TRK.job.cid === c.id)) S.trMethod = c.trM;
@@ -10016,6 +10109,14 @@ function init$l() {
     facePick: function(v) {
       facePick(fxClip(), +v);
     },
+    stampP: function(v) {
+      S.stampP = v;
+      draw();
+    },
+    stampGo: function(v) {
+      var c = fxClip();
+      if (c) faceStamp(c, v, S.stampP || "eyes");
+    },
     trFollow: function() {
       var c = fxClip();
       if (c) followTrack(c, S.trTarget);
@@ -10421,7 +10522,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 16:27"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 16:42"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -16585,6 +16686,8 @@ function init$6() {
       if (e.target.value) colorPreset(e.target.dataset.cid, e.target.value);
     } else if (k === "trPose") {
       S.trPose = e.target.checked;
+    } else if (k === "stampM") {
+      S.stampM = e.target.value;
     } else if (k === "trMethod") {
       S.trMethod = e.target.value;
       var tcl = fxClip();

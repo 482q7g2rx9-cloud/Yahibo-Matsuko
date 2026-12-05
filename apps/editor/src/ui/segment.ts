@@ -134,6 +134,13 @@ export function facePick(c, id) {
 }
 /* 顔の番号と四角（JSON）：プレビューに枠を出すため読む */
 var FJ = {};
+/** 顔の JSON を読む（スタンプに使う） */
+export function faceDoc(c) {
+  var fc = c && c.fc; if (!fc || !fc.j) return Promise.reject(new Error('先に顔を探してください'));
+  var d = FJ[fc.j]; if (d && d !== 'wait') return Promise.resolve(d);
+  var url = fileUrl(fc.j); if (!url) return Promise.reject(new Error('顔のデータを読めません'));
+  return fetch(url).then(function (r) { return r.json(); }).then(function (o) { FJ[fc.j] = o; return o; });
+}
 export function faceBoxes(c, lt) {
   var fc = c && c.fc; if (!fc || !fc.j) return null;
   var d = FJ[fc.j];

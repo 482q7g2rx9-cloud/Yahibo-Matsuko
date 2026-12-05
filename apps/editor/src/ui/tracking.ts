@@ -11,7 +11,7 @@ import { C, M, P, T, cEnd, uid } from './project';
 import { S } from './state';
 import { changed, mark } from './store';
 import { HOST } from './desktop';
-import { AFTER, E, contentBox, redrawProg, setProg } from './engine';
+import { AFTER, E, contentBox, imgFor, redrawProg, setProg } from './engine';
 import { toast } from './menus';
 import { draw } from './render';
 import { tc } from './util';
@@ -20,7 +20,7 @@ import { fpsNum } from './exporter';
 import { interp, srcTime, valueAt } from '../core/keyframes';
 import { addTrack } from './editOps';
 import { aiHas } from './aiParts';
-import { faceBoxes, facePick } from './segment';
+import { faceBoxes, faceDoc, facePick } from './segment';
 
 /** 動いている追跡：{id, cid, p, back} */
 export var TRK = { job: null };
@@ -209,6 +209,58 @@ export function hideTrack(c, kind, outside) {
   P.clips.push(a); S.sel = [c.id];
   changed();
   toast(a.label + 'を ' + tr.id + ' に作りました');
+}
+
+/* ---------- スタンプ（段階 4）：見つけた顔の目・口・鼻・顔に、画像を重ねて追従させる ----------
+   顔の JSON（frames：[[番号, x, y, w, h, 右目 x, y, 左目 x, y, 鼻 x, y, 口の右 x, y, 口の左 x, y], ...]、割合）から、
+   顔ごとに新しいトラックへ画像のクリップを作り、位置・大きさ・回転をキーフレームにする（途切れたところでクリップを分ける） */
+export var STAMP_PARTS = [['face', '顔'], ['eyes', '目'], ['mouth', '口'], ['nose', '鼻']];
+/** 1 つの顔の、スタンプの中心（割合）・大きさ（顔の幅に対する割合の基準となる長さ、割合）・角度（度） */
+export function stampPose(q, part, ar) {
+  var ex = q[7] - q[5], ey = (q[8] - q[6]) / ar, ed = Math.hypot(ex, ey), ang = Math.atan2(ey, ex) * 180 / Math.PI;
+  if (part === 'eyes') return { u: (q[5] + q[7]) / 2, v: (q[6] + q[8]) / 2, s: ed * 2.2, r: ang };
+  if (part === 'mouth') { var mx = q[13] - q[11], my = (q[14] - q[12]) / ar; return { u: (q[11] + q[13]) / 2, v: (q[12] + q[14]) / 2, s: Math.hypot(mx, my) * 1.8, r: Math.atan2(my, mx) * 180 / Math.PI }; }
+  if (part === 'nose') return { u: q[9], v: q[10], s: ed * 0.8, r: ang };
+  return { u: q[1] + q[3] / 2, v: q[2] + q[4] / 2, s: q[3] * 1.4, r: ang };
+}
+function imgSize(m) {
+  return new Promise(function (ok) {
+    var r = String(m.res || '').split(/[×x]/); if (+r[0] && +r[1]) return ok([+r[0], +r[1]]);
+    var e = m.url ? imgFor(m) : null; if (!e) return ok([1, 1]);
+    if (e.naturalWidth) return ok([e.naturalWidth, e.naturalHeight]);
+    var n = 0, w = setInterval(function () { if (e.naturalWidth || ++n > 50) { clearInterval(w); ok(e.naturalWidth ? [e.naturalWidth, e.naturalHeight] : [1, 1]); } }, 100);
+  });
+}
+export function faceStamp(c, mid, part) {
+  var m = M(mid); if (!m || m.k !== '画像') return toast('スタンプにする画像を選んでください');
+  if (!c.fc || !c.fc.j) return toast('先に顔を探してください');
+  var ids = c.fcT === 'sel' ? (c.fcSel || []).slice() : (c.fc.faces || []).map(function (q) { return q.id; });
+  if (!ids.length) return toast('対象の顔がありません');
+  Promise.all([faceDoc(c), imgSize(m)]).then(function (r) {
+    var d = r[0], iw = r[1][0], ih = r[1][1], wh = seqWH(), W = wh[0], H = wh[1], fps = +d.fps || 30, sd = srcDims(c), ar = sd[0] / sd[1];
+    var by = {};
+    (d.frames || []).forEach(function (fr, i) {
+      var s = (+d.t0 || 0) + i / fps, t = c.start + (s - c.in); if (t < c.start - 1e-6 || t > cEnd(c) + 1e-6) return;
+      fr.forEach(function (q) {
+        if (ids.indexOf(q[0]) < 0 || q.length < 15) return;
+        var ps0 = stampPose(q, part, ar), p = toCanvas(c, t, ps0.u, ps0.v, W, H), sz = ps0.s * p[2];
+        (by[q[0]] = by[q[0]] || []).push({ t: t, x: (p[0] - W / 2) / W * 100, y: (p[1] - H / 2) / H * 100, s: sz / (iw * Math.min(W / iw, H / ih)) * 100, r: ps0.r });
+      });
+    });
+    var keys = Object.keys(by); if (!keys.length) return toast('スタンプを置ける顔がありません');
+    mark();
+    keys.forEach(function (k) {
+      var L = by[k], tr = addTrack('v'), runs = [[L[0]]];
+      for (var i = 1; i < L.length; i++) { if (L[i].t - L[i - 1].t > 0.3) runs.push([]); runs[runs.length - 1].push(L[i]); }
+      runs.forEach(function (R) {
+        var a = { id: uid('c'), tr: tr.id, type: 'media', m: m.id, start: +R[0].t.toFixed(4), in: 0, out: Math.max(1 / fps, R[R.length - 1].t - R[0].t + 1 / fps), link: null, x: +R[0].x.toFixed(3), y: +R[0].y.toFixed(3), scale: +R[0].s.toFixed(3), rot: +R[0].r.toFixed(3) };
+        if (R.length > 1) a.kf = { x: toKf(a, R, 'x', 0), y: toKf(a, R, 'y', 0), scale: toKf(a, R, 's', 0, 1, 0.3), rot: toKf(a, R, 'r', 0, 1, 0.5) };
+        P.clips.push(a);
+      });
+    });
+    changed();
+    toast(keys.length + ' 人の顔にスタンプを置きました');
+  }).catch(function (e) { toast(String(e && e.message || e)); });
 }
 
 /* ---------- プレビューの上の表示：四角を囲む・追跡の四角と軌跡 ---------- */

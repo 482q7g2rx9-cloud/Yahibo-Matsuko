@@ -31,7 +31,7 @@ import { fxApply } from '../colorUI';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
-import { TRK, TR_FX, detModel, detModels, isVideoClip, trShape } from '../tracking';
+import { TRK, TR_FX, detModel, detModels, STAMP_PARTS, isVideoClip, trShape } from '../tracking';
 import { wheelPx, wheelZoom } from '../wheel';
 import { FACE, FACE_MODES, SEG, SEG_MODES } from '../segment';
 
@@ -193,7 +193,15 @@ function faceForm(c) {
     (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [['all', '全員'], ['sel', '選んだ顔']].map(function (x) { return btn(x[1], 'faceT', x[0], 's' + (ft === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
       (ft === 'sel' ? '<div class="fg"><span>選んだ顔</span><span class="row" style="gap:4px;flex-wrap:wrap">' + L.map(function (q) { return btn(String(q.id), 'facePick', String(q.id), 's' + (sel.indexOf(q.id) >= 0 ? ' on' : ''), '顔 ' + q.id); }).join('') + '</span></div>' : '') : '') +
     '<div class="fg"><span>隠し方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="fcM" aria-label="顔の隠し方">' + FACE_MODES.map(function (x) { return '<option value="' + x[0] + '"' + (mode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
-    (mode === 'fill' ? colorRow('色', c, 'fcC') : numRow('強さ', c, 'fcA'));
+    (mode === 'fill' ? colorRow('色', c, 'fcC') : numRow('強さ', c, 'fcA')) +
+    (has && L.length ? stampRows() : '');
+}
+/* スタンプ：画像を選び、目・口・鼻・顔に置く */
+function stampRows() {
+  var imgs = P.media.filter(function (m) { return m.k === '画像'; }), cur = imgs.some(function (m) { return m.id === S.stampM; }) ? S.stampM : imgs.length ? imgs[0].id : '', part = S.stampP || 'eyes';
+  return '<div class="fg"><span>スタンプ</span>' + (imgs.length ? '<select class="inp" data-in="stampM" aria-label="スタンプの画像">' + imgs.map(function (m) { return '<option value="' + h(m.id) + '"' + (m.id === cur ? ' selected' : '') + '>' + h(m.n) + '</option>'; }).join('') + '</select>' : '<span class="mu">画像がありません</span>') + '</div>' +
+    '<div class="fg"><span>位置</span><span class="seg">' + STAMP_PARTS.map(function (x) { return btn(x[1], 'stampP', x[0], 's' + (part === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
+    (imgs.length ? '<div class="row" style="gap:6px">' + btn('スタンプを置く', 'stampGo', cur, 's') + '</div>' : '');
 }
 
 /* トラッキング（デスクトップ版・映像のクリップ）：囲む → 追う → 追従させる・隠す */

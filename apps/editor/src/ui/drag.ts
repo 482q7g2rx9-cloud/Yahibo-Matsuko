@@ -165,6 +165,7 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='recDev'){RC.dev=e.target.value;}
   else if(k==='ccPreset'){if(e.target.value)colorPreset(e.target.dataset.cid,e.target.value);}
   else if(k==='trPose'){S.trPose=e.target.checked;}
+  else if(k==='stampM'){S.stampM=e.target.value;}
   else if(k==='trMethod'){S.trMethod=e.target.value;var tcl=fxClip();if(tcl&&tcl.trM){tcl.trM=S.trMethod;changed();}else draw();}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}
   else if(k==='trFx'){S.trFx=e.target.value;}
