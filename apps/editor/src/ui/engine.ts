@@ -223,7 +223,7 @@ export function thumbFor(m){var e=E.thumbs[m.id];if(!e||e._src!==m.thumb){e=new 
 /* テロップ：name=店名（画面下・白文字縁取り） q=質問（画面上・黄色帯） sub=字幕（下中央・半透明帯） credit=クレジット（下から上へ流れる） */
 export var TST;
 /* テロップのクリップを描く：位置・拡大率・回転・不透明度は、動画のクリップと同じく画面の中心を基準にする */
-export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,bold:c.bold,italic:c.italic,align:c.align,runs:c.runs,t:c.start-c.in,d:Math.max(0.1,c.out)};}
+export function titleInfo(c){return {clip:c,label:c.label,st:c.st,sz:c.sz,fsz:c.fsz,look:c.look,font:c.font,weight:c.weight,lh:c.lh,ls:c.ls,bold:c.bold,italic:c.italic,align:c.align,runs:c.runs,bgOn:c.bgOn,bgC:c.bgC,bgO:c.bgO,bgP:c.bgP,bgR:c.bgR,t:c.start-c.in,d:Math.max(0.1,c.out)};}
 export function drawTitleClip(cx,W,H,c,t){c=fxEval(c,t==null?S.t.edit:t);var T0=t==null?S.t.edit:t,sc=Math.max(0,valueAt(c,'scale',T0))/100,op=Math.max(0,Math.min(1,valueAt(c,'op',T0)/100))*fadeOp(c,T0-c.start,cLen(c));
   cx.save();cx.globalAlpha*=op;cx.translate(W/2+valueAt(c,'x',T0)/100*W,H/2+valueAt(c,'y',T0)/100*H);cx.rotate(valueAt(c,'rot',T0)*Math.PI/180);if(sc<=0){cx.restore();return;}var rsq=rsScale(c);cx.scale(sc*rsq[0],sc*rsq[1]);cx.translate(-W/2,-H/2);
   var ti=titleInfo(c);ti.anim=animAt(c,T0);
@@ -296,13 +296,18 @@ export function drawTitle(cx,W,H,ti,t){
     cx.textAlign=al0;}
   /* 文字の範囲（まとまりの動きの中心・ワイプの範囲） */
   function blk(x,al0,y){var x0=al0==='center'?x-tw/2:al0==='right'?x-tw:x;return [x0,y,tw,bh];}
+  /* 背景（ti.bgOn）：文字の範囲 r の周りに、余白（bgP）・角の丸み（bgR）を付けた四角を敷く。大きさは 1080p の px */
+  var BG=!!+ti.bgOn&&!ti.ph;
+  function bgBox(r){if(!BG)return;var k=H/1080,p=(ti.bgP!=null?+ti.bgP:24)*k,x=r[0]-p,y=r[1]-p,w=r[2]+p*2,hh=r[3]+p*2,rr=Math.max(0,Math.min((ti.bgR!=null?+ti.bgR:8)*k,w/2,hh/2));
+    cx.save();cx.globalAlpha*=Math.max(0,Math.min(1,(ti.bgO!=null?+ti.bgO:60)/100))*boxAlpha(an);cx.fillStyle=ti.bgC||'#000000';cx.beginPath();
+    cx.moveTo(x+rr,y);cx.arcTo(x+w,y,x+w,y+hh,rr);cx.arcTo(x+w,y+hh,x,y+hh,rr);cx.arcTo(x,y+hh,x,y,rr);cx.arcTo(x,y,x+w,y,rr);cx.closePath();cx.fill();cx.restore();}
   cx.save();
-  if(ti.st==='q'){var rq=[W*.06,H*.07,tw+pad*2,bh+pad*.8];blockAnim(cx,an,rq,W,H);cx.textAlign='left';cx.save();cx.globalAlpha*=boxAlpha(an);cx.fillStyle='rgba(255,210,60,.92)';cx.fillRect(rq[0],rq[1],rq[2],rq[3]);cx.restore();cx.fillStyle='#1a1400';lines.forEach(function(l,i){drawLine(i,W*.06+pad,H*.07+pad*.4+lh*(i+.5),'plain');});}
-  else if(ti.st==='sub'){var y0=H*.92-bh,rs=[(W-tw)/2-pad,y0-pad*.4,tw+pad*2,bh+pad*.8];blockAnim(cx,an,rs,W,H);cx.textAlign='center';cx.save();cx.globalAlpha*=boxAlpha(an);cx.fillStyle='rgba(0,0,0,.6)';cx.fillRect(rs[0],rs[1],rs[2],rs[3]);cx.restore();cx.fillStyle='#fff';lines.forEach(function(l,i){drawLine(i,W/2,y0+lh*(i+.5),'plain');});}
+  if(ti.st==='q'){var rq=[W*.06,H*.07,tw+pad*2,bh+pad*.8];blockAnim(cx,an,rq,W,H);cx.textAlign='left';if(BG)bgBox([W*.06+pad,H*.07+pad*.4,tw,bh]);else{cx.save();cx.globalAlpha*=boxAlpha(an);cx.fillStyle='rgba(255,210,60,.92)';cx.fillRect(rq[0],rq[1],rq[2],rq[3]);cx.restore();}cx.fillStyle='#1a1400';lines.forEach(function(l,i){drawLine(i,W*.06+pad,H*.07+pad*.4+lh*(i+.5),'plain');});}
+  else if(ti.st==='sub'){var y0=H*.92-bh,rs=[(W-tw)/2-pad,y0-pad*.4,tw+pad*2,bh+pad*.8];blockAnim(cx,an,rs,W,H);cx.textAlign='center';if(BG)bgBox([(W-tw)/2,y0,tw,bh]);else{cx.save();cx.globalAlpha*=boxAlpha(an);cx.fillStyle='rgba(0,0,0,.6)';cx.fillRect(rs[0],rs[1],rs[2],rs[3]);cx.restore();}cx.fillStyle='#fff';lines.forEach(function(l,i){drawLine(i,W/2,y0+lh*(i+.5),'plain');});}
   else if(ti.st==='credit'){cx.textAlign=al||'center';var pr=Math.max(0,Math.min(1,(t-ti.t)/ti.d)),y=H-(H+bh)*pr;lines.forEach(function(l,i){drawLine(i,ax(W/2),y+lh*(i+.5),'outl');});}
   /* center：画面の真ん中（新しく置くテロップ） */
-  else if(ti.st==='center'){var alc=al||'center',yc=H/2-bh/2;blockAnim(cx,an,blk(ax(W/2),alc,yc),W,H);cx.textAlign=alc;lines.forEach(function(l,i){drawLine(i,ax(W/2),yc+lh*(i+.5),'outl');});}
-  else{var aln=al||'left',yb=H*.9-bh;blockAnim(cx,an,blk(ax(W*.06),aln,yb),W,H);cx.textAlign=aln;lines.forEach(function(l,i){drawLine(i,ax(W*.06),yb+lh*(i+.5),'outl');});}
+  else if(ti.st==='center'){var alc=al||'center',yc=H/2-bh/2;blockAnim(cx,an,blk(ax(W/2),alc,yc),W,H);bgBox(blk(ax(W/2),alc,yc));cx.textAlign=alc;lines.forEach(function(l,i){drawLine(i,ax(W/2),yc+lh*(i+.5),'outl');});}
+  else{var aln=al||'left',yb=H*.9-bh;blockAnim(cx,an,blk(ax(W*.06),aln,yb),W,H);bgBox(blk(ax(W*.06),aln,yb));cx.textAlign=aln;lines.forEach(function(l,i){drawLine(i,ax(W*.06),yb+lh*(i+.5),'outl');});}
   cx.restore();}
 /* ---------- エフェクトの結果を覚えておく ----------
    鍵は、クリップの値のうち動き（位置・拡大率・回転・不透明度・キーフレーム）と置き場所以外。合わせて 4800 万画素まで、古いものから捨てる */

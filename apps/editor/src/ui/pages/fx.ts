@@ -25,9 +25,10 @@ import { FX_KF, fxKfKeys, kfName } from '../fxkf';
 import { KF_EPS, KF_PROPS, MOTION_PRESETS, kfIndex, kfList, kfTimes, srcTime, valueAt } from '../../core/keyframes';
 import { TRANSITIONS } from '../transitions';
 import { primary } from '../editOps';
-import { blendRow, colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm } from './edit';
+import { blendRow, colorRow, insClosed, insWidth, offBtn, styleForms, PROPS, colorForm, maskForm, numRow, titleAnimForm, titleBgForm } from './edit';
 import { R } from './media';
-import { fxApply } from '../colorUI';
+import { fxApplySel } from '../colorUI';
+import { multiTitles } from '../fanout';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
@@ -72,7 +73,7 @@ export function fxClip() {
   }
   return null;
 }
-function clipName(c) { if (!c) return ''; if (c.type === 'title') return c.label ? String(c.label).split('\n')[0] : 'テロップ'; if (c.type === 'adj') return '調整レイヤー'; if (c.type === 'trans') return 'トランジション'; var m = M(c.m); return m ? m.n : ''; }
+function clipName(c) { if (!c) return ''; var mt = multiTitles(); if (mt && mt.indexOf(c) >= 0) return 'テロップ（' + mt.length + ' 個）'; if (c.type === 'title') return c.label ? String(c.label).split('\n')[0] : 'テロップ'; if (c.type === 'adj') return '調整レイヤー'; if (c.type === 'trans') return 'トランジション'; var m = M(c.m); return m ? m.n : ''; }
 /** 付けられるエフェクトか：色補正・ぼかしなどは映像・画像と調整レイヤー、動きは映像・画像・テロップ（クレジット以外） */
 export function canFx(c, id) {
   if (!c || c.type === 'trans') return false;
@@ -323,6 +324,7 @@ function controls(c) {
   if (HOST && HOST.track && isVideoClip(c) && (c.trM || c.track)) out += fsec('track', 'トラッキング', null, trackForm(c), 1).replace('</button>', '</button><button class="ib fxx" aria-label="トラッキングを外す" title="外す"' + A('trOff', c.id) + '>' + ic('close', 12) + '</button>');
   if (c.type === 'adj') out += fsec('mask', '範囲', null, maskForm(c), 1);
   if (c.type === 'title' && c.st !== 'credit') out += fsec('tanim', 'アニメーション', null, titleAnimForm(c), 1);
+  if (c.type === 'title' && c.st !== 'credit' && c.st !== 'shape') out += fsec('tbg', '背景', null, titleBgForm(c), 1);
   if (c.type !== 'adj' && canKf(c)) out += fsec('fxmotion', 'モーション', null, ['x', 'y', 'scale', 'rot', 'op'].map(function (p) { return numRow(KF_LABEL[p], c, p); }).join('') + blendRow(c) +
     '<div class="row" style="justify-content:flex-end;padding-top:8px">' + btn('元に戻す', 'mreset', c.id, 's') + '</div>', 1);
   var tit = c.type === 'title' && c.st !== 'credit';
@@ -519,7 +521,7 @@ function onLibDown(e) {
   var up = function (ev) {
     removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
     noSel(false); if (!gh) return; gh.remove(); if (over) over.classList.remove('fxdrop');
-    if (target(ev)) { S.fx = id; fxApply(fxClip(), id); }
+    if (target(ev)) { S.fx = id; fxApplySel(fxClip(), id); }
   };
   addEventListener('pointermove', mv); addEventListener('pointerup', up);
 }

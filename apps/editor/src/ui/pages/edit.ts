@@ -33,6 +33,7 @@ import { R } from './media';
 import { asrPanel, asrTracks } from '../asr';
 import { draw } from '../render';
 import { keyOf } from '../keys';
+import { multiTitles } from '../fanout';
 
 /* ---- 編集：タイムライン ---- */
 export var ROWS;
@@ -135,8 +136,8 @@ export function hotEdit(el){var cid=el.dataset.cid,key=el.dataset.k,c=hostById(c
   function fin(ok){if(done)return;done=true;if(ok&&inp.value!==''&&+inp.value!==propVal(c,key)){mark();setProp(cid,key,parseFloat(inp.value));}draw();}
   inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin(false);}});
   inp.addEventListener('blur',function(){fin(true);});}
-export function titleForm(c){return '<div style="display:flex;flex-direction:column;gap:6px;padding:4px 0">'+
-  '<label for="ttext" class="t2">文字</label><textarea class="inp" id="ttext" data-in="ttext" rows="3" placeholder="テキストを入力" style="width:100%;height:78px;padding:6px 8px;resize:none;overflow-y:auto">'+h(c.label)+'</textarea>'+
+export function titleForm(c,multi){return '<div style="display:flex;flex-direction:column;gap:6px;padding:4px 0">'+
+  (multi?'':'<label for="ttext" class="t2">文字</label><textarea class="inp" id="ttext" data-in="ttext" rows="3" placeholder="テキストを入力" style="width:100%;height:78px;padding:6px 8px;resize:none;overflow-y:auto">'+h(c.label)+'</textarea>')+
   fontRow(c)+
   /* 文字の色：スタイルの塗りが 1 色のとき（テキスト＋など）。押すと色選び（colorPicker.ts）が開く */
   (c.look&&typeof c.look.fill==='string'?'<div class="fg"><span>文字の色</span><button class="cpk" data-cpk data-cid="'+c.id+'" data-k="look.fill" data-v="'+h(c.look.fill)+'" aria-label="文字の色" title="文字の色" style="background:'+h(c.look.fill)+'"></button></div>':'')+
@@ -147,9 +148,13 @@ export function titleForm(c){return '<div style="display:flex;flex-direction:col
   /* スタイル：プレビューで文字の一部を選んでいれば、その部分だけに付ける（canvasEdit.ts） */
   '<div class="fg"><span>スタイル</span><select class="inp" data-in="tlook" aria-label="スタイル" style="height:28px;min-width:0;width:100%"><option value="">なし</option>'+(c.look&&!presetById(c.lookId)?'<option value="custom" selected>カスタム</option>':'')+TITLE_PRESETS.map(function(p){return '<option value="'+p.id+'"'+(c.look&&c.lookId===p.id?' selected':'')+'>'+h(p.name)+'</option>';}).join('')+'</select></div>'+
   ringRows(c)+
-  '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div>'+
+  (multi?'':'<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(1)+'" aria-label="開始（秒）"></div>')+
   '<div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.5" data-in="tdur" value="'+cLen(c).toFixed(1)+'" aria-label="長さ（秒）"></div>'+
-  '<div class="row" style="gap:8px;flex-wrap:wrap">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div></div>';}
+  '<div class="row" style="gap:8px;flex-wrap:wrap">'+(multi?'':btn('再生ヘッドへ移動','tToHead','','s'))+btn('削除','delSel','','s')+'</div></div>';}
+/* テロップの背景：文字の後ろに四角を敷く（色・不透明度・余白・角の丸み） */
+export function titleBgForm(c){var on=!!+c.bgOn,col=c.bgC||'#000000';
+  return '<div class="fg"><span>背景</span><input type="checkbox" data-in="fxChk" data-cid="'+c.id+'" data-k="bgOn"'+(on?' checked':'')+' aria-label="背景" style="justify-self:start"></div>'+
+    (on?'<div class="fg"><span>色</span><button class="cpk" data-cpk data-cid="'+c.id+'" data-k="bgC" data-v="'+h(col)+'" aria-label="背景の色" title="背景の色" style="background:'+h(col)+'"></button></div>'+numRow('不透明度',c,'bgO')+numRow('余白',c,'bgP')+numRow('角の丸み',c,'bgR'):'');}
 /* フォントの選択。アプリのフォント（同梱）と PC のフォント（titleStyles.ts の systemFonts）を分けて出す */
 function fontRow(c){var cur=c.font||'gothic',sys=systemFonts(),st=systemFontsState(),desk=!!HOST;
   var opt=function(id,name){return '<option value="'+h(id)+'"'+(cur===id?' selected':'')+'>'+h(name)+'</option>';};
@@ -214,6 +219,8 @@ export function selTimed(){var c=primary();return c&&(c.type==='title'||c.type==
 export function inspector(){var r=inspector0(),c=primary();if(c)r.html+=fsec('clipclr','クリップの色',null,colorChips(c),1);return r;}
 function inspector0(){var L=S.sel.map(C).filter(Boolean),c=primary();
   if(!c)return {name:'',html:fsec('clip','クリップ',null,'')};
+  var mt=multiTitles();
+  if(mt&&mt.indexOf(c)>=0)return {name:'テロップ（'+mt.length+' 個）',html:fsec('motion','モーション・不透明度',null,titleMotion(c),1)+(c.st!=='credit'?fsec('tanim','アニメーション',null,titleAnimForm(c),1):'')+fsec('clip','テロップ（'+mt.length+' 個）',null,titleForm(c,1))+(c.st!=='credit'&&c.st!=='shape'?fsec('tbg','背景',null,titleBgForm(c),1):'')};
   var pair=L.length===2&&L[0].link&&L[0].link===L[1].link;
   if(L.length>1&&!pair){var tot=L.reduce(function(a,x){return a+cLen(x);},0);
     return {name:L.length+' 個を選択',html:fsec('clip','選んだクリップ',null,kv('数',L.length+' 個')+kv('合計の長さ',mmss(tot))+'<div class="row" style="gap:6px;flex-wrap:wrap;padding:8px 12px 2px">'+btn('削除','delSel','','s')+btn('リップル削除','rdel','','s')+btn(L.some(function(x){return x.link;})?'リンク解除':'リンク','lnk','','s')+btn('コピー','copy','','s')+'</div>')};}
@@ -221,7 +228,7 @@ function inspector0(){var L=S.sel.map(C).filter(Boolean),c=primary();
   if(c.type==='trans')return {name:'トランジション',html:fsec('trans','トランジション',null,'<div class="fg"><span>種類</span><select class="inp" data-in="trk" aria-label="トランジションの種類">'+TRANSITIONS.map(function(x){return '<option value="'+x.id+'"'+(x.id===c.tk?' selected':'')+'>'+h(x.name)+'</option>';}).join('')+'</select></div>'+
     '<div class="fg"><span>開始（秒）</span><input class="inp" type="number" step="0.1" min="0" data-in="tstart" value="'+c.start.toFixed(2)+'" aria-label="開始（秒）"></div><div class="fg"><span>長さ（秒）</span><input class="inp" type="number" step="0.1" min="0.1" data-in="tdur" value="'+cLen(c).toFixed(2)+'" aria-label="長さ（秒）"></div>'+
     '<div class="row" style="gap:8px;padding-top:8px">'+btn('再生ヘッドへ移動','tToHead','','s')+btn('削除','delSel','','s')+'</div>')};
-  if(c.type==='title')return {name:'テロップ',html:fsec('motion','モーション・不透明度',null,titleMotion(c),1)+(c.st!=='credit'?fsec('tanim','アニメーション',null,titleAnimForm(c),1):'')+fsec('clip','テロップ',null,titleForm(c))};
+  if(c.type==='title')return {name:'テロップ',html:fsec('motion','モーション・不透明度',null,titleMotion(c),1)+(c.st!=='credit'?fsec('tanim','アニメーション',null,titleAnimForm(c),1):'')+fsec('clip','テロップ',null,titleForm(c))+(c.st!=='credit'&&c.st!=='shape'?fsec('tbg','背景',null,titleBgForm(c),1):'')};
   var m=c.m?M(c.m):null,a=pair?L.filter(function(x){return T(x.tr).kind==='a';})[0]:T(c.tr).kind==='a'?c:null,v=T(c.tr).kind==='v'?c:null;
   var info=kv('素材',h(m?m.n:c.label||'—'))+kv('トラック',c.tr+(a&&v?' / '+a.tr:''))+kv('開始',tc(c.start))+(c.type==='media'?kv('イン',tc(c.in))+kv('アウト',tc(c.out)):'')+kv('長さ',mmss(cLen(c)))+
     '<div class="row" style="gap:6px;flex-wrap:wrap;padding:8px 12px 2px">'+btn('再生ヘッドで分割','split','','s')+btn('削除','delSel','','s')+btn('リップル削除','rdel','','s')+(c.link||pair?btn('リンク解除','lnk','','s'):'')+'</div>';
@@ -254,7 +261,7 @@ var rsz=0;addEventListener('resize',function(){clearTimeout(rsz);rsz=setTimeout(
 ROWS=[];
 EYE='<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z"/></svg>';
 LOCK='<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0110 0v3h1v11H6V10zm2 0h6V7a3 3 0 00-6 0z"/></svg>';
-PROPS={fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,step:5,unit:'%',def:135,dec:0},ls:{min:-20,max:100,step:1,unit:'px',def:0,dec:0},x:{min:-100,max:100,step:1,unit:'%',def:0,dec:1},y:{min:-100,max:100,step:1,unit:'%',def:0,dec:1},scale:{min:10,max:400,step:1,unit:'%',def:100,dec:1},
+PROPS={bgO:{min:0,max:100,step:1,unit:'%',def:60,dec:0},bgP:{min:0,max:200,step:1,unit:'px',def:24,dec:0},bgR:{min:0,max:200,step:1,unit:'px',def:8,dec:0},fsz:{min:12,max:300,step:1,unit:'px',def:59,dec:0},lh:{min:80,max:300,step:5,unit:'%',def:135,dec:0},ls:{min:-20,max:100,step:1,unit:'px',def:0,dec:0},x:{min:-100,max:100,step:1,unit:'%',def:0,dec:1},y:{min:-100,max:100,step:1,unit:'%',def:0,dec:1},scale:{min:10,max:400,step:1,unit:'%',def:100,dec:1},
   rot:{min:-180,max:180,step:1,unit:'°',def:0,dec:1},op:{min:0,max:100,step:1,unit:'%',def:100,dec:1},vol:{min:-60,max:15,step:0.1,unit:'dB',def:0,dec:1},
   fin:{min:0,max:600,step:0.05,unit:'s',def:0,dec:2},xd:{min:0.1,max:10,step:0.05,unit:'s',def:1,dec:2},fout:{min:0,max:600,step:0.05,unit:'s',def:0,dec:2},
   ccExp:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccCon:{min:-100,max:100,step:1,unit:'',def:0,dec:0},ccSat:{min:-100,max:100,step:1,unit:'',def:0,dec:0},

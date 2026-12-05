@@ -13,6 +13,7 @@ import { applyMotionPreset } from '../core/keyframes';
 import { canFx } from './pages/fx';
 import { MULTI, addInstance, moveLast, unitOn } from './deco';
 import { S } from './state';
+import { FAN, fanReset, multiTitles } from './fanout';
 
 /** 前の版の調整レイヤー（値がない）は、変える前に前と同じ値を入れておく（1 つ変えたら、ほかが 0 にならないように） */
 export function fillAdj(c) { if (c && c.type === 'adj' && !COLOR_KEYS.some(function (k) { return c[k] != null; }) && c.ccLut == null) Object.assign(c, ADJ_DEFAULT); }
@@ -49,6 +50,15 @@ export function pickLut(cid) {
 }
 export function lutOff(cid) { var c = C(cid); if (!c) return; mark(); delete c.ccLut; delete c.ccLutAmt; changed(); }
 
+/** 選んでいるクリップに付ける。テロップを複数選んでいれば、それぞれに付ける（元に戻すのは 1 回で） */
+export function fxApplySel(c, id) {
+  var L = multiTitles();
+  if (!L || !c || L.indexOf(c) < 0) return fxApply(c, id);
+  if (!canFx(c, id)) return toast('このクリップには適用できません');
+  mark(); FAN.noMark = true; FAN.hold = true;
+  try { L.forEach(function (t) { fxApply(t, id); }); } finally { FAN.noMark = false; FAN.hold = false; }
+  fanReset(); changed();
+}
 /** エフェクトページの一覧から付ける：cc:色補正のプリセット、blur・mosaic・vig、mo:動きのプリセット */
 export function fxApply(c, id) {
   if (!c) return toast('クリップを選んでください');
