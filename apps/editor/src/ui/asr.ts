@@ -15,7 +15,7 @@ import { changed, mark } from './store';
 import { toast } from './menus';
 import { draw } from './render';
 import { A, TCF, btn, h, tc } from './util';
-import { aiHas } from './aiParts';
+import { aiHas, aiRecord } from './aiParts';
 import { addTrack } from './editOps';
 import { asrScript, links } from './scriptLink';
 import { rowText } from '../core/link';
@@ -111,19 +111,20 @@ export function asrCancel() { if (ASR.job && HOST) HOST.asr.cancel(ASR.job.id); 
 function onJob(e) {
   var j = ASR.job; if (!j || e.id !== j.id) return;
   if (e.state === 'progress') {
+    if (e.data && e.data.resume) toast('途中から続けます');
     j.p = e.p; var b = document.querySelector('[data-asrbar]'), t = document.querySelector('[data-asrp]');
     if (b) b.style.width = Math.round(e.p * 100) + '%'; if (t) t.textContent = Math.round(e.p * 100) + '%'; return;
   }
   ASR.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '文字にできませんでした')); render(); return; }
   var c = C(j.cid); if (!c) { closeAsr(); return; }
-  var n = place(c, (e.data && e.data.lines) || [], j.title, j.script, j.style);
+  var n = place(c, (e.data && e.data.lines) || [], j.title, j.script, j.style, e.data && e.data.ai);
   closeAsr();
-  toast(n ? n + ' 行を文字にしました' : '文字にできる声がありませんでした');
+  toast((e.data && e.data.cached ? '前の結果を使いました：' : '') + (n ? n + ' 行を文字にしました' : '文字にできる声がありませんでした'));
 }
 
 /** 行（素材の秒）を、タイムラインの時刻のテロップ・台本にする */
-export function place(c, lines, title, script, style) {
+export function place(c, lines, title, script, style, ai) {
   var L = [];
   lines.forEach(function (q) {
     var a = c.start + (q[0] - c.in), b = c.start + (q[1] - c.in), txt = String(q[2] || '').trim();
@@ -136,7 +137,7 @@ export function place(c, lines, title, script, style) {
   mark();
   var ids = [];
   if (title) {
-    var tr = addTrack('v'); tr.asr = 1;
+    var tr = addTrack('v'); tr.asr = 1; if (ai) tr.ai = ai;
     var pr = style === 'sub' ? null : presetById('plus');
     L.forEach(function (x) {
       var t = { id: uid('c'), tr: tr.id, type: 'title', start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: 'sub', label: x.text };
@@ -179,6 +180,7 @@ export function asrPanel() {
   requestAnimationFrame(fitAll);
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none">' +
     '<div class="fg"><span>トラック</span><select class="inp" data-in="asrTr" aria-label="文字起こしのトラック">' + asrTracks().map(function (x) { return '<option value="' + x.id + '"' + (x.id === tr.id ? ' selected' : '') + '>' + h(x.id) + '（字幕 ' + titlesOf(x).length + ' 行）</option>'; }).join('') + '</select></div>' +
+    aiRecord(tr.ai) +
     '<input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div>' +
     '<div class="scroll asrl" data-asrlist>' + L.map(function (c) {
       var on = S.sel.indexOf(c.id) >= 0, now = t >= c.start - 1e-6 && t < cEnd(c);

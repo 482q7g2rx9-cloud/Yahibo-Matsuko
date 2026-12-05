@@ -2027,6 +2027,18 @@ function aiRefresh() {
     AI.list = [];
   });
 }
+function aiRecord(ai) {
+  if (!ai || !ai.model) return "";
+  var st = ai.settings || {}, d = new Date((+ai.at || 0) * 1e3), pad = function(n) {
+    return (n < 10 ? "0" : "") + n;
+  };
+  var parts = [ai.model];
+  if (st.fps) parts.push(Math.round(st.fps * 100) / 100 + "fps");
+  if (st.lang) parts.push(st.lang === "auto" ? "言語：自動" : "言語：" + st.lang);
+  if (st.gpu != null) parts.push(st.gpu ? "GPU" : "CPU");
+  if (+ai.at) parts.push(d.getFullYear() + "/" + pad(d.getMonth() + 1) + "/" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()));
+  return '<div class="fg"><span>解析</span><span class="mu" style="min-width:0;overflow-wrap:anywhere">' + h(parts.join("・")) + "</span></div>";
+}
 function aiHas(id) {
   return !!(AI.list && AI.list.some(function(x) {
     return x.id === id && x.installed;
@@ -4590,6 +4602,7 @@ function onJob$2(e) {
   var j = SEG.job;
   if (!j || e.id !== j.id) return;
   if (e.state === "progress") {
+    if (e.data && e.data.resume) toast("途中から続けます");
     j.p = e.p;
     var b = document.querySelector("[data-segbar]");
     if (b) b.style.width = Math.round(e.p * 100) + "%";
@@ -4608,9 +4621,10 @@ function onJob$2(e) {
   }
   mark();
   c.sg = e.data;
+  delete c.sg.cached;
   if (!c.sgM) c.sgM = "blur";
   clearFxCache();
-  toast("人物のマスクを作りました");
+  toast(e.data.cached ? "前に作ったマスクを使いました" : "人物のマスクを作りました");
   changed();
 }
 var CH = 16, CACHE = /* @__PURE__ */ new Map(), WAIT = {}, CVS = /* @__PURE__ */ new Map();
@@ -4705,6 +4719,7 @@ function onFace(e) {
   var j = FACE.job;
   if (!j || e.id !== j.id) return;
   if (e.state === "progress") {
+    if (e.data && e.data.resume) toast("途中から続けます");
     j.p = e.p;
     var b = document.querySelector("[data-facebar]");
     if (b) b.style.width = Math.round(e.p * 100) + "%";
@@ -4721,8 +4736,10 @@ function onFace(e) {
     draw();
     return;
   }
+  var cached2 = e.data.cached;
   mark();
   c.fc = Object.assign({}, e.data, { all: e.data.f });
+  delete c.fc.cached;
   if (!c.fcM) c.fcM = "mosaic";
   var n = (e.data.faces || []).length;
   if (c.fcT === "sel") {
@@ -4733,7 +4750,7 @@ function onFace(e) {
     });
   }
   clearFxCache();
-  toast(n ? n + " 人の顔を見つけました" : "顔が見つかりませんでした");
+  toast((cached2 ? "前に探した結果を使いました：" : "") + (n ? n + " 人の顔を見つけました" : "顔が見つかりませんでした"));
   changed();
   if (c.fcT === "sel") faceRemask(c);
 }
@@ -6185,13 +6202,13 @@ function kfBar(c) {
 }
 function segForm(c) {
   var run = SEG.job && SEG.job.cid === c.id, has = !!(c.sg && c.sg.f), mode = dv(c, "sgM") || "blur", ok = aiHas("hseg");
-  return '<div class="fg"><span>マスク</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-segbar style="width:' + Math.round(SEG.job.p * 100) + '%"></i></span>' + btn("中止", "segStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">作成済み</span>' : '<span class="mu">なし</span>') + btn(has ? "作り直す" : "人物を探す", "segGo", "", "s")) + '</span></div><div class="fg"><span>掛け方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="sgM" aria-label="人物の切り抜きの掛け方">' + SEG_MODES.map(function(x) {
+  return '<div class="fg"><span>マスク</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-segbar style="width:' + Math.round(SEG.job.p * 100) + '%"></i></span>' + btn("中止", "segStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">作成済み</span>' : '<span class="mu">なし</span>') + btn(has ? "作り直す" : "人物を探す", "segGo", "", "s")) + "</span></div>" + (has && !run ? aiRecord(c.sg.ai) : "") + '<div class="fg"><span>掛け方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="sgM" aria-label="人物の切り抜きの掛け方">' + SEG_MODES.map(function(x) {
     return '<option value="' + x[0] + '"' + (mode === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
   }).join("") + "</select></div>" + (mode === "blur" || mode === "dark" ? numRow("強さ", c, "sgA") : "") + '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? " checked" : "") + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
 }
 function faceForm(c) {
   var run = FACE.job && FACE.job.cid === c.id, has = !!(c.fc && c.fc.j), mode = dv(c, "fcM") || "mosaic", ok = aiHas("yunet"), L = has ? c.fc.faces || [] : [], sel2 = c.fcSel || [], ft = c.fcT === "sel" ? "sel" : "all";
-  return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn("中止", "faceStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">' + L.length + " 人</span>" : '<span class="mu">なし</span>') + btn(has ? "探し直す" : "顔を探す", "faceGo", "", "s")) + "</span></div>" + (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [["all", "全員"], ["sel", "選んだ顔"]].map(function(x) {
+  return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' + (run ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn("中止", "faceStop", "", "s") : !ok ? '<span class="mu">未インストール</span>' + btn("環境設定", "segPrefs", "", "s") : (has ? '<span class="t-ok">' + L.length + " 人</span>" : '<span class="mu">なし</span>') + btn(has ? "探し直す" : "顔を探す", "faceGo", "", "s")) + "</span></div>" + (has && !run ? aiRecord(c.fc.ai) : "") + (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [["all", "全員"], ["sel", "選んだ顔"]].map(function(x) {
     return btn(x[1], "faceT", x[0], "s" + (ft === x[0] ? " on" : ""));
   }).join("") + "</span></div>" + (ft === "sel" ? '<div class="fg"><span>選んだ顔</span><span class="row" style="gap:4px;flex-wrap:wrap">' + L.map(function(q) {
     return btn(String(q.id), "facePick", String(q.id), "s" + (sel2.indexOf(q.id) >= 0 ? " on" : ""), "顔 " + q.id);
@@ -9595,6 +9612,7 @@ function onJob$1(e) {
   var j = ASR.job;
   if (!j || e.id !== j.id) return;
   if (e.state === "progress") {
+    if (e.data && e.data.resume) toast("途中から続けます");
     j.p = e.p;
     var b = document.querySelector("[data-asrbar]"), t = document.querySelector("[data-asrp]");
     if (b) b.style.width = Math.round(e.p * 100) + "%";
@@ -9612,11 +9630,11 @@ function onJob$1(e) {
     closeAsr();
     return;
   }
-  var n = place(c, e.data && e.data.lines || [], j.title, j.script, j.style);
+  var n = place(c, e.data && e.data.lines || [], j.title, j.script, j.style, e.data && e.data.ai);
   closeAsr();
-  toast(n ? n + " 行を文字にしました" : "文字にできる声がありませんでした");
+  toast((e.data && e.data.cached ? "前の結果を使いました：" : "") + (n ? n + " 行を文字にしました" : "文字にできる声がありませんでした"));
 }
-function place(c, lines, title, script, style) {
+function place(c, lines, title, script, style, ai) {
   var L = [];
   lines.forEach(function(q) {
     var a = c.start + (q[0] - c.in), b = c.start + (q[1] - c.in), txt = String(q[2] || "").trim();
@@ -9634,6 +9652,7 @@ function place(c, lines, title, script, style) {
   if (title) {
     var tr = addTrack("v");
     tr.asr = 1;
+    if (ai) tr.ai = ai;
     var pr = style === "sub" ? null : presetById("plus");
     L.forEach(function(x) {
       var t = { id: uid("c"), tr: tr.id, type: "title", start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: "sub", label: x.text };
@@ -9694,7 +9713,7 @@ function asrPanel() {
   requestAnimationFrame(fitAll);
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none"><div class="fg"><span>トラック</span><select class="inp" data-in="asrTr" aria-label="文字起こしのトラック">' + asrTracks().map(function(x) {
     return '<option value="' + x.id + '"' + (x.id === tr.id ? " selected" : "") + ">" + h(x.id) + "（字幕 " + titlesOf(x).length + " 行）</option>";
-  }).join("") + '</select></div><input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div><div class="scroll asrl" data-asrlist>' + L.map(function(c) {
+  }).join("") + "</select></div>" + aiRecord(tr.ai) + '<input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div><div class="scroll asrl" data-asrlist>' + L.map(function(c) {
     var on = S.sel.indexOf(c.id) >= 0, now = t >= c.start - 1e-6 && t < cEnd(c);
     return '<div class="asrr' + (on ? " on" : "") + (now ? " now" : "") + '" data-asrrow="' + c.id + '" data-a="' + c.start + '" data-b="' + cEnd(c) + '"' + (hit(c, q) ? "" : " hidden") + '><span class="mu">' + tc(c.start) + '</span><span class="mu" style="text-align:right">' + (cEnd(c) - c.start).toFixed(1) + ' 秒</span><textarea class="asrt" data-in="asrText" data-cid="' + c.id + '" rows="1" aria-label="テロップの文字">' + h(String(c.label || "")) + "</textarea></div>";
   }).join("") + "</div>";
@@ -11123,7 +11142,7 @@ function init$o() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.20.0（ブラウザ版）"], ["更新日時", "2026/12/05 19:40"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.20.0（ブラウザ版）"], ["更新日時", "2026/12/05 20:31"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {

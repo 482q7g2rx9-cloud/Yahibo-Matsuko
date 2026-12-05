@@ -37,12 +37,12 @@ export function segCancel() { if (SEG.job && HOST) HOST.seg.cancel(SEG.job.id); 
 
 function onJob(e) {
   var j = SEG.job; if (!j || e.id !== j.id) return;
-  if (e.state === 'progress') { j.p = e.p; var b = document.querySelector('[data-segbar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
+  if (e.state === 'progress') { if (e.data && e.data.resume) toast('途中から続けます'); j.p = e.p; var b = document.querySelector('[data-segbar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
   SEG.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '人物を探せませんでした')); draw(); return; }
   var c = C(j.cid); if (!c) { draw(); return; }
-  mark(); c.sg = e.data; if (!c.sgM) c.sgM = 'blur';
-  clearFxCache(); toast('人物のマスクを作りました'); changed();
+  mark(); c.sg = e.data; delete c.sg.cached; if (!c.sgM) c.sgM = 'blur';
+  clearFxCache(); toast(e.data.cached ? '前に作ったマスクを使いました' : '人物のマスクを作りました'); changed();
 }
 
 /* ---------- プレビュー：マスクを読む ---------- */
@@ -105,15 +105,15 @@ export function faceStart(c) {
 export function faceCancel() { if (FACE.job && HOST) HOST.face.cancel(FACE.job.id); }
 function onFace(e) {
   var j = FACE.job; if (!j || e.id !== j.id) return;
-  if (e.state === 'progress') { j.p = e.p; var b = document.querySelector('[data-facebar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
+  if (e.state === 'progress') { if (e.data && e.data.resume) toast('途中から続けます'); j.p = e.p; var b = document.querySelector('[data-facebar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
   FACE.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '顔を探せませんでした')); draw(); return; }
   var c = C(j.cid); if (!c) { draw(); return; }
-  mark(); c.fc = Object.assign({}, e.data, { all: e.data.f }); if (!c.fcM) c.fcM = 'mosaic';
+  var cached = e.data.cached; mark(); c.fc = Object.assign({}, e.data, { all: e.data.f }); delete c.fc.cached; if (!c.fcM) c.fcM = 'mosaic';
   var n = (e.data.faces || []).length;
   /* 選んだ顔だけのときは、前に選んだ番号のうち、今回も見つかったものだけ残す */
   if (c.fcT === 'sel') { c.fcSel = (c.fcSel || []).filter(function (x) { return (e.data.faces || []).some(function (q) { return q.id === x; }); }); }
-  clearFxCache(); toast(n ? n + ' 人の顔を見つけました' : '顔が見つかりませんでした'); changed();
+  clearFxCache(); toast((cached ? '前に探した結果を使いました：' : '') + (n ? n + ' 人の顔を見つけました' : '顔が見つかりませんでした')); changed();
   if (c.fcT === 'sel') faceRemask(c);
 }
 /** 対象（全員・選んだ顔）に合わせて、使うマスクを決める（選んだ顔だけなら作り直す） */

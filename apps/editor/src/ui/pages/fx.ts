@@ -7,7 +7,7 @@
    - 右：エフェクトコントロール（モーション・色補正・ぼかし／モザイク・周辺を暗く・開始トランジション）
    キーフレームの計算は core/keyframes.ts、プレビューの色補正・エフェクトは colorGL.ts、書き出しは matsuko-core の export.rs
    ================================================================ */
-import { aiHas } from '../aiParts';
+import { aiHas, aiRecord } from '../aiParts';
 import { tlInner } from './edit';
 import { IC_MODES } from '../fxExtra';
 import { pvh, pw, splitter, vsplitter } from '../panels';
@@ -179,6 +179,7 @@ function segForm(c) {
       (run ? '<span class="prog" style="flex:1"><i data-segbar style="width:' + Math.round(SEG.job.p * 100) + '%"></i></span>' + btn('中止', 'segStop', '', 's') :
        !ok ? '<span class="mu">未インストール</span>' + btn('環境設定', 'segPrefs', '', 's') :
        (has ? '<span class="t-ok">作成済み</span>' : '<span class="mu">なし</span>') + btn(has ? '作り直す' : '人物を探す', 'segGo', '', 's')) + '</span></div>' +
+    (has && !run ? aiRecord(c.sg.ai) : '') +
     '<div class="fg"><span>掛け方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="sgM" aria-label="人物の切り抜きの掛け方">' + SEG_MODES.map(function (x) { return '<option value="' + x[0] + '"' + (mode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
     (mode === 'blur' || mode === 'dark' ? numRow('強さ', c, 'sgA') : '') +
     '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? ' checked' : '') + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
@@ -191,6 +192,7 @@ function faceForm(c) {
       (run ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn('中止', 'faceStop', '', 's') :
        !ok ? '<span class="mu">未インストール</span>' + btn('環境設定', 'segPrefs', '', 's') :
        (has ? '<span class="t-ok">' + L.length + ' 人</span>' : '<span class="mu">なし</span>') + btn(has ? '探し直す' : '顔を探す', 'faceGo', '', 's')) + '</span></div>' +
+    (has && !run ? aiRecord(c.fc.ai) : '') +
     (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [['all', '全員'], ['sel', '選んだ顔']].map(function (x) { return btn(x[1], 'faceT', x[0], 's' + (ft === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
       (ft === 'sel' ? '<div class="fg"><span>選んだ顔</span><span class="row" style="gap:4px;flex-wrap:wrap">' + L.map(function (q) { return btn(String(q.id), 'facePick', String(q.id), 's' + (sel.indexOf(q.id) >= 0 ? ' on' : ''), '顔 ' + q.id); }).join('') + '</span></div>' : '') : '') +
     '<div class="fg"><span>隠し方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="fcM" aria-label="顔の隠し方">' + FACE_MODES.map(function (x) { return '<option value="' + x[0] + '"' + (mode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +

@@ -9,6 +9,7 @@
 //! 計画は docs/tauri-plan.md。
 
 mod ai;
+mod aicache;
 mod asr;
 mod color;
 mod commands;

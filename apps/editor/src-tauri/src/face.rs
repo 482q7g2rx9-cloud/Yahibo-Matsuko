@@ -81,16 +81,37 @@ pub fn face_start(app: AppHandle, req: FaceReq) -> Result<(), String> {
     if dur < 1.0 / fps {
         return Err("探す長さがありません".into());
     }
+    /* 同じ素材・範囲・設定で前に探した結果があれば、それを使う。名前は鍵から決める（途中でやめたものの続きにも使う） */
+    let key = crate::aicache::key(
+        "face",
+        &path,
+        a,
+        a + dur,
+        "yunet",
+        &format!("fps={fps:.3}|ar={:.4}", req.ar),
+    );
+    if let Some(mut v) = crate::aicache::get(&app, &key, &["f", "j"]) {
+        v["cached"] = json!(true);
+        /* 「選んだ顔だけ」のマスクではなく、全員のマスクから */
+        v["f"] = json!(format!("{key}.gray"));
+        let id = req.id.clone();
+        std::thread::spawn(move || emit(&app, &id, "done", 1.0, v));
+        return Ok(());
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     running()
         .lock()
         .unwrap()
         .insert(req.id.clone(), cancel.clone());
     std::thread::spawn(move || {
-        let r = run(&app, &req, &path, &dir, a, dur, fps, &cancel);
+        let r = run(&app, &req, &key, &path, &dir, a, dur, fps, &cancel);
         running().lock().unwrap().remove(&req.id);
         match r {
-            Ok(v) => emit(&app, &req.id, "done", 1.0, v),
+            Ok(v) => {
+                crate::aicache::put(&app, &key, &v);
+                crate::aicache::drop_part(&app, &key);
+                emit(&app, &req.id, "done", 1.0, v)
+            }
             Err(e) => emit(&app, &req.id, "error", 0.0, json!({"message": e})),
         }
     });
@@ -120,6 +141,7 @@ fn mask_size(ar: f64) -> (usize, usize) {
 fn run(
     app: &AppHandle,
     req: &FaceReq,
+    key: &str,
     path: &Path,
     dir: &Path,
     a: f64,
@@ -131,6 +153,33 @@ fn run(
     let mut sess = crate::ai::session(app, "yunet")?;
     let total = (dur * fps).ceil().max(1.0) as usize;
     let (fw, fh) = fit(req.ar);
+    let a0 = a;
+    /* 途中でやめたもの（見つけた顔と、追っている状態）があれば、その続きから */
+    let mut frames: Vec<Vec<(u32, Face)>> = vec![];
+    let mut tr = Tracker::new(fps.round() as usize);
+    if let Some(pv) = crate::aicache::get_part(app, key) {
+        if let (Ok(f), Ok(t)) = (
+            serde_json::from_value::<Vec<Vec<(u32, Face)>>>(pv["frames"].clone()),
+            serde_json::from_value::<Tracker>(pv["tracker"].clone()),
+        ) {
+            if !f.is_empty() && f.len() < total {
+                frames = f;
+                tr = t;
+                emit(
+                    app,
+                    &req.id,
+                    "progress",
+                    frames.len() as f64 / total as f64,
+                    json!({"resume": true}),
+                );
+            }
+        }
+    }
+    let done = frames.len();
+    let (a, dur) = (a + done as f64 / fps, dur - done as f64 / fps);
+    let save = |frames: &Vec<Vec<(u32, Face)>>, tr: &Tracker| {
+        crate::aicache::put_part(app, key, &json!({"frames": frames, "tracker": tr}));
+    };
     let mut c = Command::new(tools::tool_path("ffmpeg"));
     c.args(["-hide_banner", "-nostdin", "-v", "error"]);
     // 頭からなら -ss を付けない（画像に -ss を付けると、絵が出てこない）
@@ -159,14 +208,20 @@ fn run(
         .spawn()
         .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
     let mut rd = child.stdout.take().ok_or("FFmpeg の出力を読めません")?;
-    let mut frames: Vec<Vec<(u32, Face)>> = vec![];
     let res = (|| -> Result<(), String> {
         let mut f = vec![0u8; fw * fh * 3];
-        let mut tr = Tracker::new(fps.round() as usize);
         let mut last = std::time::Instant::now();
+        let mut saved = std::time::Instant::now();
         loop {
             if cancel.load(Ordering::Relaxed) {
+                /* やめたところまで残して、次は続きから */
+                save(&frames, &tr);
                 return Err("中止しました".into());
+            }
+            /* 時々残しておく（アプリが落ちても続きから） */
+            if saved.elapsed().as_secs() >= 20 {
+                saved = std::time::Instant::now();
+                save(&frames, &tr);
             }
             if rd.read_exact(&mut f).is_err() {
                 break;
@@ -238,14 +293,14 @@ fn run(
                 .collect()
         })
         .collect();
-    let j = format!("{}.json", req.name);
-    let doc = json!({"fps": fps, "t0": a, "n": n, "mw": mw, "mh": mh, "frames": list});
+    let j = format!("{key}.json");
+    let doc = json!({"fps": fps, "t0": a0, "n": n, "mw": mw, "mh": mh, "frames": list});
     std::fs::write(
         dir.join(&j),
         serde_json::to_vec(&doc).map_err(|e| e.to_string())?,
     )
     .map_err(|e| format!("結果を書けませんでした：{e}"))?;
-    let f = format!("{}.gray", req.name);
+    let f = format!("{key}.gray");
     write_mask(&dir.join(&f), &frames, mw, mh, None)?;
     // 顔ごとのまとめ：番号・映っているフレームの数・最初の秒・いちばん大きく映った四角
     let mut sum: BTreeMap<u32, (usize, usize, Face)> = BTreeMap::new();
@@ -261,10 +316,13 @@ fn run(
     let faces: Vec<Value> = sum
         .iter()
         .map(|(id, (cnt, first, b))| {
-            json!({"id": id, "n": cnt, "at": a + *first as f64 / fps, "box": [r4(b.x), r4(b.y), r4(b.w), r4(b.h)]})
+            json!({"id": id, "n": cnt, "at": a0 + *first as f64 / fps, "box": [r4(b.x), r4(b.y), r4(b.w), r4(b.h)]})
         })
         .collect();
-    Ok(json!({"f": f, "j": j, "w": mw, "h": mh, "fps": fps, "t0": a, "n": n, "faces": faces}))
+    Ok(
+        json!({"f": f, "j": j, "w": mw, "h": mh, "fps": fps, "t0": a0, "n": n, "faces": faces,
+        "ai": crate::aicache::record("yunet", json!({"fps": fps}))}),
+    )
 }
 
 fn write_mask(

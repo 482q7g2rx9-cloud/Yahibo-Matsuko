@@ -75,17 +75,29 @@ pub fn seg_start(app: AppHandle, req: SegReq) -> Result<(), String> {
     if dur < 1.0 / fps {
         return Err("切り抜く長さがありません".into());
     }
+    /* 同じ素材・範囲・設定で前に作ったマスクがあれば、それを使う。名前は鍵から決める（途中でやめたものの続きにも使う） */
+    let key = crate::aicache::key("seg", &path, a, a + dur, "hseg", &format!("fps={fps:.3}"));
+    let name = format!("{key}.gray");
+    if let Some(mut v) = crate::aicache::get(&app, &key, &["f"]) {
+        v["cached"] = json!(true);
+        let id = req.id.clone();
+        std::thread::spawn(move || emit(&app, &id, "done", 1.0, v));
+        return Ok(());
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     running()
         .lock()
         .unwrap()
         .insert(req.id.clone(), cancel.clone());
     std::thread::spawn(move || {
-        let out = dir.join(&req.name);
+        let out = dir.join(&name);
         let r = run(&app, &req, &path, &out, a, dur, fps, &cancel);
         running().lock().unwrap().remove(&req.id);
         match r {
-            Ok(v) => emit(&app, &req.id, "done", 1.0, v),
+            Ok(v) => {
+                crate::aicache::put(&app, &key, &v);
+                emit(&app, &req.id, "done", 1.0, v)
+            }
             Err(e) => emit(&app, &req.id, "error", 0.0, json!({"message": e})),
         }
     });
@@ -104,8 +116,35 @@ fn run(
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
     use ort::value::Tensor;
+    let a0 = a;
     let mut sess = crate::ai::session(app, "hseg")?;
     let total = (dur * fps).ceil().max(1.0) as usize;
+    /* 途中でやめたもの（.part）があれば、その続きから。前のフレームはなめらかにするのに使う */
+    let fsz = SIZE * SIZE;
+    let part = out.with_extension("part");
+    let mut done = 0usize;
+    let mut prev0: Option<Vec<u8>> = None;
+    if let Ok(md) = std::fs::metadata(&part) {
+        let n = md.len() as usize / fsz;
+        if n > 0 && n < total && md.len() as usize % fsz == 0 {
+            if let Ok(b) = std::fs::read(&part) {
+                prev0 = Some(b[(n - 1) * fsz..n * fsz].to_vec());
+                done = n;
+            }
+        }
+    }
+    if done == 0 {
+        let _ = std::fs::remove_file(&part);
+    } else {
+        emit(
+            app,
+            &req.id,
+            "progress",
+            done as f64 / total as f64,
+            json!({"resume": true}),
+        );
+    }
+    let (a, dur) = (a + done as f64 / fps, dur - done as f64 / fps);
     let mut c = Command::new(tools::tool_path("ffmpeg"));
     c.args(["-hide_banner", "-nostdin", "-v", "error"]);
     // 頭からなら -ss を付けない（画像に -ss を付けると、絵が出てこない）
@@ -134,14 +173,17 @@ fn run(
         .spawn()
         .map_err(|e| format!("FFmpeg を起動できませんでした：{e}"))?;
     let mut rd = child.stdout.take().ok_or("FFmpeg の出力を読めません")?;
-    let part = out.with_extension("part");
     let mut wf = std::io::BufWriter::new(
-        std::fs::File::create(&part).map_err(|e| format!("マスクを書けませんでした：{e}"))?,
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&part)
+            .map_err(|e| format!("マスクを書けませんでした：{e}"))?,
     );
     let res = (|| -> Result<usize, String> {
-        let mut prev: Option<Vec<u8>> = None;
+        let mut prev: Option<Vec<u8>> = prev0;
         let mut f = vec![0u8; SIZE * SIZE * 3];
-        let mut n = 0usize;
+        let mut n = done;
         let mut last = std::time::Instant::now();
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -181,8 +223,12 @@ fn run(
     let n = match res {
         Ok(n) => n,
         Err(e) => {
+            /* 中止なら、作ったところまで残して、次は続きから。失敗なら捨てる */
+            let _ = wf.flush();
             drop(wf);
-            let _ = std::fs::remove_file(&part);
+            if !cancel.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&part);
+            }
             return Err(e);
         }
     };
@@ -194,7 +240,14 @@ fn run(
         return Err("素材を読めませんでした".into());
     }
     std::fs::rename(&part, out).map_err(|e| format!("マスクを置けませんでした：{e}"))?;
-    Ok(json!({"f": req.name, "w": SIZE, "h": SIZE, "fps": fps, "t0": a, "n": n}))
+    let name = out
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(
+        json!({"f": name, "w": SIZE, "h": SIZE, "fps": fps, "t0": a0, "n": n,
+        "ai": crate::aicache::record("hseg", json!({"fps": fps}))}),
+    )
 }
 
 /// 作るのをやめる

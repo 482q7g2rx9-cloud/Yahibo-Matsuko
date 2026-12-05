@@ -248,6 +248,20 @@ fn model_file(id: &str) -> &'static str {
     }
 }
 
+/// モデルの名前と、ファイルの SHA-256（解析の記録・解析結果の覚えておく鍵に使う）
+pub fn model_info(id: &str) -> (String, String) {
+    catalog()
+        .into_iter()
+        .find(|c| c.id == id)
+        .map(|c| {
+            (
+                c.name.to_string(),
+                c.src.map(|s| s.sha256.to_string()).unwrap_or_default(),
+            )
+        })
+        .unwrap_or_else(|| (id.to_string(), String::new()))
+}
+
 /// インストールしたモデルのファイル
 pub fn model_path(app: &AppHandle, id: &str) -> PathBuf {
     ai_root(app).join(id).join(model_file(id))

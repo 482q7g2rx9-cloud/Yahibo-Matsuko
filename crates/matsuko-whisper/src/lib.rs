@@ -4,7 +4,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub use matsuko_core::asr::{group, group_with, pcm_f32, speech_regions, Line, Piece};
+pub use matsuko_core::asr::{chunks, group, group_with, pcm_f32, speech_regions, Line, Piece};
+pub use whisper_rs::WhisperContext as Ctx;
 use whisper_rs::{
     DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext,
     WhisperContextParameters,
@@ -72,6 +73,7 @@ pub fn load(model: &std::path::Path, gpu: bool, id: &str) -> Result<WhisperConte
 }
 
 /// 16kHz・モノラルの音を文字にする：時刻つきの断片（a 秒ずらす）と、言語
+#[allow(clippy::too_many_arguments)]
 pub fn transcribe(
     model: &std::path::Path,
     id: &str,
@@ -83,6 +85,18 @@ pub fn transcribe(
     cancel: Arc<AtomicBool>,
 ) -> Result<(Vec<Piece>, String), String> {
     let ctx = load(model, gpu, id)?;
+    run(&ctx, pcm, lang, a, progress, cancel)
+}
+
+/// 読んだモデルで文字にする（長い音を区切って続けて文字にするとき、モデルを読み直さないように）
+pub fn run(
+    ctx: &WhisperContext,
+    pcm: &[f32],
+    lang: &str,
+    a: f64,
+    progress: impl FnMut(i32) + 'static,
+    cancel: Arc<AtomicBool>,
+) -> Result<(Vec<Piece>, String), String> {
     let mut st = ctx
         .create_state()
         .map_err(|e| format!("文字起こしを始められませんでした：{e}"))?;

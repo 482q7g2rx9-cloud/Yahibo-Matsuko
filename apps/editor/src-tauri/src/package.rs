@@ -361,7 +361,7 @@ fn mask_names(p: &Value) -> Vec<String> {
         .map(|l| {
             l.iter()
                 .flat_map(|c| {
-                    ["/sg/f", "/fc/f", "/fc/j"]
+                    ["/sg/f", "/fc/f", "/fc/j", "/fc/all"]
                         .into_iter()
                         .filter_map(move |k| c.pointer(k).and_then(Value::as_str))
                 })

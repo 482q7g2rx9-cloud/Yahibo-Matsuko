@@ -15,6 +15,17 @@ export function aiRefresh() {
   if (!HOST || !HOST.ai) return Promise.resolve();
   return HOST.ai.list().then(function (L) { AI.list = L || []; if (hook) hook(); }).catch(function () { AI.list = []; });
 }
+/** 解析の記録（結果の ai：モデル・設定・時刻）を 1 行にする。インスペクタ・エフェクトコントロールの「解析」の行 */
+export function aiRecord(ai) {
+  if (!ai || !ai.model) return '';
+  var st = ai.settings || {}, d = new Date((+ai.at || 0) * 1000), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var parts = [ai.model];
+  if (st.fps) parts.push(Math.round(st.fps * 100) / 100 + 'fps');
+  if (st.lang) parts.push(st.lang === 'auto' ? '言語：自動' : '言語：' + st.lang);
+  if (st.gpu != null) parts.push(st.gpu ? 'GPU' : 'CPU');
+  if (+ai.at) parts.push(d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()));
+  return '<div class="fg"><span>解析</span><span class="mu" style="min-width:0;overflow-wrap:anywhere">' + h(parts.join('・')) + '</span></div>';
+}
 export function aiHas(id) { return !!(AI.list && AI.list.some(function (x) { return x.id === id && x.installed; })); }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
 

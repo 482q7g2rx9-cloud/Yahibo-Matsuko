@@ -12,7 +12,7 @@ pub const SIZE: usize = 640;
 pub const STRIDES: [usize; 3] = [8, 16, 32];
 
 /// 顔：四角（絵の幅・高さに対する割合）と確からしさ
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Face {
     pub x: f32,
     pub y: f32,
@@ -117,6 +117,7 @@ fn det(f: &Face) -> Det {
 
 /// 番号を付けて追う：前のフレームまでに見つけた顔と重なりがいちばん大きいものに、同じ番号を付ける。
 /// 見失っても 1 秒（keep フレーム）までは、その番号を覚えておく
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Tracker {
     next: u32,
     /// 番号・最後の四角・見失っているフレームの数

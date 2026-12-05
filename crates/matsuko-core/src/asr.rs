@@ -305,6 +305,35 @@ pub fn speech_regions(pcm: &[f32], a: f64) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// 長い音を、だいたい len 秒ずつに分ける（[始まり, 終わり] のサンプルの番号）。
+/// 区切りは、目安の前後 15 秒の中でいちばん静かな所（言葉の途中で切らないように）
+pub fn chunks(pcm: &[f32], len: f64) -> Vec<(usize, usize)> {
+    const FS: f64 = 16000.0;
+    const W: usize = 3200; /* 0.2 秒ずつの大きさで比べる */
+    let n = pcm.len();
+    let step = (len * FS) as usize;
+    let mut out = vec![];
+    let mut s = 0usize;
+    while n - s > step + step / 4 {
+        let target = s + step;
+        let lo = target.saturating_sub(15 * 16000).max(s + step / 2);
+        let hi = (target + 15 * 16000).min(n - W);
+        let mut best = (f32::MAX, target);
+        let mut i = lo;
+        while i < hi {
+            let e: f32 = pcm[i..i + W].iter().map(|x| x * x).sum();
+            if e < best.0 {
+                best = (e, i + W / 2);
+            }
+            i += W / 2;
+        }
+        out.push((s, best.1));
+        s = best.1;
+    }
+    out.push((s, n));
+    out
+}
+
 /// 16bit・モノラルの音を、Whisper の入力（-1〜1）にする
 pub fn pcm_f32(raw: &[u8]) -> Vec<f32> {
     raw.chunks_exact(2)
@@ -439,6 +468,21 @@ mod tests {
             (r[0].0 - 10.0).abs() < 0.05 && (r[1].0 - 11.0).abs() < 0.05,
             "{r:?}"
         );
+    }
+
+    #[test]
+    fn splits_long_audio_at_quiet() {
+        /* 25 秒。12 秒のところだけ静か → 10 秒ずつのつもりでも、静かな所で切る */
+        let mut pcm = vec![0.3f32; 16000 * 25];
+        for x in &mut pcm[16000 * 12..16000 * 12 + 4000] {
+            *x = 0.0;
+        }
+        let c = chunks(&pcm, 10.0);
+        assert_eq!(c[0].0, 0);
+        assert_eq!(c.last().unwrap().1, pcm.len());
+        assert!(c.windows(2).all(|w| w[0].1 == w[1].0));
+        assert!((c[0].1 as f64 / 16000.0 - 12.1).abs() < 0.3, "{c:?}");
+        assert_eq!(chunks(&pcm[..16000 * 5], 10.0), vec![(0, 80000)]);
     }
 
     #[test]

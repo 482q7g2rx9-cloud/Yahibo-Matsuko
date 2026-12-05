@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use matsuko_whisper::{lines, lines_json, pcm_f32, transcribe};
+use matsuko_whisper::{chunks, lines, lines_json, pcm_f32};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
@@ -141,6 +141,10 @@ fn read_audio(
     Ok(raw)
 }
 
+/// 一度に文字にする長さの目安（秒）。ここで区切って、終わった分を残す（中止しても続きから）
+const CHUNK: f64 = 300.0;
+
+#[allow(clippy::too_many_arguments)]
 fn run(
     app: &AppHandle,
     req: &AsrReq,
@@ -151,47 +155,133 @@ fn run(
     cancel: Arc<AtomicBool>,
 ) -> Result<Value, String> {
     matsuko_whisper::quiet();
+    /* 同じ素材・範囲・モデル・言語で前に文字にした結果があれば、それを使う */
+    let key = crate::aicache::key(
+        "asr",
+        path,
+        a,
+        a + dur,
+        &req.model,
+        &format!("lang={}", req.lang),
+    );
+    if let Some(mut v) = crate::aicache::get(app, &key, &[]) {
+        v["cached"] = json!(true);
+        return Ok(v);
+    }
     emit(app, &req.id, "progress", 0.01, Value::Null);
     let raw = read_audio(path, a, dur, &cancel)?;
     if raw.len() < 3200 {
         return Err("音がありません".into());
     }
-    /* Windows・Linux の GPU：Vulkan の別のプログラムで。うまくいかなければ CPU で */
-    if req.gpu && cfg!(not(target_os = "macos")) && vulkan_ok() {
-        match gpu_run(app, req, model, a, &raw, cancel.clone()) {
-            Ok(v) => return Ok(v),
-            Err(_) if cancel.load(Ordering::Relaxed) => return Err("中止しました".into()),
-            Err(e) => {
-                log::warn!("文字起こし（GPU）に失敗したので CPU で行う：{e}");
-                GPU_FAILED.store(true, Ordering::Relaxed);
-                emit(app, &req.id, "progress", 0.01, Value::Null);
+    let pcm = pcm_f32(&raw);
+    let parts = chunks(&pcm, CHUNK);
+    let np = parts.len() as f64;
+    /* 途中でやめたもの（終わった区切りの行）があれば、その続きから */
+    let mut done = 0usize;
+    let mut all: Vec<Value> = vec![];
+    let mut lang = req.lang.clone();
+    let mut found_lang = String::new();
+    if let Some(pv) = crate::aicache::get_part(app, &key) {
+        let n = pv["done"].as_u64().unwrap_or(0) as usize;
+        if n > 0 && n < parts.len() {
+            done = n;
+            all = pv["lines"].as_array().cloned().unwrap_or_default();
+            found_lang = pv["lang"].as_str().unwrap_or("").to_string();
+            if lang == "auto" && !found_lang.is_empty() {
+                lang = found_lang.clone();
             }
+            emit(
+                app,
+                &req.id,
+                "progress",
+                done as f64 / np,
+                json!({"resume": true}),
+            );
         }
     }
-    let pcm = pcm_f32(&raw);
-    drop(raw);
-    let (app2, id2) = (app.clone(), req.id.clone());
-    let (pieces, lang) = transcribe(
-        model,
-        &req.model,
-        req.gpu && cfg!(target_os = "macos"),
-        &pcm,
-        &req.lang,
-        a,
-        move |n| progress(&app2, &id2, n),
-        cancel,
-    )?;
-    Ok(json!({"lines": lines_json(&lines(&pieces, &pcm, a)), "lang": lang}))
-}
-
-fn progress(app: &AppHandle, id: &str, n: i32) {
-    emit(
-        app,
-        id,
-        "progress",
-        (n as f64 / 100.0).clamp(0.02, 0.99),
-        Value::Null,
-    );
+    let mut ctx: Option<matsuko_whisper::Ctx> = None;
+    let mut used_gpu = false;
+    for (k, &(s0, s1)) in parts.iter().enumerate().skip(done) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("中止しました".into());
+        }
+        let off = a + s0 as f64 / 16000.0;
+        let (app2, id2) = (app.clone(), req.id.clone());
+        let prog = move |n: i32| {
+            emit(
+                &app2,
+                &id2,
+                "progress",
+                ((k as f64 + n as f64 / 100.0) / np).clamp(0.02, 0.99),
+                Value::Null,
+            )
+        };
+        let mut got: Option<(Vec<Value>, String)> = None;
+        /* Windows・Linux の GPU：Vulkan の別のプログラムで。うまくいかなければ CPU で */
+        if req.gpu && cfg!(not(target_os = "macos")) && vulkan_ok() {
+            match gpu_run(
+                req,
+                model,
+                &lang,
+                off,
+                &raw[s0 * 2..s1 * 2],
+                &prog,
+                cancel.clone(),
+            ) {
+                Ok(v) => {
+                    used_gpu = true;
+                    got = Some((
+                        v["lines"].as_array().cloned().unwrap_or_default(),
+                        v["lang"].as_str().unwrap_or("").to_string(),
+                    ))
+                }
+                Err(_) if cancel.load(Ordering::Relaxed) => return Err("中止しました".into()),
+                Err(e) => {
+                    log::warn!("文字起こし（GPU）に失敗したので CPU で行う：{e}");
+                    GPU_FAILED.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+        let (lines_k, lang_k) = match got {
+            Some(g) => g,
+            None => {
+                if ctx.is_none() {
+                    let mac_gpu = req.gpu && cfg!(target_os = "macos");
+                    ctx = Some(matsuko_whisper::load(model, mac_gpu, &req.model)?);
+                    used_gpu = used_gpu || mac_gpu;
+                }
+                let sub = &pcm[s0..s1];
+                let (pieces, lk) = matsuko_whisper::run(
+                    ctx.as_ref().unwrap(),
+                    sub,
+                    &lang,
+                    off,
+                    prog,
+                    cancel.clone(),
+                )?;
+                let v = lines_json(&lines(&pieces, sub, off));
+                (v.as_array().cloned().unwrap_or_default(), lk)
+            }
+        };
+        all.extend(lines_k);
+        if found_lang.is_empty() {
+            found_lang = lang_k;
+        }
+        /* 「自動」でも、2 つ目からは最初に分かった言語で（区切りごとに変わらないように） */
+        if lang == "auto" && !found_lang.is_empty() {
+            lang = found_lang.clone();
+        }
+        crate::aicache::put_part(
+            app,
+            &key,
+            &json!({"done": k + 1, "lines": all, "lang": found_lang}),
+        );
+    }
+    let v = json!({"lines": all, "lang": found_lang,
+        "ai": crate::aicache::record(&req.model, json!({"lang": req.lang, "gpu": used_gpu}))});
+    crate::aicache::put(app, &key, &v);
+    crate::aicache::drop_part(app, &key);
+    Ok(v)
 }
 
 /// GPU の別のプログラムが、このアプリを動かしている間に一度失敗したら、もう使わない
@@ -217,18 +307,20 @@ fn vulkan_ok() -> bool {
 const GPU_BIN: &str = "matsuko-whisper";
 
 /// 別のプログラムで文字にする（標準入力に音、標準出力に進み具合と結果）
+#[allow(clippy::too_many_arguments)]
 fn gpu_run(
-    app: &AppHandle,
     req: &AsrReq,
     model: &std::path::Path,
+    lang: &str,
     a: f64,
     raw: &[u8],
+    prog: &dyn Fn(i32),
     cancel: Arc<AtomicBool>,
 ) -> Result<Value, String> {
     use std::io::{BufRead, Write};
     let mut c = Command::new(tools::tool_path(GPU_BIN));
     c.arg(model)
-        .arg(&req.lang)
+        .arg(lang)
         .arg(format!("{a:.3}"))
         .arg(&req.model)
         .stdin(Stdio::piped())
@@ -273,7 +365,7 @@ fn gpu_run(
             continue;
         };
         if let Some(n) = v.get("p").and_then(|x| x.as_i64()) {
-            progress(app, &req.id, n as i32);
+            prog(n as i32);
         } else if v.get("lines").is_some() {
             result = Some(v);
         }
