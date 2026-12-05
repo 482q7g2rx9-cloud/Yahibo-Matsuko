@@ -213,8 +213,8 @@ jobs:
         if: runner.os != 'macOS'
         shell: bash
         run: |
-          # C1041（PDB に同時に書けない）を避けるため /FS
-          [ "$RUNNER_OS" = "Windows" ] && export CMAKE_GENERATOR=Ninja CFLAGS=/FS CXXFLAGS=/FS
+          # C1041（PDB に同時に書けない）を避けるため -FS（bash がパスに直さないよう / ではなく - で書く）
+          [ "$RUNNER_OS" = "Windows" ] && export CMAKE_GENERATOR=Ninja CFLAGS=-FS CXXFLAGS=-FS
           cargo build --release --locked -p matsuko-whisper --features vulkan --target ${{ matrix.target }}
           ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
           cp "target/${{ matrix.target }}/release/matsuko-whisper$ext" "apps/editor/src-tauri/binaries/matsuko-whisper-${{ matrix.target }}$ext"
