@@ -10425,6 +10425,14 @@ function model() {
 function foreignScript() {
   return !!P.script && !asrScript();
 }
+function asrTarget() {
+  if (!asrReady()) return null;
+  var c = primary();
+  if (asrable(c)) return c;
+  return P.clips.slice().sort(function(a, b) {
+    return a.start - b.start;
+  }).find(asrable) || null;
+}
 function openAsr(cid) {
   var c = C(cid);
   if (!asrReady() || !asrable(c)) return;
@@ -10618,14 +10626,17 @@ function hit(c, q) {
 }
 function asrPanel() {
   var tr = curTrack();
-  if (!tr) return '<div class="mu" style="padding:16px">なし</div>';
+  if (!tr) {
+    var tc2 = asrTarget();
+    return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:72px 16px;text-align:center"><div class="mu">文字起こしがありません</div><button class="b s' + (tc2 ? " pri" : "") + '"' + (tc2 ? A("asrOpen", tc2.id) : " disabled") + ">文字起こし…</button></div>";
+  }
   var L = titlesOf(tr), q = S.asrQ || "", t = S.t.edit;
   requestAnimationFrame(fitAll);
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none"><div class="fg"><span>トラック</span><select class="inp" data-in="asrTr" aria-label="文字起こしのトラック">' + asrTracks().map(function(x) {
     return '<option value="' + x.id + '"' + (x.id === tr.id ? " selected" : "") + ">" + h(x.id) + "（字幕 " + titlesOf(x).length + " 行）</option>";
   }).join("") + "</select></div>" + aiRecord(tr.ai) + '<input class="inp" data-in="asrQ" placeholder="文字を検索" aria-label="文字を検索" value="' + h(q) + '"></div><div class="scroll asrl" data-asrlist>' + L.map(function(c) {
     var on = S.sel.indexOf(c.id) >= 0, now = t >= c.start - 1e-6 && t < cEnd(c);
-    return '<div class="asrr' + (on ? " on" : "") + (now ? " now" : "") + '" data-asrrow="' + c.id + '" data-a="' + c.start + '" data-b="' + cEnd(c) + '"' + (hit(c, q) ? "" : " hidden") + '><span class="mu">' + tc(c.start) + '</span><span class="mu" style="text-align:right">' + (cEnd(c) - c.start).toFixed(1) + ' 秒</span><textarea class="asrt" data-in="asrText" data-cid="' + c.id + '" rows="1" aria-label="テロップの文字">' + h(String(c.label || "")) + "</textarea></div>";
+    return '<div class="asrr' + (on ? " on" : "") + (now ? " now" : "") + '" data-asrrow="' + c.id + '" data-a="' + c.start + '" data-b="' + cEnd(c) + '"' + (hit(c, q) ? "" : " hidden") + '><span class="mu">' + tc2(c.start) + '</span><span class="mu" style="text-align:right">' + (cEnd(c) - c.start).toFixed(1) + ' 秒</span><textarea class="asrt" data-in="asrText" data-cid="' + c.id + '" rows="1" aria-label="テロップの文字">' + h(String(c.label || "")) + "</textarea></div>";
   }).join("") + "</div>";
 }
 function asrPick(cid, keep) {
@@ -12052,7 +12063,7 @@ function init$o() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.20.1（ブラウザ版）"], ["更新日時", "2026/12/05 22:15"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.20.1（ブラウザ版）"], ["更新日時", "2026/12/05 22:25"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -13248,7 +13259,7 @@ function init$k() {
     }
     var ins = inspector();
     return '<div class="pn l" style="width:' + pw("editL") + 'px">' + splitter("editL", "l") + ph("素材") + tabs([["assets", "アセット"], ["text", "テロップ"], ["shape", "図形"], ["trans", "トランジション"]], S.etab === "text" || S.etab === "trans" || S.etab === "shape" ? S.etab : "assets", "etab", "素材の種類") + left + '</div><div class="pc" style="background:var(--bg0)"><div ' + pvh("editP", 280) + ';flex:none;display:flex;flex-direction:column;background:var(--bg1)">' + ph("プレビュー", '<span class="x">全長 ' + mmss(progDur()) + "</span>") + '<div class="mon" style="flex:1;min-height:0"><canvas data-prog ' + canvasAttrs() + " " + pvh("editP", 203) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' + vsplitter("editP") + '</div><div class="tp" style="height:34px;border-bottom:0;padding:0 12px"><span class="tc" data-time="edit">' + tc(S.t.edit) + '</span><span class="mid">' + ibtn("inPt", "イン点を設定（I キー）", "pin") + ibtn("outPt", "アウト点を設定（O キー）", "pout") + '<span class="vsep"></span>' + ibtn("prevCut", "前の編集点へ（↑）", "prev") + ibtn("back", "1フレーム戻る（←）", "fb") + playBtn(E.playing) + ibtn("fwd", "1フレーム進む（→）", "ff") + ibtn("nextCut", "次の編集点へ（↓）", "next") + '<span class="vsep"></span>' + ibtn("split", "再生ヘッドで分割（S キー）", "split") + '</span><span class="end row" style="justify-content:flex-end;gap:6px"><button class="b s" style="height:24px;padding:0 8px;border:0;background:none;color:var(--mu)" title="プレビューの画質"' + A("psOpen") + ">" + pqLabel() + "</button>" + ibtn("full", "全画面", "todo") + "</span></div></div>" + tlPanel() + "</div>" + /* インスペクタ：幅は固定（前にドラッグで広げられた最大の幅の 85%）。見出しの右のボタンで閉じて、細い帯にできる */
-    (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">インスペクタ</span></div>' : asrTab() ? '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead("") + asrPanel() + "</div>" : '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead('<span class="x">' + h(ins.name) + "</span>") + '<div class="scroll">' + ins.html + (P.sample ? '<div style="padding:10px 16px 12px"><div style="font-weight:500;margin-bottom:6px">コメント</div><div class="box"><span class="t-lb">山本（講師）</span><br>質問テロップを入れて意図を伝えましょう。</div></div>' : "") + "</div></div>");
+    (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"' + A("insToggle") + ">" + ic("chevL", 16) + '</button><span class="vt">インスペクタ</span></div>' : asrTab() ? '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead("") + asrPanel() + "</div>" : '<div class="pn r" style="width:' + insWidth() + 'px">' + insHead(h(ins.name)) + '<div class="scroll">' + ins.html + (P.sample ? '<div style="padding:10px 16px 12px"><div style="font-weight:500;margin-bottom:6px">コメント</div><div class="box"><span class="t-lb">山本（講師）</span><br>質問テロップを入れて意図を伝えましょう。</div></div>' : "") + "</div></div>");
   };
 }
 function assetItem(m, av) {
@@ -13275,14 +13286,10 @@ function loadAview() {
   }
 }
 function asrTab() {
-  return S.insTab === "asr" && asrTracks().length > 0;
+  return S.insTab === "asr";
 }
 function insHead(x) {
-  var hasA = asrTracks().length > 0, cur = asrTab() ? "asr" : "ins";
-  var t = hasA ? '<span class="seg">' + [["ins", "インスペクタ"], ["asr", "文字起こし"]].map(function(q) {
-    return btn(q[1], "insTab", q[0], "s" + (cur === q[0] ? " on" : ""));
-  }).join("") + "</span>" : "インスペクタ";
-  return '<div class="ph"><span class="t">' + t + "</span>" + x + '<button class="ib" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button></div>";
+  return '<div style="display:flex;align-items:stretch;border-bottom:1px solid var(--dv);background:var(--bg1);flex:none">' + tabs([["ins", "インスペクタ"], ["asr", "文字起こし"]], asrTab() ? "asr" : "ins", "insTab", "インスペクタの表示").replace('class="tabs"', 'class="tabs" style="flex:1;border-bottom:0"') + '<button class="ib" style="align-self:center;margin-right:6px" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"' + A("insToggle") + ">" + ic("chevR", 16) + "</button></div>" + (x ? '<div class="mu" style="flex:none;padding:6px 16px;border-bottom:1px solid var(--dv);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + x + "</div>" : "");
 }
 function insKey() {
   return S.page === "fx" ? "matsuko.fxcontrols" : "matsuko.inspector";

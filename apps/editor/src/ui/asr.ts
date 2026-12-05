@@ -16,7 +16,7 @@ import { toast } from './menus';
 import { draw } from './render';
 import { A, TCF, btn, h, tc } from './util';
 import { aiHas, aiRecord } from './aiParts';
-import { freeTrack } from './editOps';
+import { freeTrack, primary } from './editOps';
 import { asrScript, links } from './scriptLink';
 import { rowText } from '../core/link';
 import { presetById } from './titleStyles';
@@ -46,6 +46,12 @@ function model() { var L = models(); if (L.some(function (x) { return x[0] === S
 /** 台本アプリから取り込んだ台本があるか（あれば、台本には出さない） */
 function foreignScript() { return !!P.script && !asrScript(); }
 
+/** 文字起こしのボタンで使うクリップ：選んだクリップ、なければタイムラインの最初の文字にできるクリップ */
+export function asrTarget() {
+  if (!asrReady()) return null;
+  var c = primary(); if (asrable(c)) return c;
+  return P.clips.slice().sort(function (a, b) { return a.start - b.start; }).find(asrable) || null;
+}
 export function openAsr(cid) {
   var c = C(cid); if (!asrReady() || !asrable(c)) return;
   ASR.cid = cid;
@@ -175,7 +181,9 @@ function titlesOf(tr) { return P.clips.filter(function (c) { return c.tr === tr.
 function hit(c, q) { return !q || String(c.label || '').toLowerCase().indexOf(q.toLowerCase()) >= 0; }
 /** パネルの中身（見出しの下） */
 export function asrPanel() {
-  var tr = curTrack(); if (!tr) return '<div class="mu" style="padding:16px">なし</div>';
+  var tr = curTrack(); if (!tr) { var tc = asrTarget();
+    return '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:72px 16px;text-align:center"><div class="mu">文字起こしがありません</div>' +
+      '<button class="b s' + (tc ? ' pri' : '') + '"' + (tc ? A('asrOpen', tc.id) : ' disabled') + '>文字起こし…</button></div>'; }
   var L = titlesOf(tr), q = S.asrQ || '', t = S.t.edit;
   requestAnimationFrame(fitAll);
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dv);flex:none">' +

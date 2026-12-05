@@ -309,7 +309,7 @@ R.edit=function(){
   /* インスペクタ：幅は固定（前にドラッグで広げられた最大の幅の 85%）。見出しの右のボタンで閉じて、細い帯にできる */
   (insClosed()?'<div class="pn r insc"><button class="ib" aria-label="インスペクタを開く" title="インスペクタを開く"'+A('insToggle')+'>'+ic('chevL',16)+'</button><span class="vt">インスペクタ</span></div>':
   (asrTab()?'<div class="pn r" style="width:'+insWidth()+'px">'+insHead('')+asrPanel()+'</div>':
-  '<div class="pn r" style="width:'+insWidth()+'px">'+insHead('<span class="x">'+h(ins.name)+'</span>')+'<div class="scroll">'+ins.html+
+  '<div class="pn r" style="width:'+insWidth()+'px">'+insHead(h(ins.name))+'<div class="scroll">'+ins.html+
     (P.sample?'<div style="padding:10px 16px 12px"><div style="font-weight:500;margin-bottom:6px">コメント</div><div class="box"><span class="t-lb">山本（講師）</span><br>質問テロップを入れて意図を伝えましょう。</div></div>':'')+'</div></div>'));
 };
 }
@@ -330,10 +330,11 @@ export function saveAview(){try{localStorage.setItem('matsuko.assets',JSON.strin
 export function loadAview(){try{var o=JSON.parse(localStorage.getItem('matsuko.assets')||'{}');if(['list','grid','large'].indexOf(o.v)>=0)S.aview=o.v;if(typeof o.b==='string')S.ebin=o.b;}catch(e){}}
 
 /* 右パネルの見出し：文字起こしのテロップがあれば「インスペクタ／文字起こし」を切り替えられる */
-function asrTab(){return S.insTab==='asr'&&asrTracks().length>0;}
-function insHead(x){var hasA=asrTracks().length>0,cur=asrTab()?'asr':'ins';
-  var t=hasA?'<span class="seg">'+[['ins','インスペクタ'],['asr','文字起こし']].map(function(q){return btn(q[1],'insTab',q[0],'s'+(cur===q[0]?' on':''));}).join('')+'</span>':'インスペクタ';
-  return '<div class="ph"><span class="t">'+t+'</span>'+x+'<button class="ib" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"'+A('insToggle')+'>'+ic('chevR',16)+'</button></div>';}
+function asrTab(){return S.insTab==='asr';}
+function insHead(x){
+  return '<div style="display:flex;align-items:stretch;border-bottom:1px solid var(--dv);background:var(--bg1);flex:none">'+tabs([['ins','インスペクタ'],['asr','文字起こし']],asrTab()?'asr':'ins','insTab','インスペクタの表示').replace('class="tabs"','class="tabs" style="flex:1;border-bottom:0"')+
+    '<button class="ib" style="align-self:center;margin-right:6px" aria-label="インスペクタを閉じる" title="インスペクタを閉じる"'+A('insToggle')+'>'+ic('chevR',16)+'</button></div>'+
+    (x?'<div class="mu" style="flex:none;padding:6px 16px;border-bottom:1px solid var(--dv);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+x+'</div>':'');}
 /* インスペクタを閉じているか（このブラウザに覚える） */
 /* 右のパネル（編集ページのインスペクタ・エフェクトページのエフェクトコントロール）を閉じているか。ページごとに覚える */
 function insKey(){return S.page==='fx'?'matsuko.fxcontrols':'matsuko.inspector';}
