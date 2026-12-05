@@ -468,7 +468,8 @@ fn stack(
                         continue;
                     }
                     let (mw, mh) = (c.mask_w.unwrap_or(100.0), c.mask_h.unwrap_or(100.0));
-                    if (mw < 100.0 || mh < 100.0) && adj_shaped(c) {
+                    if (mw < 100.0 || mh < 100.0 || c.mask_i.unwrap_or(0.0) >= 0.5) && adj_shaped(c)
+                    {
                         // 形のある範囲（楕円・回転・境界のぼかし・大きさのキーフレーム）：全体に掛けてから、範囲の形の透明度で重ねる（画面の engine.ts の adjust と同じ式）
                         let off = c.src_in + ta - c.start;
                         let a = adj_alpha(c, off, h);
@@ -1324,7 +1325,8 @@ fn units_chain(
 /// 調整レイヤーの範囲に形があるか（画面の adjShaped と同じ）
 pub fn adj_shaped(c: &Clip) -> bool {
     let has = |k: &str| c.kf_of(k).is_some_and(|l| !l.is_empty());
-    c.mask_s.as_deref() == Some("ellipse")
+    c.mask_i.unwrap_or(0.0) >= 0.5
+        || c.mask_s.as_deref() == Some("ellipse")
         || c.mask_f.unwrap_or(0.0) > 0.0
         || c.rot.unwrap_or(0.0) != 0.0
         || has("rot")
@@ -1350,8 +1352,14 @@ fn adj_alpha(c: &Clip, off: f64, h: u32) -> String {
     } else {
         "max(abs(ld(3))-ld(5),abs(ld(4))-ld(6))"
     };
+    // 外側に掛けるときは逆にする
+    let (inv, end) = if c.mask_i.unwrap_or(0.0) >= 0.5 {
+        ("1-(", ")")
+    } else {
+        ("", "")
+    };
     format!(
-        "st(0,({r})*PI/180);st(1,X+0.5-(W/2+({ex})*W/100));st(2,Y+0.5-(H/2+({ey})*H/100));st(5,max(0.5,({mw})*W/200));st(6,max(0.5,({mh})*H/200));st(3,ld(1)*cos(ld(0))+ld(2)*sin(ld(0)));st(4,-ld(1)*sin(ld(0))+ld(2)*cos(ld(0)));clip(0.5-({d})/{f:.4},0,1)"
+        "st(0,({r})*PI/180);st(1,X+0.5-(W/2+({ex})*W/100));st(2,Y+0.5-(H/2+({ey})*H/100));st(5,max(0.5,({mw})*W/200));st(6,max(0.5,({mh})*H/200));st(3,ld(1)*cos(ld(0))+ld(2)*sin(ld(0)));st(4,-ld(1)*sin(ld(0))+ld(2)*cos(ld(0)));{inv}clip(0.5-({d})/{f:.4},0,1){end}"
     )
 }
 

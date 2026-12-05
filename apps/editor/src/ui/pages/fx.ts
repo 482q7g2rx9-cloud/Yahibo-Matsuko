@@ -31,7 +31,7 @@ import { fxApply } from '../colorUI';
 import { activeOrder, baseOf, moveBefore, styleOn, dv } from '../deco';
 import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
-import { TRK, detModel, detModels, isVideoClip, trShape } from '../tracking';
+import { TRK, TR_FX, detModel, detModels, isVideoClip, trShape } from '../tracking';
 import { wheelPx, wheelZoom } from '../wheel';
 
 var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
@@ -186,8 +186,11 @@ function trackForm(c) {
     (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' :
       '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + '</span></div>') +
     (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function (x) { return '<option value="' + x.id + '"' + (S.trTarget === x.id ? ' selected' : '') + '>' + h(name(x)) + '</option>'; }).join('') + '</select></div>' +
+      /* 範囲にエフェクト：エフェクトと、内側・外側を選んで掛ける */
+      '<div class="fg"><span>範囲に掛ける</span><span class="row" style="gap:6px;min-width:0"><select class="inp" data-in="trFx" aria-label="範囲に掛けるエフェクト" style="flex:1;min-width:0">' + TR_FX.map(function (x) { return '<option value="' + x[0] + '"' + ((S.trFx || 'mosaic') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
+        '<label class="row" style="gap:4px;cursor:pointer;white-space:nowrap"><input type="checkbox" data-in="trOut"' + (S.trOut ? ' checked' : '') + ' aria-label="範囲の外側に掛ける">外側</label>' + btn('掛ける', 'trHide', '', 's') + '</span></div>' +
       '<div class="fg"><span>追従</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trFollowPose"' + (S.trFollowPose !== false ? ' checked' : '') + ' aria-label="大きさ・回転も追従させる">大きさ・回転も</label></div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn('追従させる', 'trFollow', '', 's') + btn('モザイクで隠す', 'trHide', 'mosaic', 's') + btn('ぼかしで隠す', 'trHide', 'blur', 's') + btn('追跡を消す', 'trClear', '', 's') + '</div>' : '') + '</div>';
+      '<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">' + btn('追従させる', 'trFollow', '', 's') + btn('追跡を消す', 'trClear', '', 's') + '</div>' : '') + '</div>';
 }
 
 /* 下の段：キーフレームのタイムライン（kf）・通常のタイムライン（tl）・両方を上下に（split）。右上のアイコンで切り替える */

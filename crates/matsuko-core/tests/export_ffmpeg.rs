@@ -2598,6 +2598,18 @@ fn shaped_adjustment_range() {
     );
     assert!(flat(&t, 320, 180 + 72), "回した四角の中");
     assert!(!flat(&t, 320 + 120, 180), "回した四角の外");
+    // 外側に掛ける：楕円の中は模様のまま、外がモザイク
+    let o = run(
+        Clip {
+            mask_w: Some(40.0),
+            mask_h: Some(40.0),
+            mask_s: Some("ellipse".into()),
+            mask_i: Some(1.0),
+            ..Default::default()
+        },
+        "o.mp4",
+    );
+    assert!(!flat(&o, 320, 180) && flat(&o, 40, 40), "外側");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

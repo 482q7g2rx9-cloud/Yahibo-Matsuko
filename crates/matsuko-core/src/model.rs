@@ -249,6 +249,14 @@ pub struct Clip {
     pub mask_s: Option<String>,
     #[serde(rename = "maskF", skip_serializing_if = "Option::is_none")]
     pub mask_f: Option<f64>,
+    /// 範囲の外側に掛ける（1）
+    #[serde(
+        rename = "maskI",
+        default,
+        deserialize_with = "num_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub mask_i: Option<f64>,
     /// シャドー（M6）：不透明度（%、0 でなし）、ずれ X・Y とぼかし（1080p の画面での px）、色（#rrggbb）
     #[serde(rename = "shOp", skip_serializing_if = "Option::is_none")]
     pub sh_op: Option<f64>,

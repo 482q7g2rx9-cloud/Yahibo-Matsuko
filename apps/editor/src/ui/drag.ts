@@ -167,6 +167,8 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='trPose'){S.trPose=e.target.checked;}
   else if(k==='trMethod'){S.trMethod=e.target.value;draw();}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}
+  else if(k==='trFx'){S.trFx=e.target.value;}
+  else if(k==='trOut'){S.trOut=e.target.checked;}
   else if(k==='trFollowPose'){S.trFollowPose=e.target.checked;}
   else if(k==='trk'){var to=S.sel.map(C).filter(function(x){return x&&x.type==='trans';})[0];if(to){mark();to.tk=e.target.value;changed();return;}var tc=selClipXin();if(tc){mark();tc.xin.k=e.target.value;changed();}}
   else if(k==='tfontname'){var tn=selTitle(),fn=e.target.value.replace(/["\\]/g,'').trim();if(tn&&fn){mark();tn.font=SYS_PREFIX+fn;changed();}}

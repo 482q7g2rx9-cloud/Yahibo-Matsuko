@@ -190,21 +190,24 @@ export function followTrack(c, tid) {
   toast('「' + (tg.label ? String(tg.label).split('\n')[0] : M(tg.m) ? M(tg.m).n : 'クリップ') + '」を追従させました');
 }
 /** モザイク・ぼかしで隠す：追跡した四角の大きさの、範囲のある調整レイヤーを、いちばん上の新しいトラックに作る */
-export function hideTrack(c, kind) {
+/** 追った範囲に掛けるエフェクト：[値, 名前, 調整レイヤーの値] */
+export var TR_FX = [['mosaic', 'モザイク', { fxMosaic: 28, ccSat: 0 }], ['blur', 'ぼかし', { fxBlur: 14, ccSat: 0 }], ['color', '色補正', { ccExp: 0.3, ccSat: 15 }], ['mono', '白黒', { ccSat: -100 }], ['vig', '周辺を暗く', { fxVig: 60, ccSat: 0 }]];
+/** 追った範囲にエフェクトを掛ける：範囲のある調整レイヤーを、いちばん上の新しいトラックに作る。outside なら範囲の外側に掛ける */
+export function hideTrack(c, kind, outside) {
   var L = pathPct(c); if (L.length < 2) return toast('先に追跡してください');
   var wh = seqWH(), W = wh[0], H = wh[1], t0 = L[0].t, t1 = L[L.length - 1].t, b = c.track.box || [0.1, 0.1];
   var sz = toCanvas(c, t0, 0.5, 0.5, W, H);
   mark();
   var mw0 = b[0] * sz[2] / W * 100 * 1.15, mh0 = b[1] * sz[3] / H * 100 * 1.15, pose = L.some(function (q) { return Math.abs(q.s - 1) > 1e-3 || Math.abs(q.r) > 1e-2; });
-  var tr = addTrack('v'), a = { id: uid('c'), tr: tr.id, type: 'adj', start: t0, in: 0, out: Math.max(0.1, t1 - t0), label: kind === 'blur' ? 'ぼかし（追跡）' : 'モザイク（追跡）',
+  var tr = addTrack('v'), a = { id: uid('c'), tr: tr.id, type: 'adj', start: t0, in: 0, out: Math.max(0.1, t1 - t0), label: (TR_FX.filter(function (x) { return x[0] === kind; })[0] || TR_FX[0])[1] + '（追跡' + (outside ? '・外側' : '') + '）',
     ccSat: 0, maskW: Math.min(100, +mw0.toFixed(2)), maskH: Math.min(100, +mh0.toFixed(2)), maskS: trShape(c), maskF: 6 };
-  if (kind === 'blur') a.fxBlur = 14; else a.fxMosaic = 28;
+  Object.assign(a, (TR_FX.filter(function (x) { return x[0] === kind; })[0] || TR_FX[0])[2]); if (outside) a.maskI = 1;
   a.kf = { x: toKf(a, L, 'x', 0), y: toKf(a, L, 'y', 0) };
   /* 大きさ・向きも追ったときは、範囲の幅・高さ・回転もキーフレームにする */
   if (pose) { a.kf.maskW = toKf(a, L, 's', 0, mw0, 0.2); a.kf.maskH = toKf(a, L, 's', 0, mh0, 0.2); a.kf.rot = toKf(a, L, 'r', 0, 1, 0.2); }
   P.clips.push(a); S.sel = [c.id];
   changed();
-  toast((kind === 'blur' ? 'ぼかし' : 'モザイク') + 'の調整レイヤーを ' + tr.id + ' に作りました');
+  toast(a.label + 'を ' + tr.id + ' に作りました');
 }
 
 /* ---------- プレビューの上の表示：四角を囲む・追跡の四角と軌跡 ---------- */
