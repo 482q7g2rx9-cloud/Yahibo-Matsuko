@@ -5836,6 +5836,17 @@ function lutOff(cid) {
 function fxApply(c, id) {
   if (!c) return toast("クリップを選んでください");
   if (!canFx(c, id)) return toast("このクリップには適用できません");
+  if (id.indexOf("tr:") === 0) {
+    var tm = id.slice(3);
+    if (tm === "vit" && !aiHas("vit")) return toast("ViT（OpenCV）が未インストールです");
+    if (tm === "det" && !detModels().length) return toast("YOLOX が未インストールです");
+    mark();
+    c.trM = tm;
+    S.trMethod = tm;
+    S.open.track = 1;
+    changed();
+    return;
+  }
   if (id === "mb") {
     mark();
     if (!(+c.mb > 0)) {
@@ -5985,7 +5996,9 @@ function fxLib() {
     ["変形", [["rsz", "リサイズ", "linear-gradient(#8ab,#8ab) center/80% 45% no-repeat,#2a3a4a"], ["flip", "左右反転", "linear-gradient(90deg,#8ab 0 50%,#456 50%)"], ["loop", "画像ループ", "repeating-linear-gradient(90deg,#8ab 0 30%,#456 30% 50%) 0 0/50% 50%"]]],
     ["光", [["glow", "発光", "radial-gradient(circle,#fff 0,#9cf 30%,#234 70%)"], ["flash", "閃光", "radial-gradient(circle,#fff 0 40%,#ddd 70%,#888)"]]],
     ["色・質感", [["mono", "単色化", "linear-gradient(90deg,#3a2a1a,#d8b48a)"], ["sharp", "シャープ", "repeating-linear-gradient(90deg,#222 0 3px,#ddd 3px 6px)"]]],
-    ["合成", [["chroma", "クロマキー", "linear-gradient(90deg,#3c4 0 50%,#456 50%)"], ["icomp", "画像・動画合成", "linear-gradient(135deg,#f6c27a 0 50%,#3b7bd1 50%)"], ["seg", "人物の切り抜き", "radial-gradient(ellipse 22% 38% at 50% 62%,#f0d9c4 0 96%,transparent 100%),radial-gradient(circle at 50% 26%,#f0d9c4 0 13%,transparent 14%),linear-gradient(135deg,#6b8aa8,#2a3a4a)"], ["fade", "フェード", "linear-gradient(90deg,#000,#8ab 50%,#000)"]]],
+    ["合成", [["chroma", "クロマキー", "linear-gradient(90deg,#3c4 0 50%,#456 50%)"], ["icomp", "画像・動画合成", "linear-gradient(135deg,#f6c27a 0 50%,#3b7bd1 50%)"], ["seg", "人物の切り抜き", "radial-gradient(ellipse 22% 38% at 50% 62%,#f0d9c4 0 96%,transparent 100%),radial-gradient(circle at 50% 26%,#f0d9c4 0 13%,transparent 14%),linear-gradient(135deg,#6b8aa8,#2a3a4a)"], ["fade", "フェード", "linear-gradient(90deg,#000,#8ab 50%,#000)"]]]
+    /* トラッキング（デスクトップ版）：追い方ごとに付ける */
+  ].concat(HOST && HOST.track ? [["トラッキング", [["tr:std", "標準トラッカー", "radial-gradient(circle,transparent 0 30%,var(--ac) 31% 36%,transparent 37%),linear-gradient(90deg,transparent 49%,var(--ac) 49% 51%,transparent 51%),#2a3a4a"], ["tr:vit", "AI トラッカー（ViT）", "linear-gradient(#0000,#0000) padding-box,radial-gradient(circle,#9cf 0 18%,transparent 20%),repeating-linear-gradient(90deg,#3a4a6a 0 4px,#2a3a5a 4px 8px)"], ["tr:det", "AI トラッカー（物体検出）", "linear-gradient(var(--ac),var(--ac)) 30% 30%/40% 2px no-repeat,linear-gradient(var(--ac),var(--ac)) 30% 70%/40% 2px no-repeat,linear-gradient(var(--ac),var(--ac)) 30% 30%/2px 40% no-repeat,linear-gradient(var(--ac),var(--ac)) 70% 30%/2px 40% no-repeat,#3a4a3a"]]]] : []).concat([
     ["ぼかし・モザイク", [["blur", "ぼかし", "radial-gradient(circle,#9ab 0,#cde 70%)"], ["mosaic", "モザイク", "repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px"]]],
     ["スタイル", [
       ["vig", "周辺を暗く", "radial-gradient(circle,#ddd 30%,#222 100%)"],
@@ -6007,7 +6020,7 @@ function fxLib() {
     ["動き（キーフレーム）", MOTION_PRESETS.map(function(p) {
       return ["mo:" + p.id, p.name, "linear-gradient(90deg,var(--bg4) 0 38%,var(--ac) 38% 62%,var(--bg4) 62%)"];
     })]
-  ];
+  ]);
 }
 function fxClip() {
   var c = primary(), t = c && T(c.tr);
@@ -6039,6 +6052,7 @@ function canFx(c, id) {
   if (id.indexOf("ti:") === 0 || id.indexOf("to:") === 0) return tit;
   if (id === "chroma" || id === "icomp") return pic;
   if (id === "seg") return !!HOST && isVideoClip(c);
+  if (id.indexOf("tr:") === 0) return !!(HOST && HOST.track) && isVideoClip(c);
   if (id === "glow" || id === "flash" || id === "dclip" || id === "sharp" || id === "mono" || id === "fade") return pic || tit;
   if (id === "rblur" || id === "lblur" || id === "rsz" || id === "flip" || id === "loop") return pic || tit;
   return pic || c.type === "adj" || tit;
@@ -6168,6 +6182,7 @@ function segForm(c) {
   }).join("") + "</select></div>" + (mode === "blur" || mode === "dark" ? numRow("強さ", c, "sgA") : "") + '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? " checked" : "") + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
 }
 function trackForm(c) {
+  if (c.trM && S.trMethod !== c.trM && !(TRK.job && TRK.job.cid === c.id)) S.trMethod = c.trM;
   var run = TRK.job && TRK.job.cid === c.id, L = c.track && c.track.pts || [], has = L.length > 1, box = S.trBox && S.trBox.cid === c.id;
   var range = has ? tc(c.start + (L[0][0] - c.in)) + "〜" + tc(c.start + (L[L.length - 1][0] - c.in)) : "";
   var others = P.clips.filter(function(x) {
@@ -6328,7 +6343,7 @@ function unitSec(c, key, drag) {
 function controls(c) {
   if (!c) return '<div class="mu" style="padding:16px">再生ヘッドの位置にクリップがありません</div>';
   var m = c.m && M(c.m), pic = c.type === "media" && m && (m.k === "映像" || m.k === "画像"), out = "";
-  if (HOST && HOST.track && isVideoClip(c)) out += fsec("track", "トラッキング", null, trackForm(c), 1);
+  if (HOST && HOST.track && isVideoClip(c) && (c.trM || c.track)) out += fsec("track", "トラッキング", null, trackForm(c), 1).replace("</button>", '</button><button class="ib fxx" aria-label="トラッキングを外す" title="外す"' + A("trOff", c.id) + ">" + ic("close", 12) + "</button>");
   if (c.type === "adj") out += fsec("mask", "範囲", null, maskForm(c), 1);
   if (c.type === "title" && c.st !== "credit") out += fsec("tanim", "アニメーション", null, titleAnimForm(c), 1);
   if (c.type !== "adj" && canKf(c)) out += fsec("fxmotion", "モーション", null, ["x", "y", "scale", "rot", "op"].map(function(p) {
@@ -9752,6 +9767,14 @@ function init$l() {
     },
     trStop: function() {
       trackCancel();
+    },
+    trOff: function(v) {
+      var c = C(v);
+      if (!c) return;
+      mark();
+      delete c.trM;
+      if (c.track) trackClear(c);
+      else changed();
     },
     segGo: function() {
       var c = fxClip();
@@ -16333,7 +16356,11 @@ function init$6() {
       S.trPose = e.target.checked;
     } else if (k === "trMethod") {
       S.trMethod = e.target.value;
-      draw();
+      var tcl = fxClip();
+      if (tcl && tcl.trM) {
+        tcl.trM = S.trMethod;
+        changed();
+      } else draw();
     } else if (k === "trDetModel") {
       S.trDetModel = e.target.value;
     } else if (k === "trFx") {

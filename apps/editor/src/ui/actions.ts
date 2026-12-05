@@ -113,7 +113,7 @@ ACT={
   fxOff:function(v){var a=v.split('|'),i=a[0].indexOf('::');if(i>=0){var cc=C(a[0].slice(0,i)),key=a[0].slice(i+2);if(!cc||!cc.fxx)return;mark();delete cc.fxx[key];if(!Object.keys(cc.fxx).length)delete cc.fxx;if(cc.fxOrder)cc.fxOrder=cc.fxOrder.filter(function(x){return x!==key;});changed();return;}
     var c=C(a[0]);if(!c)return;mark();a[1].split(',').forEach(function(k){delete c[k];});changed();},
   fxApply:function(v){S.fx=v;fxApply(fxClip(),v);},
-  trSel:function(){S.trSel=!S.trSel;draw();},trShape:function(v){S.trShape=v;var c=fxClip();if(c&&c.track){mark();c.track.shape=v;changed();}else draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},segGo:function(){var c=fxClip();if(c)segStart(c);},segStop:function(){segCancel();},segPrefs:function(){openPrefs('ai');},
+  trSel:function(){S.trSel=!S.trSel;draw();},trShape:function(v){S.trShape=v;var c=fxClip();if(c&&c.track){mark();c.track.shape=v;changed();}else draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},trOff:function(v){var c=C(v);if(!c)return;mark();delete c.trM;if(c.track)trackClear(c);else changed();},segGo:function(){var c=fxClip();if(c)segStart(c);},segStop:function(){segCancel();},segPrefs:function(){openPrefs('ai');},
   trFollow:function(){var c=fxClip();if(c)followTrack(c,S.trTarget);},trHide:function(v){var c=fxClip();if(c)hideTrack(c,v||S.trFx||'mosaic',!!S.trOut);},trClear:function(){trackClear(fxClip());},
   /* 図形を再生ヘッドの位置に置く（テロップと同じ置き方） */
   shapeAdd:function(v){addTitle('shape',S.t.edit);var c=C(S.sel[0]);if(c&&c.st==='shape'){c.spK=v;delete c.label;changed();}},
