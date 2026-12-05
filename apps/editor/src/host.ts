@@ -169,6 +169,13 @@ export interface Host {
     cancel(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };
+  /** 顔を隠す：素材の from〜to 秒から顔を探し、番号と四角（j）と顔のマスク（f）を作る。mask は選んだ番号の顔だけのマスクを作り直し、その名前を返す */
+  face: {
+    start(req: { id: string; path: string; from: number; to: number; fps: number; ar: number; name: string }): Promise<void>;
+    mask(req: { j: string; name: string; ids: number[] | null }): Promise<string>;
+    cancel(id: string): Promise<void>;
+    onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
+  };
   /** AI 機能の部品（ONNX Runtime・モデル）：一覧・入れる・外す。進み具合は onJob */
   ai: {
     list(): Promise<{ id: string; name: string; desc: string; size: number; installed: boolean; available: boolean; needs: string[] }[]>;
@@ -292,6 +299,12 @@ const host: Host = {
     start: (req) => invoke('seg_start', { req }),
     cancel: (id) => invoke('seg_cancel', { id }),
     onJob: (fn) => listen('seg-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
+  },
+  face: {
+    start: (req) => invoke('face_start', { req }),
+    mask: (req) => invoke('face_mask', { req }),
+    cancel: (id) => invoke('face_cancel', { id }),
+    onJob: (fn) => listen('face-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
   },
   ai: {
     list: () => invoke('ai_list'),

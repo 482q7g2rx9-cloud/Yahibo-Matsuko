@@ -360,7 +360,11 @@ fn mask_names(p: &Value) -> Vec<String> {
         .and_then(Value::as_array)
         .map(|l| {
             l.iter()
-                .filter_map(|c| c.pointer("/sg/f").and_then(Value::as_str))
+                .flat_map(|c| {
+                    ["/sg/f", "/fc/f", "/fc/j"]
+                        .into_iter()
+                        .filter_map(move |k| c.pointer(k).and_then(Value::as_str))
+                })
                 .filter(|n| !n.is_empty() && !n.contains(['/', '\\']) && !n.starts_with('.'))
                 .map(String::from)
                 .collect()

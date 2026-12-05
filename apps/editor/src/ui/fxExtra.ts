@@ -84,7 +84,7 @@ export function extraUnit(buf, x, c, u, k, r, clip) {
   if (u === 'seg') {
     /* 人物の切り抜き：マスクで背景を消す・背景にだけエフェクトを掛ける（書き出しの units_chain の "seg" と同じ） */
     /* マスクの時刻は、描いている映像のフレームの時刻に合わせる（プレビューの絵の使い回しも、その時刻で見分けている） */
-    var sm = clip || c, ve = E.els[sm.id], lt0 = ve && ve.readyState >= 2 && ve.currentTime != null ? ve.currentTime : sm.in + (S.t.edit - sm.start), mk = segMask(sm, lt0, !!+dv(c, 'sgI'));
+    var sm = clip || c, ve = E.els[sm.id], lt0 = ve && ve.readyState >= 2 && ve.currentTime != null ? ve.currentTime : sm.in + (S.t.edit - sm.start), mk = segMask(sm.sg, lt0, !!+dv(c, 'sgI'));
     if (!mk) return true;
     var mode = dv(c, 'sgM') || 'blur';
     if (mode === 'cut') { x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(mk, r.x, r.y, r.w, r.h); x.restore(); return true; }
@@ -104,6 +104,18 @@ export function extraUnit(buf, x, c, u, k, r, clip) {
       x.putImageData(im3, 0, 0);
     }
     x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.drawImage(PL, 0, 0); x.restore(); return true;
+  }
+  if (u === 'face') {
+    /* 顔を隠す：顔のマスクの内側に、モザイク・ぼかし・塗りつぶし（書き出しの units_chain の "face" と同じ） */
+    var fm0 = clip || c, fv = E.els[fm0.id], flt = fv && fv.readyState >= 2 && fv.currentTime != null ? fv.currentTime : fm0.in + (S.t.edit - fm0.start), fmk = segMask(fm0.fc, flt, false);
+    if (!fmk) return true;
+    var fmode = dv(c, 'fcM') || 'mosaic', famt = +dv(c, 'fcA'), FL = document.createElement('canvas'); FL.width = w; FL.height = h; var fx2 = FL.getContext('2d');
+    if (fmode === 'fill') { fx2.fillStyle = dv(c, 'fcC') || '#000000'; fx2.fillRect(0, 0, w, h); }
+    else { var zz = process(buf, w, h, w, h, null, fmode === 'blur' ? { blur: famt, mosaic: 0, vig: 0 } : { blur: 0, mosaic: famt, vig: 0 }, k * 1080); fx2.drawImage(zz || buf, 0, 0); }
+    fx2.globalCompositeOperation = 'destination-in'; fx2.imageSmoothingEnabled = true; fx2.imageSmoothingQuality = 'high'; fx2.drawImage(fmk, r.x, r.y, r.w, r.h);
+    /* 元の絵の透明な所には出さない */
+    fx2.drawImage(tmpCopy(buf), 0, 0);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.drawImage(FL, 0, 0); x.restore(); return true;
   }
   if (u === 'icomp') {
     var m = M(dv(c, 'icM')); if (!m || !m.url || m.loading) return true;

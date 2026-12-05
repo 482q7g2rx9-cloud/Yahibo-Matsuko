@@ -33,7 +33,7 @@ import { TITLE_IN, TITLE_OUT } from '../titleAnim';
 import { HOST } from '../desktop';
 import { TRK, TR_FX, detModel, detModels, isVideoClip, trShape } from '../tracking';
 import { wheelPx, wheelZoom } from '../wheel';
-import { SEG, SEG_MODES } from '../segment';
+import { FACE, FACE_MODES, SEG, SEG_MODES } from '../segment';
 
 var KF_BASE = Object.assign({ x: '位置 X', y: '位置 Y', scale: '拡大率', rot: '回転', op: '不透明度' }, FX_KF);
 /* 行の名前：重ねたエフェクトの値（「重ねた鍵/値の鍵」）にも名前を付ける */
@@ -50,7 +50,7 @@ export function fxLib() {
     ['合成', [['chroma', 'クロマキー', 'linear-gradient(90deg,#3c4 0 50%,#456 50%)'], ['icomp', '画像・動画合成', 'linear-gradient(135deg,#f6c27a 0 50%,#3b7bd1 50%)'], ['seg', '人物の切り抜き', 'radial-gradient(ellipse 22% 38% at 50% 62%,#f0d9c4 0 96%,transparent 100%),radial-gradient(circle at 50% 26%,#f0d9c4 0 13%,transparent 14%),linear-gradient(135deg,#6b8aa8,#2a3a4a)'], ['fade', 'フェード', 'linear-gradient(90deg,#000,#8ab 50%,#000)']]],
     /* トラッキング（デスクトップ版）：追い方ごとに付ける */
   ].concat([['トラッキング', [['tr:std', '標準トラッカー', 'radial-gradient(circle,transparent 0 30%,var(--ac) 31% 36%,transparent 37%),linear-gradient(90deg,transparent 49%,var(--ac) 49% 51%,transparent 51%),#2a3a4a'], ['tr:vit', 'AI トラッカー（ViT）', 'linear-gradient(#0000,#0000) padding-box,radial-gradient(circle,#9cf 0 18%,transparent 20%),repeating-linear-gradient(90deg,#3a4a6a 0 4px,#2a3a5a 4px 8px)'], ['tr:det', 'AI トラッカー（物体検出）', 'linear-gradient(var(--ac),var(--ac)) 30% 30%/40% 2px no-repeat,linear-gradient(var(--ac),var(--ac)) 30% 70%/40% 2px no-repeat,linear-gradient(var(--ac),var(--ac)) 30% 30%/2px 40% no-repeat,linear-gradient(var(--ac),var(--ac)) 70% 30%/2px 40% no-repeat,#3a4a3a']]]]).concat([
-    ['ぼかし・モザイク', [['blur', 'ぼかし', 'radial-gradient(circle,#9ab 0,#cde 70%)'], ['mosaic', 'モザイク', 'repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px']]],
+    ['ぼかし・モザイク', [['blur', 'ぼかし', 'radial-gradient(circle,#9ab 0,#cde 70%)'], ['mosaic', 'モザイク', 'repeating-conic-gradient(#889 0 25%,#bbc 0 50%) 0 0/8px 8px'], ['face', '顔を隠す', 'radial-gradient(ellipse 26% 34% at 50% 48%,transparent 96%,#bbb 100%),repeating-conic-gradient(#c9a58a 0 25%,#e6c8ad 0 50%) 50% 50%/6px 6px']]],
     ['スタイル', [['vig', '周辺を暗く', 'radial-gradient(circle,#ddd 30%,#222 100%)'], ['st:border', '縁取り', 'linear-gradient(#888,#888) padding-box,#fff'], ['st:shadow', 'シャドー', 'linear-gradient(#aaa,#aaa) 0 0/70% 70% no-repeat,#333'],
       ['st:crop', 'クリッピング', 'linear-gradient(90deg,transparent 0 20%,#8ab 20% 80%,transparent 80%)'], ['dclip', '斜めクリッピング', 'linear-gradient(135deg,#8ab 0 55%,transparent 55%)'], ['st:maskRect', 'マスク（四角）', 'linear-gradient(#8ab,#8ab) center/60% 60% no-repeat,#222'], ['st:maskEllipse', 'マスク（円）', 'radial-gradient(circle,#8ab 0 45%,#222 47%)'],
       ['st:grad', 'グラデーション', 'linear-gradient(90deg,#ff8a00,#6a00ff)'], ['st:bevel', '凸エッジ', 'linear-gradient(135deg,#eee 0 20%,#999 20% 80%,#444 80%)']]],
@@ -84,6 +84,7 @@ export function canFx(c, id) {
   if (id.indexOf('ti:') === 0 || id.indexOf('to:') === 0) return tit;
   if (id === 'chroma' || id === 'icomp') return pic;
   if (id === 'seg') { var sm = c.type === 'media' && M(c.m); return !!(HOST && HOST.seg) && !!sm && (sm.k === '映像' || sm.k === '画像') && !!sm.path; }
+  if (id === 'face') { var fm = c.type === 'media' && M(c.m); return !!(HOST && HOST.face) && !!fm && (fm.k === '映像' || fm.k === '画像') && !!fm.path; }
   if (id.indexOf('tr:') === 0) return !!(HOST && HOST.track) && isVideoClip(c);
   if (id === 'glow' || id === 'flash' || id === 'dclip' || id === 'sharp' || id === 'mono' || id === 'fade') return pic || tit;
   if (id === 'rblur' || id === 'lblur' || id === 'rsz' || id === 'flip' || id === 'loop') return pic || tit;
@@ -182,6 +183,19 @@ function segForm(c) {
     '<div class="fg"><span>反転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="fxChk" data-cid="' + c.id + '" data-k="sgI"' + (+c.sgI ? ' checked' : '') + ' aria-label="人物の側に掛ける">人物の側に掛ける</label></div>';
 }
 
+/* 顔を隠す（デスクトップ版）：顔を探し、全員か選んだ顔に掛ける。顔の番号はプレビューの枠と同じ */
+function faceForm(c) {
+  var run = FACE.job && FACE.job.cid === c.id, has = !!(c.fc && c.fc.j), mode = dv(c, 'fcM') || 'mosaic', ok = aiHas('yunet'), L = has ? c.fc.faces || [] : [], sel = c.fcSel || [], ft = c.fcT === 'sel' ? 'sel' : 'all';
+  return '<div class="fg"><span>顔</span><span class="row" style="gap:8px;min-width:0">' +
+      (run ? '<span class="prog" style="flex:1"><i data-facebar style="width:' + Math.round(FACE.job.p * 100) + '%"></i></span>' + btn('中止', 'faceStop', '', 's') :
+       !ok ? '<span class="mu">未インストール</span>' + btn('環境設定', 'segPrefs', '', 's') :
+       (has ? '<span class="t-ok">' + L.length + ' 人</span>' : '<span class="mu">なし</span>') + btn(has ? '探し直す' : '顔を探す', 'faceGo', '', 's')) + '</span></div>' +
+    (has && L.length ? '<div class="fg"><span>対象</span><span class="seg">' + [['all', '全員'], ['sel', '選んだ顔']].map(function (x) { return btn(x[1], 'faceT', x[0], 's' + (ft === x[0] ? ' on' : '')); }).join('') + '</span></div>' +
+      (ft === 'sel' ? '<div class="fg"><span>選んだ顔</span><span class="row" style="gap:4px;flex-wrap:wrap">' + L.map(function (q) { return btn(String(q.id), 'facePick', String(q.id), 's' + (sel.indexOf(q.id) >= 0 ? ' on' : ''), '顔 ' + q.id); }).join('') + '</span></div>' : '') : '') +
+    '<div class="fg"><span>隠し方</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="fcM" aria-label="顔の隠し方">' + FACE_MODES.map(function (x) { return '<option value="' + x[0] + '"' + (mode === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>' +
+    (mode === 'fill' ? colorRow('色', c, 'fcC') : numRow('強さ', c, 'fcA'));
+}
+
 /* トラッキング（デスクトップ版・映像のクリップ）：囲む → 追う → 追従させる・隠す */
 function trackForm(c) {
   if (c.trM && S.trMethod !== c.trM && !(TRK.job && TRK.job.cid === c.id)) S.trMethod = c.trM;
@@ -239,8 +253,8 @@ function lowerArea(c) {
 }
 
 /* エフェクトの欄（見出しに ×。drag なら見出しをドラッグして順を変えられる） */
-var UNIT_TITLE = { glow: '発光', flash: '閃光', dclip: '斜めクリッピング', sharp: 'シャープ', mono: '単色化', icomp: '画像・動画合成', seg: '人物の切り抜き', fade: 'フェード', chroma: 'クロマキー', rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
-var UNIT_KEYS = { glow: ['glS', 'glR'], flash: ['flA', 'flC'], dclip: ['dcOn', 'dcA', 'dcP', 'dcF'], sharp: ['srA'], mono: ['moS', 'moC'], icomp: ['icM', 'icO', 'icB'], seg: ['sg', 'sgM', 'sgA', 'sgI'], fade: ['fdI', 'fdO'], chroma: ['ckOn', 'ckC', 'ckT', 'ckB', 'ckSp'], rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
+var UNIT_TITLE = { glow: '発光', flash: '閃光', dclip: '斜めクリッピング', sharp: 'シャープ', mono: '単色化', icomp: '画像・動画合成', seg: '人物の切り抜き', face: '顔を隠す', fade: 'フェード', chroma: 'クロマキー', rsz: 'リサイズ', flip: '左右反転', loop: '画像ループ', color: '色補正', fxblur: 'ぼかし・モザイク', rblur: '放射ブラー', lblur: 'レンズブラー', mblur: 'モーションブラー', vig: '周辺を暗く', stBorder: '縁取り', stGrad: 'グラデーション', stBevel: '凸エッジ', stCrop: 'クリッピング', stMask: 'マスク', stShadow: 'シャドー' };
+var UNIT_KEYS = { glow: ['glS', 'glR'], flash: ['flA', 'flC'], dclip: ['dcOn', 'dcA', 'dcP', 'dcF'], sharp: ['srA'], mono: ['moS', 'moC'], icomp: ['icM', 'icO', 'icB'], seg: ['sg', 'sgM', 'sgA', 'sgI'], face: ['fc', 'fcM', 'fcA', 'fcC', 'fcT', 'fcSel'], fade: ['fdI', 'fdO'], chroma: ['ckOn', 'ckC', 'ckT', 'ckB', 'ckSp'], rsz: ['rsOn', 'rsW', 'rsH'], flip: ['flOn', 'flH', 'flV'], loop: ['lpOn', 'lpX', 'lpY', 'lpN'], color: ['ccExp', 'ccCon', 'ccSat', 'ccTemp', 'ccTint', 'ccGam', 'ccLut', 'ccLutAmt'], fxblur: ['fxBlur', 'fxMosaic'], rblur: ['rbA', 'rbX', 'rbY'], lblur: ['lbR'], mblur: ['mb'], vig: ['fxVig'], stBorder: ['bdW', 'bdC', 'bdT', 'bdC2', 'bdAng', 'bdImg'], stGrad: ['grOp', 'grAng', 'grA', 'grB', 'grT', 'grX', 'grY', 'grS', 'grAo', 'grBo'], stBevel: ['bvW', 'bvL'],
   stCrop: ['cpL', 'cpR', 'cpT', 'cpB'], stMask: ['mkS', 'mkX', 'mkY', 'mkW', 'mkH', 'mkF', 'mkInv'], stShadow: ['shOp', 'shX', 'shY', 'shB', 'shC'] };
 function unitBody(c, u) {
   switch (u) {
@@ -263,6 +277,7 @@ function unitBody(c, u) {
       return '<div class="fg"><span>素材</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icM" aria-label="重ねる素材"><option value="">（選ぶ）</option>' + ms.map(function (m) { return '<option value="' + m.id + '"' + (dv(c, 'icM') === m.id ? ' selected' : '') + '>' + h(m.n) + '</option>'; }).join('') + '</select></div>' +
         numRow('不透明度', c, 'icO') + '<div class="fg"><span>合成</span><select class="inp" data-in="fxSel" data-cid="' + c.id + '" data-k="icB" aria-label="合成のしかた">' + IC_MODES.map(function (q) { return '<option value="' + q[0] + '"' + (dv(c, 'icB') === q[0] ? ' selected' : '') + '>' + q[1] + '</option>'; }).join('') + '</select></div>';
     case 'seg': return segForm(c);
+    case 'face': return faceForm(c);
     case 'chroma': return colorRow('キーの色', c, 'ckC') + numRow('許容量', c, 'ckT') + numRow('境界のぼかし', c, 'ckB') + numRow('色かぶり除去', c, 'ckSp');
     case 'loop': return numRow('枚数', c, 'lpN') + numRow('ずらし X', c, 'lpX') + numRow('ずらし Y', c, 'lpY');
     case 'mblur': return numRow('シャッター角', c, 'mb');
@@ -545,7 +560,7 @@ export function init() {
       '<div style="padding:10px 12px"><input class="inp" type="search" placeholder="エフェクトを検索" aria-label="エフェクトを検索" data-in="fxq" value="' + h(S.fxq || '') + '" style="width:100%"></div><div class="scroll">' + libPanel(c) + '</div></div>' +
       '<div class="pc">' + ph('プレビュー', '<span class="x">' + h(clipName(c)) + '</span><span class="seg">' + btn('適用前', 'ba', 'before', 's' + (after ? '' : ' on')) + btn('適用後', 'ba', 'after', 's' + (after ? ' on' : '')) + '</span>') +
       '<div class="mon" ' + pvh('fxP', 290) + '"><canvas data-prog ' + canvasAttrs() + ' ' + pvh('fxP', 270) + ';width:auto;aspect-ratio:var(--ar,16/9);max-width:100%;object-fit:contain;display:block"></canvas>' +
-      (c && isVideoClip(c) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : S.trDets && S.trDets.cid === c.id ? 'cursor:pointer' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
+      (c && (isVideoClip(c) || c.fc) && HOST ? '<canvas data-trov="' + c.id + '" style="position:absolute;' + (S.trSel ? 'cursor:crosshair' : S.trDets && S.trDets.cid === c.id || c.fc && c.fcT === 'sel' ? 'cursor:pointer' : 'pointer-events:none') + '"></canvas>' : '') + vsplitter('fxP') + '</div>' +
       '<div class="tp"><span class="row" style="gap:10px">' + tlModeBtns() + '<span class="tc" data-time="edit">' + tc(S.t.edit) + '</span></span><span class="mid">' + ibtn('toStart', '前のカットへ', 'fxPrevCut') + playBtn(E.playing) + ibtn('nextCut', '次のカットへ', 'fxNextCut') + '</span><span class="end"></span></div>' +
       lowerArea(c) + '</div>' +
       (insClosed() ? '<div class="pn r insc"><button class="ib" aria-label="エフェクトコントロールを開く" title="エフェクトコントロールを開く"' + A('insToggle') + '>' + ic('chevL', 16) + '</button><span class="vt">エフェクトコントロール</span></div>' :

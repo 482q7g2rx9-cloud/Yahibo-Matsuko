@@ -2329,6 +2329,30 @@ fn person_mask() {
     check("背景を消す：背景は黒", px(&o, 0.5, 540), [0.0, 0.0, 0.0]);
     let o = run("seg", sg("blur", false), "segblur.mp4");
     check("ぼかし：平らな色は変わらない", px(&o, 0.5, 540), orig);
+    // 顔を隠す：マスクの内側（最初は左半分）を塗る・モザイク
+    let fc = |mode: &str| Clip {
+        fc: Some(matsuko_core::model::SegRef {
+            f: "m.gray".into(),
+            w: 192,
+            h: 192,
+            fps: 1.0,
+            t0: 0.0,
+            n: 2,
+        }),
+        fc_m: Some(mode.into()),
+        fc_c: Some("#ff0000".into()),
+        ..Default::default()
+    };
+    let o = run("face", fc("fill"), "facefill.mp4");
+    check("塗る：顔（左）", px(&o, 0.5, 100), [255.0, 0.0, 0.0]);
+    check("塗る：顔の外（右）", px(&o, 0.5, 540), orig);
+    check(
+        "塗る：次のフレームは右",
+        px(&o, 1.5, 540),
+        [255.0, 0.0, 0.0],
+    );
+    let o = run("face", fc("mosaic"), "facemosaic.mp4");
+    check("モザイク：平らな色は変わらない", px(&o, 0.5, 100), orig);
 }
 
 #[test]

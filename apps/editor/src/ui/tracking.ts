@@ -20,6 +20,7 @@ import { fpsNum } from './exporter';
 import { interp, srcTime, valueAt } from '../core/keyframes';
 import { addTrack } from './editOps';
 import { aiHas } from './aiParts';
+import { faceBoxes, facePick } from './segment';
 
 /** 動いている追跡：{id, cid, p, back} */
 export var TRK = { job: null };
@@ -245,11 +246,27 @@ export function drawOverlay() {
     });
     x.restore(); x.strokeStyle = '#ffb454';
   }
+  /* 顔を隠す・選んだ顔：見つけた顔の枠と番号（選んだものは色を変える） */
+  if (c.fc && c.fcT === 'sel') {
+    var fb = faceBoxes(c, srcTime(c, t)), sel = c.fcSel || [];
+    if (fb) { x.save(); x.font = 'bold ' + Math.max(12, Math.round(W / 50)) + 'px sans-serif'; x.textBaseline = 'bottom';
+      fb.forEach(function (q) { var a = toCanvas(c, t, q[1], q[2], W, H), b = toCanvas(c, t, q[1] + q[3], q[2] + q[4], W, H), on = sel.indexOf(q[0]) >= 0;
+        x.strokeStyle = on ? '#ffb454' : '#5ad1ff'; x.setLineDash(on ? [] : [5, 3]); x.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); x.setLineDash([]);
+        var lab = String(q[0]), tw = x.measureText(lab).width + 8, th = Math.max(14, Math.round(W / 45)); x.fillStyle = on ? '#ffb454' : 'rgba(0,0,0,.6)'; x.fillRect(a[0], a[1] - th, tw, th); x.fillStyle = on ? '#000' : '#5ad1ff'; x.fillText(lab, a[0] + 4, a[1] - 2); });
+      x.restore(); }
+  }
   if (S.trDrag) { x.setLineDash([6, 4]); x.strokeRect(S.trDrag[0], S.trDrag[1], S.trDrag[2] - S.trDrag[0], S.trDrag[3] - S.trDrag[1]); x.setLineDash([]); }
 }
 function onDown(e) {
   var ov = e.target.closest && e.target.closest('canvas[data-trov]'); if (!ov) return;
   var c = C(ov.dataset.trov); if (!c) return;
+  /* 顔を隠す：押した顔を選ぶ・外す */
+  if (!S.trSel && c.fc && c.fcT === 'sel') {
+    var r1 = ov.getBoundingClientRect(), k1 = ov.width / r1.width, p1 = fromCanvas(c, S.t.edit, (e.clientX - r1.left) * k1, (e.clientY - r1.top) * k1, ov.width, ov.height);
+    var fh = (faceBoxes(c, srcTime(c, S.t.edit)) || []).filter(function (q) { return p1[0] >= q[1] && p1[0] <= q[1] + q[3] && p1[1] >= q[2] && p1[1] <= q[2] + q[4]; })[0];
+    if (fh) { e.preventDefault(); facePick(c, fh[0]); }
+    return;
+  }
   /* 見つけたものを押して、追うものに選ぶ（小さい四角を優先） */
   if (!S.trSel && S.trDets && S.trDets.cid === c.id) {
     var r0 = ov.getBoundingClientRect(), k0 = ov.width / r0.width, p = fromCanvas(c, S.t.edit, (e.clientX - r0.left) * k0, (e.clientY - r0.top) * k0, ov.width, ov.height);

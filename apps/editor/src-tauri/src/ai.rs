@@ -111,6 +111,18 @@ fn catalog() -> Vec<Component> {
             }),
         },
         Component {
+            id: "yunet",
+            name: "YuNet（OpenCV）",
+            desc: "対応：CPU　負荷：軽い",
+            needs: &["ort"],
+            src: Some(Source {
+                url: "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+                sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+                size: 232_589,
+                members: &[],
+            }),
+        },
+        Component {
             id: "yolox_nano",
             name: "YOLOX-Nano",
             desc: "対応：CPU　負荷：軽い",
@@ -153,6 +165,7 @@ fn model_file(id: &str) -> &'static str {
     match id {
         "vit" => "vittrack.onnx",
         "hseg" => "pphumanseg.onnx",
+        "yunet" => "yunet.onnx",
         "yolox_nano" => "yolox_nano.onnx",
         "yolox_tiny" => "yolox_tiny.onnx",
         "yolox_s" => "yolox_s.onnx",
@@ -469,6 +482,61 @@ mod tests {
             "{ball:?}"
         );
         assert!(ds.iter().any(|d| d.cls == 0), "人");
+    }
+
+    /// 本物の ONNX Runtime と YuNet で、見本の写真（messi5.jpg）の顔を見つける。
+    /// MATSUKO_ORT_LIB と MATSUKO_YUNET（モデル）と MATSUKO_TEST_BGR があるときだけ
+    #[test]
+    fn yunet_finds_the_face() {
+        use matsuko_core::face::{decode, prep, SIZE};
+        let (Some(lib), Some(model), Some(img)) = (
+            std::env::var_os("MATSUKO_ORT_LIB"),
+            std::env::var_os("MATSUKO_YUNET"),
+            std::env::var_os("MATSUKO_TEST_BGR"),
+        ) else {
+            return;
+        };
+        let env = ort::init_from(&lib)
+            .unwrap()
+            .with_name("test")
+            .build()
+            .unwrap();
+        let mut sess = ort::session::Session::builder(&env)
+            .unwrap()
+            .commit_from_file(&model)
+            .unwrap();
+        let bgr = std::fs::read(img).unwrap();
+        let t = ort::value::Tensor::from_array(([1usize, 3, SIZE, SIZE], prep(&bgr, 548, 342)))
+            .unwrap();
+        let r = sess.run(ort::inputs!["input" => t]).unwrap();
+        let g = |n: &str| r[n].try_extract_tensor::<f32>().unwrap().1.to_vec();
+        let o: Vec<(Vec<f32>, Vec<f32>, Vec<f32>)> = [8, 16, 32]
+            .iter()
+            .map(|s| {
+                (
+                    g(&format!("cls_{s}")),
+                    g(&format!("obj_{s}")),
+                    g(&format!("bbox_{s}")),
+                )
+            })
+            .collect();
+        let f = decode(
+            &[
+                (&o[0].0, &o[0].1, &o[0].2),
+                (&o[1].0, &o[1].1, &o[1].2),
+                (&o[2].0, &o[2].1, &o[2].2),
+            ],
+            548,
+            342,
+            0.6,
+        );
+        assert_eq!(f.len(), 1, "{f:?}");
+        // Python の onnxruntime で同じ計算をした値：左上 (227, 93)、大きさ 30×38
+        assert!(
+            (f[0].x * 548.0 - 227.0).abs() < 3.0 && (f[0].y * 342.0 - 93.0).abs() < 3.0,
+            "{f:?}"
+        );
+        assert!((f[0].w * 548.0 - 30.0).abs() < 3.0, "{f:?}");
     }
 
     /// 本物の ONNX Runtime と PP-HumanSeg で、見本の写真（messi5.jpg）の人物を切り抜く。

@@ -67,8 +67,8 @@ function chunk(sg, k) {
   return null;
 }
 /** クリップのその時刻のマスク（白で、透明度が人物らしさ）。まだ読めていなければ null */
-export function segMask(c, lt, inv) {
-  var sg = c && c.sg; if (!sg || !sg.f || !sg.n || !sg.w) return null;
+export function segMask(sg, lt, inv) {
+  if (!sg || !sg.f || !sg.n || !sg.w) return null;
   var i = Math.max(0, Math.min(sg.n - 1, Math.round((lt - (+sg.t0 || 0)) * (+sg.fps || 30)))), k = Math.floor(i / CH);
   var ck = sg.f + '|' + i + '|' + (inv ? 1 : 0), cv = CVS.get(ck); if (cv) return cv;
   var u = chunk(sg, k);
@@ -84,6 +84,66 @@ export function segMask(c, lt, inv) {
   return cv;
 }
 
+/* ---------- 顔を隠す（段階 4）：unit 'face' ----------
+   - 探す：src-tauri の face.rs が、顔の番号と四角（c.fc.j の JSON）と、顔のマスク（c.fc.f）を作る
+   - 対象 fcT：all 全員・sel 選んだ顔（fcSel の番号）。選んだ顔だけのときは、マスクを作り直す（face_mask）
+   - 隠し方 fcM：mosaic・blur・fill（fcC の色）。fcA 強さ */
+export var FACE = { job: null };
+export var FACE_MODES = [['mosaic', 'モザイク'], ['blur', 'ぼかし'], ['fill', '塗りつぶし']];
+export function faceReady() { return !!(HOST && HOST.face); }
+export function faceStart(c) {
+  if (!faceReady()) return;
+  if (FACE.job) return toast('顔を探しています');
+  if (!aiHas('yunet')) return toast('YuNet が未インストールです');
+  var m = M(c.m); if (!m || !m.path) return toast('素材のファイルがありません');
+  var id = uid('face'), name = String(c.id).replace(/[^A-Za-z0-9_-]/g, '') + '_f' + id.replace(/[^A-Za-z0-9]/g, '').slice(-8), pic = m.k === '画像';
+  var e = E.els[c.id], r = String(m.res || '').split(/[×x]/), ar = e && e.videoWidth ? e.videoWidth / e.videoHeight : (+r[0] && +r[1] ? +r[0] / +r[1] : 16 / 9);
+  FACE.job = { id: id, cid: c.id, p: 0 };
+  HOST.face.start({ id: id, path: m.path, from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), ar: ar, name: name })
+    .then(function () { draw(); }).catch(function (e2) { FACE.job = null; toast(String(e2)); draw(); });
+}
+export function faceCancel() { if (FACE.job && HOST) HOST.face.cancel(FACE.job.id); }
+function onFace(e) {
+  var j = FACE.job; if (!j || e.id !== j.id) return;
+  if (e.state === 'progress') { j.p = e.p; var b = document.querySelector('[data-facebar]'); if (b) b.style.width = Math.round(e.p * 100) + '%'; return; }
+  FACE.job = null;
+  if (e.state === 'error') { toast(String(e.data && e.data.message || '顔を探せませんでした')); draw(); return; }
+  var c = C(j.cid); if (!c) { draw(); return; }
+  mark(); c.fc = Object.assign({}, e.data, { all: e.data.f }); if (!c.fcM) c.fcM = 'mosaic';
+  var n = (e.data.faces || []).length;
+  /* 選んだ顔だけのときは、前に選んだ番号のうち、今回も見つかったものだけ残す */
+  if (c.fcT === 'sel') { c.fcSel = (c.fcSel || []).filter(function (x) { return (e.data.faces || []).some(function (q) { return q.id === x; }); }); }
+  clearFxCache(); toast(n ? n + ' 人の顔を見つけました' : '顔が見つかりませんでした'); changed();
+  if (c.fcT === 'sel') faceRemask(c);
+}
+/** 対象（全員・選んだ顔）に合わせて、使うマスクを決める（選んだ顔だけなら作り直す） */
+var REMASK = 0;
+export function faceRemask(c) {
+  if (!c.fc || !c.fc.j || !faceReady()) return;
+  if (c.fcT !== 'sel') { if (c.fc.f !== c.fc.all) { c.fc.f = c.fc.all; clearFxCache(); changed(); } return; }
+  var ids = (c.fcSel || []).slice().sort(function (a, b) { return a - b; }), base = c.fc.j.replace(/\.json$/, ''), name = base + '_s' + (ids.length ? ids.join('-') : 'none');
+  if (name.length > 90) name = base + '_s' + ids.length + 'x' + ids.reduce(function (a, b) { return (a * 31 + b) % 1000003; }, 7);
+  var my = ++REMASK, cid = c.id;
+  HOST.face.mask({ j: c.fc.j, name: name, ids: ids }).then(function (f) { if (my !== REMASK) return; var cc = C(cid); if (!cc || !cc.fc) return; cc.fc.f = f; clearFxCache(); changed(); })
+    .catch(function (e) { toast(String(e)); });
+}
+/** 顔の番号を選ぶ・外す */
+export function facePick(c, id) {
+  if (!c || !c.fc) return; mark(); var L = (c.fcSel || []).slice(), i = L.indexOf(id);
+  if (i >= 0) L.splice(i, 1); else L.push(id); c.fcSel = L; c.fcT = 'sel'; changed(); faceRemask(c);
+}
+/* 顔の番号と四角（JSON）：プレビューに枠を出すため読む */
+var FJ = {};
+export function faceBoxes(c, lt) {
+  var fc = c && c.fc; if (!fc || !fc.j) return null;
+  var d = FJ[fc.j];
+  if (!d) { FJ[fc.j] = 'wait'; var url = fileUrl(fc.j); if (url) fetch(url).then(function (r) { return r.json(); }).then(function (o) { FJ[fc.j] = o; idleRedraw(); }).catch(function () { delete FJ[fc.j]; }); return null; }
+  if (d === 'wait' || !d.frames) return null;
+  var i = Math.max(0, Math.min(d.frames.length - 1, Math.round((lt - (+d.t0 || 0)) * (+d.fps || 30))));
+  return d.frames[i] || [];
+}
+
 export function init() {
   if (segReady()) HOST.seg.onJob(onJob);
+  if (faceReady()) HOST.face.onJob(onFace);
 }

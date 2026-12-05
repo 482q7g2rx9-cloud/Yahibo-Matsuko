@@ -1232,9 +1232,26 @@ fn units_chain(
                 }
                 alpha = true;
             }
-            "seg" => {
-                // 人物の切り抜き：マスク（rawvideo の白黒）を絵の大きさに合わせ、背景を消す・背景にだけエフェクトを掛ける（画面の fxExtra.ts と同じ）
-                let Some(sg) = c.sg.as_ref() else { continue };
+            "seg" | "face" => {
+                // 人物の切り抜き：マスク（rawvideo の白黒）を絵の大きさに合わせ、背景を消す・背景にだけエフェクトを掛ける（画面の fxExtra.ts と同じ）。
+                // 顔を隠す（face）：顔のマスクの内側にエフェクトを掛ける（マスクを反転して、人物の切り抜きと同じ式で）
+                let face = u == "face";
+                let (sg, mode, amt, inv) = if face {
+                    (
+                        c.fc.as_ref(),
+                        c.fc_m.as_deref().unwrap_or("mosaic"),
+                        c.fc_a,
+                        true,
+                    )
+                } else {
+                    (
+                        c.sg.as_ref(),
+                        c.sg_m.as_deref().unwrap_or("blur"),
+                        c.sg_a,
+                        c.sg_i.unwrap_or(0.0) >= 0.5,
+                    )
+                };
+                let Some(sg) = sg else { continue };
                 let file = st.mask_dir.join(&sg.f);
                 if sg.f.is_empty() || sg.w == 0 || sg.h == 0 || !file.is_file() {
                     continue;
@@ -1254,11 +1271,7 @@ fn units_chain(
                 args.push(file.to_string_lossy().into_owned());
                 used += 1;
                 let i = n + used;
-                let inv = if c.sg_i.unwrap_or(0.0) >= 0.5 {
-                    ",negate"
-                } else {
-                    ""
-                };
+                let inv = if inv { ",negate" } else { "" };
                 // マスクの前後（作った範囲の外）は、端のフレームで止める
                 let mk = format!(
                     "[{i}:v]setpts=PTS-STARTPTS,fps={},tpad=start_mode=clone:start_duration={}:stop_mode=clone:stop_duration={},format=gray{inv}",
@@ -1275,17 +1288,23 @@ fn units_chain(
                 } else {
                     (String::new(), String::new())
                 };
-                let mode = c.sg_m.as_deref().unwrap_or("blur");
-                let amt = c.sg_a;
                 let bg = match mode {
                     "cut" => None,
+                    "mosaic" => {
+                        let b = (amt.unwrap_or(24.0) * k).round().max(2.0);
+                        Some(format!("format=rgba,pixelize=width={b}:height={b}:mode=avg"))
+                    }
+                    "fill" => {
+                        let (r, g, b) = hex3(c.fc_c.as_deref(), (0, 0, 0));
+                        Some(format!("format=rgba,lutrgb=r={r}:g={g}:b={b}"))
+                    }
                     "mono" => Some("format=rgba,colorchannelmixer=rr=0.299:rg=0.587:rb=0.114:gr=0.299:gg=0.587:gb=0.114:br=0.299:bg=0.587:bb=0.114".to_string()),
                     "dark" => {
                         let v = 1.0 - amt.unwrap_or(20.0).clamp(0.0, 100.0) / 100.0;
                         Some(format!("format=rgba,colorchannelmixer=rr={v:.4}:gg={v:.4}:bb={v:.4}"))
                     }
                     _ => {
-                        let b = amt.unwrap_or(20.0).max(0.0) * k;
+                        let b = amt.unwrap_or(if face { 24.0 } else { 20.0 }).max(0.0) * k;
                         Some(if b >= 0.1 { format!("format=rgba,gblur=sigma={b:.3}:steps=3") } else { "format=rgba".into() })
                     }
                 };

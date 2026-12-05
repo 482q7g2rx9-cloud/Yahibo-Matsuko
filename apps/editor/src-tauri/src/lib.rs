@@ -12,6 +12,7 @@ mod ai;
 mod color;
 mod commands;
 mod export;
+mod face;
 mod files;
 mod history;
 mod media;
@@ -134,6 +135,9 @@ pub fn run() {
             track::track_cancel,
             seg::seg_start,
             seg::seg_cancel,
+            face::face_start,
+            face::face_mask,
+            face::face_cancel,
             update::update_info,
             player::player_open,
             player::player_toggle,

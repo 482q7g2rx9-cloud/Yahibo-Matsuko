@@ -403,6 +403,15 @@ pub struct Clip {
         skip_serializing_if = "Option::is_none"
     )]
     pub sg_i: Option<f64>,
+    /// 顔を隠す（段階 4）：顔のマスクのファイル（人物の切り抜きと同じ形）・隠し方（mosaic・blur・fill）・強さ・塗りの色
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fc: Option<SegRef>,
+    #[serde(rename = "fcM", skip_serializing_if = "Option::is_none")]
+    pub fc_m: Option<String>,
+    #[serde(rename = "fcA", skip_serializing_if = "Option::is_none")]
+    pub fc_a: Option<f64>,
+    #[serde(rename = "fcC", skip_serializing_if = "Option::is_none")]
+    pub fc_c: Option<String>,
 }
 
 /// 人物のマスクのファイル（プロジェクトの cache/mask/ の中）。フレームごとの w×h の白黒を並べたもの。
