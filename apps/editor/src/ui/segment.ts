@@ -28,7 +28,9 @@ export function segStart(c) {
   var m = M(c.m); if (!m || !m.path) return toast('素材のファイルがありません');
   var id = uid('seg'), name = String(c.id).replace(/[^A-Za-z0-9_-]/g, '') + '_' + id.replace(/[^A-Za-z0-9]/g, '').slice(-8) + '.gray';
   SEG.job = { id: id, cid: c.id, p: 0 };
-  HOST.seg.start({ id: id, path: m.path, from: Math.max(0, c.in), to: c.out, fps: fpsNum(ps().fps), name: name })
+  /* 画像は 1 枚だけ */
+  var pic = m.k === '画像';
+  HOST.seg.start({ id: id, path: m.path, from: pic ? 0 : Math.max(0, c.in), to: pic ? 1 : c.out, fps: fpsNum(ps().fps), name: name })
     .then(function () { draw(); }).catch(function (e) { SEG.job = null; toast(String(e)); draw(); });
 }
 export function segCancel() { if (SEG.job && HOST) HOST.seg.cancel(SEG.job.id); }

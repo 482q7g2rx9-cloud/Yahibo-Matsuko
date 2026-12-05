@@ -107,29 +107,24 @@ fn run(
     let mut sess = crate::ai::session(app, "hseg")?;
     let total = (dur * fps).ceil().max(1.0) as usize;
     let mut c = Command::new(tools::tool_path("ffmpeg"));
-    c.args([
-        "-hide_banner",
-        "-nostdin",
-        "-v",
-        "error",
-        "-ss",
-        &format!("{a:.3}"),
-        "-t",
-        &format!("{dur:.3}"),
-        "-i",
-    ])
-    .arg(path)
-    .args([
-        "-an",
-        "-vf",
-        &format!("fps={fps:.6},scale={SIZE}:{SIZE}:flags=area,format=rgb24"),
-        "-f",
-        "rawvideo",
-        "-",
-    ])
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::null());
+    c.args(["-hide_banner", "-nostdin", "-v", "error"]);
+    // 頭からなら -ss を付けない（画像に -ss を付けると、絵が出てこない）
+    if a > 0.0 {
+        c.args(["-ss", &format!("{a:.3}")]);
+    }
+    c.args(["-t", &format!("{dur:.3}"), "-i"])
+        .arg(path)
+        .args([
+            "-an",
+            "-vf",
+            &format!("fps={fps:.6},scale={SIZE}:{SIZE}:flags=area,format=rgb24"),
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
