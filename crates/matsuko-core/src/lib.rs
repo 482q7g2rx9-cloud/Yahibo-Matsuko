@@ -4,6 +4,7 @@
 //! プロジェクトの型、タイムラインの計算（M0）、素材の解析・波形・パスの扱い（M1）、書き出し（M3）を持つ。
 //! 型はブラウザ版（`src/matsuko-editor.html` の `P`）が保存する JSON と同じ形にしてある。
 
+pub mod asr;
 pub mod export;
 pub mod face;
 pub mod keyframes;

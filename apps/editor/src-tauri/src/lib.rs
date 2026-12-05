@@ -9,6 +9,7 @@
 //! 計画は docs/tauri-plan.md。
 
 mod ai;
+mod asr;
 mod color;
 mod commands;
 mod export;
@@ -134,6 +135,8 @@ pub fn run() {
             track::track_start,
             track::track_cancel,
             seg::seg_start,
+            asr::asr_start,
+            asr::asr_cancel,
             seg::seg_cancel,
             face::face_start,
             face::face_mask,

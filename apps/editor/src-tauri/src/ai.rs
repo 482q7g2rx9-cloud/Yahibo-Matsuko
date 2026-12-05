@@ -77,6 +77,20 @@ const ORT_LIB: &str = "libonnxruntime.dylib";
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const ORT_LIB: &str = "libonnxruntime.so";
 
+/// 文字起こしの対応（macOS は Metal の GPU も使う）
+#[cfg(target_os = "macos")]
+macro_rules! w_on {
+    () => {
+        "対応：CPU・GPU（Metal）"
+    };
+}
+#[cfg(not(target_os = "macos"))]
+macro_rules! w_on {
+    () => {
+        "対応：CPU"
+    };
+}
+
 fn catalog() -> Vec<Component> {
     vec![
         Component {
@@ -158,6 +172,66 @@ fn catalog() -> Vec<Component> {
                 members: &[],
             }),
         },
+        Component {
+            id: "w_tiny",
+            name: "Whisper tiny",
+            desc: concat!(w_on!(), "　負荷：軽い"),
+            needs: &[],
+            src: Some(Source {
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+                sha256: "818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7",
+                size: 32_152_673,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "w_base",
+            name: "Whisper base",
+            desc: concat!(w_on!(), "　負荷：軽い"),
+            needs: &[],
+            src: Some(Source {
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
+                sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+                size: 59_707_625,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "w_small",
+            name: "Whisper small",
+            desc: concat!(w_on!(), "　負荷：ふつう"),
+            needs: &[],
+            src: Some(Source {
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+                sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+                size: 190_085_487,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "w_medium",
+            name: "Whisper medium",
+            desc: concat!(w_on!(), "　負荷：重い"),
+            needs: &[],
+            src: Some(Source {
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin",
+                sha256: "19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f",
+                size: 539_212_467,
+                members: &[],
+            }),
+        },
+        Component {
+            id: "w_turbo",
+            name: "Whisper large-v3-turbo",
+            desc: concat!(w_on!(), "　負荷：重い"),
+            needs: &[],
+            src: Some(Source {
+                url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+                sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+                size: 574_041_195,
+                members: &[],
+            }),
+        },
     ]
 }
 /// モデルのファイルの名前（ai/<id>/ の中）
@@ -169,8 +243,14 @@ fn model_file(id: &str) -> &'static str {
         "yolox_nano" => "yolox_nano.onnx",
         "yolox_tiny" => "yolox_tiny.onnx",
         "yolox_s" => "yolox_s.onnx",
+        "w_tiny" | "w_base" | "w_small" | "w_medium" | "w_turbo" => "ggml.bin",
         _ => "model.onnx",
     }
+}
+
+/// インストールしたモデルのファイル
+pub fn model_path(app: &AppHandle, id: &str) -> PathBuf {
+    ai_root(app).join(id).join(model_file(id))
 }
 
 pub fn ai_root(app: &AppHandle) -> PathBuf {

@@ -79,8 +79,11 @@ export function importText(text, name) {
   }
   importFile(f, name, null);
 }
+/** 文字起こしで作った台本（台本アプリの台本を取り込むときは、置き換える） */
+export function asrScript() { return !!(P.script && String(P.script.projectId || '').indexOf('asr-') === 0); }
+function prevScript() { return asrScript() ? null : P.script; }
 function importFile(f, name, cards) {
-  var d = diffLink(P.script, f);
+  var d = diffLink(prevScript(), f);
   S.scrNotice = false;
   if (d.same) {
     if (cards && JSON.stringify(cards) !== JSON.stringify(P.script.cards || [])) { P.script.cards = cards; saveP(); }
@@ -140,7 +143,7 @@ export function renderImport() {
   }
   var canGo = !stop && (!force || im.force);
   dl.innerHTML = '<div class="dlg imp" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">台本の取り込み</h2>' + btn('閉じる', 'impNo', '', 's') + '</div>' +
-    '<div class="mu" style="margin:-4px 0 12px">' + h(im.name || '') + (f && f.project ? '　' + h(f.project.title || '') : '') + (typeof (f && f.exportSeq) === 'number' ? '　書き出し #' + f.exportSeq : '') + (P.script ? '（前回 #' + P.script.exportSeq + '）' : '') + '</div>' +
+    '<div class="mu" style="margin:-4px 0 12px">' + h(im.name || '') + (f && f.project ? '　' + h(f.project.title || '') : '') + (typeof (f && f.exportSeq) === 'number' ? '　書き出し #' + f.exportSeq : '') + (prevScript() ? '（前回 #' + P.script.exportSeq + '）' : '') + '</div>' +
     '<div class="impl">' + body + '</div>' +
     '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + btn('やめる', 'impNo') + (stop ? '' : '<button class="b pri"' + A('impGo') + (canGo ? '' : ' disabled') + '>反映する</button>') + '</div></div>';
   dl.hidden = false;
@@ -154,7 +157,8 @@ export function applyImport() {
   pruneLinks();
   P.scriptBackup = { script: P.script ? JSON.parse(JSON.stringify(P.script)) : null, links: JSON.parse(JSON.stringify(links())), at: new Date().toISOString() };
   var prevCards = P.script && P.script.cards;
-  var r = applyLink(P.script, f, d, links(), { accept: acc, relink: im.relink });
+  if (asrScript()) { var ar = {}; P.script.rows.forEach(function (x) { ar[x.id] = 1; }); P.links = links().filter(function (l) { return !ar[l.rowId]; }); }
+  var r = applyLink(prevScript(), f, d, links(), { accept: acc, relink: im.relink });
   P.script = r.script; P.links = r.links;
   P.script.cards = im.cards || mergeCards(prevCards, f);
   closeImport();

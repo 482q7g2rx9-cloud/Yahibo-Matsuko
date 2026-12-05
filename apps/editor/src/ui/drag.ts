@@ -20,6 +20,7 @@ import { redrawProg } from './engine';
 import { addTitle, addToTimeline, carve, gapAt, locked, placeMedia, reorderV1, selClips, selIds, zoomTo } from './editOps';
 import { CLIP_COLORS, drawTL, saveAview, selTimed, selTitle, setProp, syncTLScroll } from './pages/edit';
 import { draw, go } from './render';
+import { asrReady, asrSet, asrable } from './asr';
 import { closeMenu, mbOpen, menuAct, openCx, openMenu, toast } from './menus';
 import { KEY_GLOBAL, actionFor, comboOf, runKey } from './keys';
 import { PREF, assignKey, renderPrefs, savePref } from './prefs';
@@ -133,7 +134,7 @@ document.addEventListener('contextmenu',function(e){
     var th=e.target.closest('[data-trh]');if(th){e.preventDefault();closeMenu();S.cxTrack=th.dataset.trh;openCx(e.clientX,e.clientY,[['映像トラックを追加','addV'],['音声トラックを追加','addA'],'-',[th.dataset.trh+' を削除','delTrk']]);return;}
   var bd=e.target.closest('[data-body]');if(!bd)return;e.preventDefault();closeMenu();var p=bodyPos(e),t=p.x/(S.pps||10),row=rowAt(p.y),ce=e.target.closest('[data-c]'),c=ce&&C(ce.dataset.c);
   if(c&&!locked(c)){if(S.sel.indexOf(c.id)<0){S.sel=selIds(c.id,e.altKey);draw();}var many=S.sel.length>1;
-    openCx(e.clientX,e.clientY,[['再生ヘッドで分割','split','S'],'-',['切り取り','cut2','Ctrl+X'],['コピー','copy','Ctrl+C'],['複製','dup','Ctrl+D'],'-',['削除','delSel','Delete'],['削除して詰める','rdel','Shift+Delete'],'-'].concat(c.type==='title'&&c.st!=='credit'?[['テンプレートを作成','tplNew@'+c.id]].concat(splittable(c)?[['文字ごとに分ける','tSplit@'+c.id]]:[]).concat(['-']):[]).concat([[selClips().some(function(x){return x.link;})?'リンク解除':(many?'リンク':'リンク（2つ以上選んでください）'),'lnk','Ctrl+L','',!many&&!selClips().some(function(x){return x.link;})],'-']).concat(CLIP_COLORS.map(function(x,i){return ['<span class="clrb" style="background:'+x[1]+';width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:6px;border-radius:0"></span>'+x[0],'clipClr@'+i];})).concat([['元の色','clipClr@-1']]));return;}
+    openCx(e.clientX,e.clientY,[['再生ヘッドで分割','split','S'],'-',['切り取り','cut2','Ctrl+X'],['コピー','copy','Ctrl+C'],['複製','dup','Ctrl+D'],'-',['削除','delSel','Delete'],['削除して詰める','rdel','Shift+Delete'],'-'].concat(c.type==='title'&&c.st!=='credit'?[['テンプレートを作成','tplNew@'+c.id]].concat(splittable(c)?[['文字ごとに分ける','tSplit@'+c.id]]:[]).concat(['-']):[]).concat(asrReady()&&asrable(c)?[['文字起こし…','asrOpen@'+c.id],'-']:[]).concat([[selClips().some(function(x){return x.link;})?'リンク解除':(many?'リンク':'リンク（2つ以上選んでください）'),'lnk','Ctrl+L','',!many&&!selClips().some(function(x){return x.link;})],'-']).concat(CLIP_COLORS.map(function(x,i){return ['<span class="clrb" style="background:'+x[1]+';width:12px;height:12px;display:inline-block;vertical-align:-1px;margin-right:6px;border-radius:0"></span>'+x[0],'clipClr@'+i];})).concat([['元の色','clipClr@-1']]));return;}
   var g=row&&gapAt(row.id,t);S.cxGap=g?{tr:row.id,a:g[0],b:g[1]}:null;S.cxAt=t;S.cxRow=row&&(row.kind==='v'||row.kind==='a')?row.id:null;
   openCx(e.clientX,e.clientY,[['すき間を詰める','gapClose','','',!g||locked({tr:row.id})],['ここに貼り付け','pasteHere','','',!S.clipboard],'-',['映像トラックを追加','addV'],['音声トラックを追加','addA']]);});
 document.addEventListener('input',function(e){var k=e.target.dataset&&e.target.dataset.in;if(!k)return;
@@ -167,6 +168,8 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='trPose'){S.trPose=e.target.checked;}
   else if(k==='stampM'){S.stampM=e.target.value;}
   else if(k==='trMethod'){S.trMethod=e.target.value;var tcl=fxClip();if(tcl&&tcl.trM){tcl.trM=S.trMethod;changed();}else draw();}
+  else if(k==='asrModel'||k==='asrLang'){asrSet(k,e.target.value);}
+  else if(k==='asrTitle'||k==='asrScript'){asrSet(k,e.target.checked);}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}
   else if(k==='trFx'){S.trFx=e.target.value;}
   else if(k==='trOut'){S.trOut=e.target.checked;}

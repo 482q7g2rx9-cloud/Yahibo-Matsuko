@@ -36,6 +36,7 @@ import { colorReset, lutOff, pickLut, fxApply } from './colorUI';
 import { hostById } from './deco';
 import { KF_PROPS, clearKf, kfTimes, setEase, srcTime, toggleKf } from '../core/keyframes';
 import { curProp, fxClip, kfCopySel, kfPaste } from './pages/fx';
+import { ASR, asrCancel, asrStart, closeAsr, openAsr } from './asr';
 import { faceCancel, facePick, faceRemask, faceStart, segCancel, segStart } from './segment';
 import { faceStamp, followTrack, hideTrack, trackCancel, trackClear, trackFind, trackStart } from './tracking';
 import { RC, adopt, delTake, placeTake, playTake, recStop, recToggle, recTop as recToTop } from './recorder';
@@ -113,7 +114,7 @@ ACT={
   fxOff:function(v){var a=v.split('|'),i=a[0].indexOf('::');if(i>=0){var cc=C(a[0].slice(0,i)),key=a[0].slice(i+2);if(!cc||!cc.fxx)return;mark();delete cc.fxx[key];if(!Object.keys(cc.fxx).length)delete cc.fxx;if(cc.fxOrder)cc.fxOrder=cc.fxOrder.filter(function(x){return x!==key;});changed();return;}
     var c=C(a[0]);if(!c)return;mark();a[1].split(',').forEach(function(k){delete c[k];});changed();},
   fxApply:function(v){S.fx=v;fxApply(fxClip(),v);},
-  trSel:function(){S.trSel=!S.trSel;draw();},trShape:function(v){S.trShape=v;var c=fxClip();if(c&&c.track){mark();c.track.shape=v;changed();}else draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},trOff:function(v){var c=C(v);if(!c)return;mark();delete c.trM;if(c.track)trackClear(c);else changed();},segGo:function(){var c=fxClip();if(c)segStart(c);},segStop:function(){segCancel();},segPrefs:function(){openPrefs('ai');},faceGo:function(){var c=fxClip();if(c)faceStart(c);},faceStop:function(){faceCancel();},faceT:function(v){var c=fxClip();if(!c||!c.fc)return;mark();c.fcT=v;changed();faceRemask(c);},facePick:function(v){facePick(fxClip(),+v);},stampP:function(v){S.stampP=v;draw();},stampGo:function(v){var c=fxClip();if(c)faceStamp(c,v,S.stampP||'eyes');},
+  trSel:function(){S.trSel=!S.trSel;draw();},trShape:function(v){S.trShape=v;var c=fxClip();if(c&&c.track){mark();c.track.shape=v;changed();}else draw();},trGo:function(v){var c=fxClip();if(c)trackStart(c,v==='back');},trStop:function(){trackCancel();},trOff:function(v){var c=C(v);if(!c)return;mark();delete c.trM;if(c.track)trackClear(c);else changed();},segGo:function(){var c=fxClip();if(c)segStart(c);},segStop:function(){segCancel();},segPrefs:function(){openPrefs('ai');},asrOpen:function(v){openAsr(v);},asrGo:function(){asrStart();},asrStop:function(){asrCancel();},asrClose:function(){closeAsr();},asrPrefs:function(){closeAsr();openPrefs('ai');},faceGo:function(){var c=fxClip();if(c)faceStart(c);},faceStop:function(){faceCancel();},faceT:function(v){var c=fxClip();if(!c||!c.fc)return;mark();c.fcT=v;changed();faceRemask(c);},facePick:function(v){facePick(fxClip(),+v);},stampP:function(v){S.stampP=v;draw();},stampGo:function(v){var c=fxClip();if(c)faceStamp(c,v,S.stampP||'eyes');},
   trFollow:function(){var c=fxClip();if(c)followTrack(c,S.trTarget);},trHide:function(v){var c=fxClip();if(c)hideTrack(c,v||S.trFx||'mosaic',!!S.trOut);},trClear:function(){trackClear(fxClip());},
   /* 図形を再生ヘッドの位置に置く（テロップと同じ置き方） */
   shapeAdd:function(v){addTitle('shape',S.t.edit);var c=C(S.sel[0]);if(c&&c.st==='shape'){c.spK=v;delete c.label;changed();}},
@@ -164,7 +165,7 @@ ACT={
       os=/iPad|iPhone/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'iPadOS / iOS':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Mac OS X/.test(ua)?'macOS':/CrOS/.test(ua)?'ChromeOS':/Linux/.test(ua)?'Linux':'—';
       show([['バージョン',(typeof __APP_VERSION__!=='undefined'?__APP_VERSION__:'—')+'（ブラウザ版）'],['更新日時',typeof __BUILD_TIME__!=='undefined'?__BUILD_TIME__:'—'],['ブラウザ',br+' / '+os],['動作環境',ua]]);}},
   help:function(){toast('メディアで読み込み → カットでイン・アウトを決めて追加 → 編集で並べ替え・分割 → 出力で書き出し');},
-  dlgOk:function(){document.getElementById('dlg').hidden=true;var f=ask.fn;ask.fn=null;if(f)f();},dlgNo:function(){document.getElementById('dlg').hidden=true;ask.fn=null;S.capture=null;if(S.page==='edit')draw();},
+  dlgOk:function(){document.getElementById('dlg').hidden=true;var f=ask.fn;ask.fn=null;if(f)f();},dlgNo:function(){if(ASR.cid){closeAsr();return;}document.getElementById('dlg').hidden=true;ask.fn=null;S.capture=null;if(S.page==='edit')draw();},
   hist:function(){openHistory();},hRestore:function(v){restoreHistory(v);},
   tLook:function(v){var pr=presetById(v);if(!pr)return;if(styleSelection(pr))return toast('選んだ文字を「'+pr.name+'」にしました');var lk=function(){return JSON.parse(JSON.stringify(pr.look));};
     var L=S.sel.map(C).filter(function(c){return c&&c.type==='title'&&!locked(c);});

@@ -689,7 +689,7 @@ var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var D;
-function init$F() {
+function init$G() {
   D = {
     title: "地元商店街 密着ドキュメント（8分）",
     people: [["佐", "var(--ac)", "#0b1220"], ["田", "#ffb454", "#1b1204"], ["山", "var(--ok)", "#0b1a10"]],
@@ -1233,7 +1233,7 @@ var hasFx = hasFx$1;
 function setP(v) {
   P = v;
 }
-function init$E() {
+function init$F() {
   P = emptyProject();
   uid = uid$1;
 }
@@ -1269,7 +1269,7 @@ function persist() {
   } catch (e) {
   }
 }
-function init$D() {
+function init$E() {
   S = {
     page: "edit",
     theme: "system",
@@ -2086,7 +2086,7 @@ function setHIST(v) {
 function setREDO(v) {
   REDO = v;
 }
-function init$C() {
+function init$D() {
   IDB = {
     db: null,
     open: function() {
@@ -2437,7 +2437,7 @@ function syncPlayBtn() {
   });
 }
 var REC;
-function init$B() {
+function init$C() {
   SRC = { el: null, id: null, playing: false, raf: 0 };
   SIM = null;
   FXP = null;
@@ -2883,7 +2883,7 @@ function openPicker$1() {
   i.value = "";
   i.click();
 }
-function init$A() {
+function init$B() {
   IMP = { total: 0, done: 0, cur: "" };
   if (IOS) {
     var fi = document.getElementById("fileIn");
@@ -2943,14 +2943,15 @@ function aiPrefs() {
     return !used[x.id];
   });
   var todo = AI.list.filter(function(x) {
-    return x.available && !x.installed;
+    return x.available && !x.installed && BIG.indexOf(x.id) < 0;
   }), busy2 = Object.keys(AI.job).length || AI.queue.length;
   var all = todo.length ? '<div class="row" style="justify-content:flex-end;margin:4px 0 2px">' + (busy2 ? btn("一括ダウンロードを中止", "aiCancelAll", "", "s") : btn("一括ダウンロード（" + mb$1(todo.reduce(function(a, x) {
     return a + x.size;
   }, 0)) + "）", "aiInstallAll", "", "s")) + "</div>" : "";
   return '<p class="mu" style="margin:0 0 6px">AIによる支援機能を追加します。AIはPCの中だけで動作し、外部にデータが送信されることはありません。</p>' + all + out + (rest.length ? '<div class="pgrp">その他</div>' + rest.map(row).join("") : "");
 }
-var CATS = [["実行環境", ["ort"]], ["トラッキング", ["vit"]], ["人物の切り抜き", ["hseg"]], ["顔", ["yunet"]], ["物体検出", ["yolox_nano", "yolox_tiny", "yolox_s"]]];
+var CATS = [["実行環境", ["ort"]], ["トラッキング", ["vit"]], ["人物の切り抜き", ["hseg"]], ["顔", ["yunet"]], ["物体検出", ["yolox_nano", "yolox_tiny", "yolox_s"]], ["文字起こし", ["w_tiny", "w_base", "w_small", "w_medium", "w_turbo"]]];
+var BIG = ["w_medium", "w_turbo"];
 function aiInstall(id) {
   if (!HOST) return;
   AI.job[id] = 0;
@@ -2967,7 +2968,7 @@ function aiCancel(id) {
 function aiInstallAll() {
   if (!AI.list) return;
   var todo = AI.list.filter(function(x) {
-    return x.available && !x.installed && AI.job[x.id] == null;
+    return x.available && !x.installed && AI.job[x.id] == null && BIG.indexOf(x.id) < 0;
   });
   todo.sort(function(a, b) {
     return a.needs.length - b.needs.length;
@@ -2996,7 +2997,7 @@ function aiRemove(id) {
     toast(String(e));
   });
 }
-function init$z() {
+function init$A() {
   if (!HOST || !HOST.ai) return;
   HOST.ai.onJob(function(e) {
     if (e.state === "progress") {
@@ -4360,13 +4361,13 @@ function detModel() {
 }
 function trackFind(c) {
   if (!HOST || !HOST.ai || !c || S.trFinding) return;
-  var m = M(c.m), model = detModel();
-  if (!m || !model) return;
+  var m = M(c.m), model2 = detModel();
+  if (!m || !model2) return;
   var s = srcTime(c, S.t.edit), d = srcDims(c);
   S.trFinding = true;
   S.trDets = null;
   draw();
-  HOST.ai.detect({ path: m.path, at: s, model, ar: d[0] / d[1] }).then(function(L) {
+  HOST.ai.detect({ path: m.path, at: s, model: model2, ar: d[0] / d[1] }).then(function(L) {
     S.trFinding = false;
     S.trDets = { cid: c.id, at: s, list: L || [] };
     S.trSel = false;
@@ -4418,7 +4419,7 @@ function trackStart(c, back) {
 function trackCancel() {
   if (TRK.job && HOST) HOST.track.cancel(TRK.job.id);
 }
-function onJob$2(e) {
+function onJob$3(e) {
   var j = TRK.job;
   if (!j || e.id !== j.id) return;
   if (e.state === "progress") {
@@ -4801,8 +4802,8 @@ function onDown$3(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$y() {
-  if (HOST && HOST.track) HOST.track.onJob(onJob$2);
+function init$z() {
+  if (HOST && HOST.track) HOST.track.onJob(onJob$3);
   document.addEventListener("pointerdown", onDown$3);
   AFTER.push(drawOverlay);
 }
@@ -5261,7 +5262,7 @@ function saveJob(j) {
   a.click();
   a.remove();
 }
-function init$x() {
+function init$y() {
   VM = [["MP4（H.264）", "video/mp4;codecs=avc1.640028,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "mp4"], ["MP4（H.264）", "video/mp4;codecs=avc1,mp4a.40.2", "mp4"], ["MP4", "video/mp4", "mp4"], ["WebM（VP9）", "video/webm;codecs=vp9,opus", "webm"], ["WebM（VP8）", "video/webm;codecs=vp8,opus", "webm"], ["WebM", "video/webm", "webm"]];
   AM = [["MP4（AAC 音声）", "audio/mp4", "mp4"], ["WebM（Opus 音声）", "audio/webm;codecs=opus", "webm"], ["WebM（音声）", "audio/webm", "webm"]];
   X = null;
@@ -5325,7 +5326,7 @@ function segStart(c) {
 function segCancel() {
   if (SEG.job && HOST) HOST.seg.cancel(SEG.job.id);
 }
-function onJob$1(e) {
+function onJob$2(e) {
   var j = SEG.job;
   if (!j || e.id !== j.id) return;
   if (e.state === "progress") {
@@ -5552,8 +5553,8 @@ function faceBoxes(c, lt) {
   var i = Math.max(0, Math.min(d.frames.length - 1, Math.round((lt - (+d.t0 || 0)) * (+d.fps || 30))));
   return d.frames[i] || [];
 }
-function init$w() {
-  if (segReady()) HOST.seg.onJob(onJob$1);
+function init$x() {
+  if (segReady()) HOST.seg.onJob(onJob$2);
   if (faceReady()) HOST.face.onJob(onFace);
 }
 function rgb(hex) {
@@ -5967,7 +5968,7 @@ function tlText(m) {
   });
   return o.length ? o.slice(0, 4).join(" / ") + (o.length > 4 ? " ほか" : "") : "—";
 }
-function init$v() {
+function init$w() {
   R = {};
   R.media = function() {
     var ub = bins(), bins$1 = D.bins.map(binRow).join("") + '<div class="row" style="padding:12px 8px 6px 16px"><span class="mu grow">ビン</span><button class="ib" aria-label="ビンを作る" title="ビンを作る"' + A("binAdd") + ">" + ic("plus", 14) + "</button></div>" + ub.map(function(b) {
@@ -7082,7 +7083,7 @@ function onSecDown(e) {
   addEventListener("pointermove", mv);
   addEventListener("pointerup", up);
 }
-function init$u() {
+function init$v() {
   document.addEventListener("pointerdown", onBarDown, true);
   document.addEventListener("pointerdown", onDown$2);
   addEventListener("keydown", function(e) {
@@ -7348,7 +7349,7 @@ function assignKey(id, c) {
   KEYMAP[id] = [c];
   saveKeys();
 }
-function init$t() {
+function init$u() {
   PREF = { snap: true, follow: true, ui: 0.75, uiv: 2, autoUpdate: true };
   try {
     var pf = JSON.parse(localStorage.getItem("matsuko.pref") || "{}");
@@ -7419,7 +7420,7 @@ function fit() {
 }
 var ZOOM;
 var NZ = 1;
-function init$s() {
+function init$t() {
   SCALE = 1;
   ZOOM = null;
   BASE_W = 1180;
@@ -7581,7 +7582,7 @@ function startPreview(id) {
     })();
   })();
 }
-function init$r() {
+function init$s() {
   PV$1 = null;
   document.addEventListener("mouseover", function(e) {
     var el = e.target.closest && e.target.closest("[data-trn]");
@@ -7703,7 +7704,7 @@ function dlgHtml(inner) {
   d.innerHTML = '<div class="dlg upd" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">更新</h2></div>' + inner + "</div>";
   d.hidden = false;
 }
-function render(state, extra) {
+function render$1(state, extra) {
   var cur = U ? U.current : "";
   if (state === "checking") return dlgHtml("<p>確認中…</p>");
   if (state === "none") return dlgHtml("<p>お使いのバージョン（" + h(cur) + '）は最新です。</p><div class="row" style="justify-content:flex-end">' + btn("閉じる", "dlgNo", "", "pri") + "</div>");
@@ -7716,18 +7717,18 @@ function checkUpdate(quiet) {
   if (!HOST || !HOST.update || BUSY) return;
   var go2 = function() {
     if (!U.enabled) {
-      if (!quiet) render("off");
+      if (!quiet) render$1("off");
       return;
     }
-    if (!quiet) render("checking");
+    if (!quiet) render$1("checking");
     HOST.update.check().then(function(a) {
       AV = a;
       if (a) {
         if (quiet) toast("新しいバージョン " + a.version + " があります（ヘルプ → 更新を確認…）");
-        else render("found");
-      } else if (!quiet) render("none");
+        else render$1("found");
+      } else if (!quiet) render$1("none");
     }).catch(function(e) {
-      if (!quiet) render("error", String(e));
+      if (!quiet) render$1("error", String(e));
     });
   };
   if (U) go2();
@@ -7740,13 +7741,13 @@ function checkUpdate(quiet) {
 function installUpdate() {
   if (!AV || BUSY) return;
   BUSY = true;
-  render("installing", 0);
+  render$1("installing", 0);
   HOST.update.install().catch(function(e) {
     BUSY = false;
-    render("error", String(e));
+    render$1("error", String(e));
   });
 }
-function init$q() {
+function init$r() {
   if (!HOST || !HOST.update) return;
   HOST.update.onProgress(function(e) {
     var i = document.querySelector("[data-updp]");
@@ -8246,7 +8247,7 @@ function newJob() {
   if (!HOST) S.queue.push(j);
   return j;
 }
-function init$p() {
+function init$q() {
   R.export = function() {
     if (!S.x) S.x = presetX(S.preset);
     if (S.x.fileAuto !== false) S.x.file = defFile(D.presets[S.preset]);
@@ -8665,7 +8666,7 @@ function toggle(b) {
   }
   if (POP) POP.btn = b;
 }
-function init$o() {
+function init$p() {
   document.addEventListener("pointerdown", function(e) {
     var b = e.button === 0 && e.target.closest && e.target.closest("[data-cpk]");
     PRESS = b ? keyOf$1(b) : null;
@@ -9132,7 +9133,7 @@ function onMove$1(e) {
     cv.style.cursor = c && editable(c) && !S.trSel ? "move" : "";
   });
 }
-function init$n() {
+function init$o() {
   AFTER.push(drawSel);
   var setAlt = function(v) {
     if (ALT === v) return;
@@ -9179,6 +9180,344 @@ function rotGesture(phase, deg) {
   if (RG.moved) changed();
   RG = null;
   return true;
+}
+const ROW_TEXT_KEYS = ["time", "music", "video", "body", "type"];
+function rowText(r) {
+  const o = {};
+  if (r) for (const k of ROW_TEXT_KEYS) o[k] = r[k] ?? "";
+  return o;
+}
+function linkState(l, s) {
+  const r = s && s.rows.find((x) => x.id === l.rowId);
+  if (!r || r.deleted) return "orphan";
+  return (r.rev || 0) > (l.rev || 0) ? "stale" : "ok";
+}
+const CHANGE_AUTO = {
+  add: true,
+  split: true,
+  copy: true,
+  order: true,
+  move: true,
+  undelete: true,
+  change: false,
+  delete: false,
+  merge: false
+};
+const CHANGE_LABEL = {
+  add: "追加",
+  split: "分割",
+  copy: "複製",
+  order: "順番の変更",
+  move: "移動",
+  undelete: "削除の取り消し",
+  change: "変更",
+  delete: "削除",
+  merge: "結合"
+};
+function validateLinkFile(o) {
+  const e = [];
+  const f = o;
+  if (!f || typeof f !== "object") return ["連携ファイルではありません"];
+  if (f.schema !== 1) e.push("対応していない形式です（schema " + String(f.schema) + "）");
+  if (!f.project || typeof f.project.id !== "string" || !f.project.id) e.push("プロジェクトの id がありません");
+  if (typeof f.exportSeq !== "number") e.push("書き出し番号（exportSeq）がありません");
+  if (!Array.isArray(f.rows)) e.push("台本行（rows）がありません");
+  else if (f.rows.some((r) => !r || typeof r.id !== "string" || !r.id)) e.push("id のない台本行があります");
+  if (!Array.isArray(f.scenes)) e.push("シーン（scenes）がありません");
+  return e;
+}
+const sameRows = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function diffLink(prev, next2) {
+  const d = { same: false, messages: [], missing: [], changes: [], sceneChanges: 0 };
+  const bad = validateLinkFile(next2);
+  if (bad.length) {
+    d.block = "invalid";
+    d.messages = bad;
+    return d;
+  }
+  if (prev) {
+    if (prev.projectId !== next2.project.id) {
+      d.block = "project";
+      d.messages.push("別のプロジェクトの台本です（" + (next2.project.title || next2.project.id) + "）。取り込めません");
+      return d;
+    }
+    if (next2.exportSeq === prev.exportSeq && sameRows(prev.rows, next2.rows) && JSON.stringify(prev.scenes) === JSON.stringify(next2.scenes)) {
+      d.same = true;
+      d.messages.push("更新はありません");
+      return d;
+    }
+    if (next2.exportSeq < prev.exportSeq) {
+      d.block = "older";
+      d.messages.push("前回より古い書き出しです（前回 #" + prev.exportSeq + "、今回 #" + next2.exportSeq + "）");
+    }
+    const ids = new Set(next2.rows.map((r) => r.id));
+    d.missing = prev.rows.filter((r) => !ids.has(r.id)).map((r) => r.id);
+    if (d.missing.length) {
+      d.block = "missing";
+      d.messages.push("前回あった行が " + d.missing.length + " 件、ファイルにありません。ファイルが壊れているおそれがあるため、取り込みを止めました");
+    }
+    const ps2 = new Map(prev.scenes.map((s) => [s.id, s]));
+    for (const s of next2.scenes) {
+      const o = ps2.get(s.id);
+      if (!o || o.title !== s.title || o.order !== s.order || o.time !== s.time) d.sceneChanges++;
+    }
+  } else {
+    d.sceneChanges = next2.scenes.length;
+  }
+  const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
+  const add = (kind, after, before, other) => d.changes.push({ key: kind + ":" + after.id, kind, rowId: after.id, before, after, other });
+  for (const r of next2.rows) {
+    const o = pr.get(r.id);
+    if (!o) {
+      if (r.deleted) continue;
+      if (r.splitFrom) add("split", r, void 0, r.splitFrom);
+      else if (r.copiedFrom) add("copy", r, void 0, r.copiedFrom);
+      else add("add", r);
+      continue;
+    }
+    if (o.deleted && !r.deleted) add("undelete", r, o);
+    else if (!o.deleted && r.deleted) {
+      if (r.mergedInto) add("merge", r, o, r.mergedInto);
+      else add("delete", r, o);
+    }
+    if (r.deleted) continue;
+    if ((r.rev || 0) > (o.rev || 0) && ROW_TEXT_KEYS.some((k) => (r[k] ?? "") !== (o[k] ?? ""))) add("change", r, o);
+    if ((r.sceneId || "") !== (o.sceneId || "")) add("move", r, o);
+    else if (r.order !== o.order) add("order", r, o);
+  }
+  return d;
+}
+function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ */ new Date()).toISOString()) {
+  const ok = (c) => choice.accept && c.key in choice.accept ? !!choice.accept[c.key] : true;
+  const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
+  const byRow = /* @__PURE__ */ new Map();
+  for (const c of diff.changes) byRow.set(c.rowId, (byRow.get(c.rowId) || []).concat(c));
+  const rows = [];
+  for (const r of next2.rows) {
+    const o = pr.get(r.id), cs = byRow.get(r.id) || [];
+    if (!o) {
+      if (r.deleted) continue;
+      const c = cs[0];
+      if (c && !ok(c)) continue;
+      rows.push({ ...r });
+      continue;
+    }
+    const x = { ...r };
+    for (const c of cs) {
+      if (ok(c)) continue;
+      if (c.kind === "change") {
+        for (const k of ROW_TEXT_KEYS) x[k] = o[k];
+        x.rev = o.rev;
+      } else if (c.kind === "delete" || c.kind === "merge") {
+        Object.assign(x, o, { order: r.order, sceneId: r.sceneId });
+        x.deleted = false;
+        delete x.deletedAt;
+        delete x.mergedInto;
+      } else if (c.kind === "undelete") {
+        x.deleted = true;
+      } else if (c.kind === "move") {
+        x.sceneId = o.sceneId;
+        x.order = o.order;
+      } else if (c.kind === "order") {
+        x.order = o.order;
+      }
+    }
+    rows.push(x);
+  }
+  const ids = new Set(next2.rows.map((r) => r.id));
+  for (const o of prev ? prev.rows : []) if (!ids.has(o.id)) rows.push({ ...o });
+  const nl = links2.map((l) => ({ ...l }));
+  for (const c of diff.changes) {
+    if (c.kind !== "merge" || !ok(c) || !c.other) continue;
+    if (choice.relink && c.rowId in choice.relink && !choice.relink[c.rowId]) continue;
+    const to = rows.find((r) => r.id === c.other && !r.deleted);
+    if (!to) continue;
+    for (const l of nl) {
+      if (l.rowId !== c.rowId) continue;
+      l.rowId = to.id;
+      l.rev = to.rev;
+      l.seen = rowText(to);
+    }
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const links22 = nl.filter((l) => {
+    const k = l.clipId + "|" + l.rowId;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return {
+    script: {
+      projectId: next2.project.id,
+      title: next2.project.title || "",
+      exportSeq: Math.max(next2.exportSeq, prev ? prev.exportSeq : 0),
+      exportedAt: next2.exportedAt,
+      importedAt: now,
+      scenes: next2.scenes.map((s) => ({ ...s })),
+      rows
+    },
+    links: links22
+  };
+}
+function rowNumbers(s) {
+  const o = {};
+  if (!s) return o;
+  s.rows.filter((r) => !r.deleted).slice().sort((a, b) => a.order - b.order).forEach((r, i) => o[r.id] = "R-" + String(i + 1).padStart(3, "0"));
+  return o;
+}
+var ASR = { job: null, cid: null };
+var ASR_MODELS = [["w_tiny", "tiny"], ["w_base", "base"], ["w_small", "small"], ["w_medium", "medium"], ["w_turbo", "large-v3-turbo"]];
+var LANGS = [["auto", "自動"], ["ja", "日本語"], ["en", "英語"]];
+function asrReady() {
+  return !!(HOST && HOST.asr);
+}
+function asrable(c) {
+  var m = c && c.type === "media" && M(c.m);
+  return !!(m && m.path && (m.k === "映像" || m.k === "音声" || m.k === "テイク"));
+}
+function models() {
+  return ASR_MODELS.filter(function(x) {
+    return aiHas(x[0]);
+  });
+}
+function model() {
+  var L = models();
+  if (L.some(function(x) {
+    return x[0] === S.asrModel;
+  })) return S.asrModel;
+  return L.some(function(x) {
+    return x[0] === "w_base";
+  }) ? "w_base" : L.length ? L[0][0] : null;
+}
+function foreignScript() {
+  return !!P.script && !asrScript();
+}
+function openAsr(cid) {
+  var c = C(cid);
+  if (!asrReady() || !asrable(c)) return;
+  ASR.cid = cid;
+  render();
+}
+function closeAsr() {
+  if (ASR.job) return;
+  ASR.cid = null;
+  var d = document.getElementById("dlg");
+  d.hidden = true;
+  d.innerHTML = "";
+}
+function render() {
+  var c = C(ASR.cid), d = document.getElementById("dlg");
+  if (!c) {
+    closeAsr();
+    return;
+  }
+  var m = M(c.m), run = !!ASR.job, L = models(), cur = model(), fs = foreignScript();
+  var title = S.asrTitle !== false, scr = !fs && !!S.asrScript;
+  var row = function(k, v) {
+    return '<div class="fg"><span>' + k + "</span>" + v + "</div>";
+  };
+  var body = row("クリップ", "<span>" + h(m ? m.n : "") + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + "</span>") + row("モデル", L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? " disabled" : "") + ">" + L.map(function(x) {
+    return '<option value="' + x[0] + '"' + (x[0] === cur ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + "</select>" : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn("環境設定", "asrPrefs", "", "s") + "</span>") + row("言語", '<select class="inp" data-in="asrLang" aria-label="言語"' + (run ? " disabled" : "") + ">" + LANGS.map(function(x) {
+    return '<option value="' + x[0] + '"' + ((S.asrLang || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + "</select>") + row("出力", '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? " checked" : "") + (run ? " disabled" : "") + '>テロップ（字幕）</label><label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? " checked" : "") + (run || fs ? " disabled" : "") + ">台本</label>" + (fs ? '<span class="mu">台本アプリの台本があります</span>' : "") + "</span>") + (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + "%</span></div>" : "");
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn("中止", "asrStop") : btn("閉じる", "asrClose") + '<button class="b pri"' + A("asrGo") + (cur && (title || scr) ? "" : " disabled") + ">文字にする</button>") + "</div></div>";
+  d.hidden = false;
+}
+function asrSet(k, v) {
+  if (k === "asrModel") S.asrModel = v;
+  else if (k === "asrLang") S.asrLang = v;
+  else if (k === "asrTitle") S.asrTitle = !!v;
+  else if (k === "asrScript") S.asrScript = !!v;
+  render();
+}
+function asrStart() {
+  var c = C(ASR.cid), m = c && M(c.m), md = model();
+  if (!c || !m || !md || ASR.job) return;
+  var id = uid("asr");
+  ASR.job = { id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript };
+  render();
+  HOST.asr.start({ id, path: m.path, from: Math.max(0, c.in), to: c.out, model: md, lang: S.asrLang || "auto" }).catch(function(e) {
+    ASR.job = null;
+    toast(String(e));
+    render();
+  });
+}
+function asrCancel() {
+  if (ASR.job && HOST) HOST.asr.cancel(ASR.job.id);
+}
+function onJob$1(e) {
+  var j = ASR.job;
+  if (!j || e.id !== j.id) return;
+  if (e.state === "progress") {
+    j.p = e.p;
+    var b = document.querySelector("[data-asrbar]"), t = document.querySelector("[data-asrp]");
+    if (b) b.style.width = Math.round(e.p * 100) + "%";
+    if (t) t.textContent = Math.round(e.p * 100) + "%";
+    return;
+  }
+  ASR.job = null;
+  if (e.state === "error") {
+    toast(String(e.data && e.data.message || "文字にできませんでした"));
+    render();
+    return;
+  }
+  var c = C(j.cid);
+  if (!c) {
+    closeAsr();
+    return;
+  }
+  var n = place(c, e.data && e.data.lines || [], j.title, j.script);
+  closeAsr();
+  toast(n ? n + " 行を文字にしました" : "文字にできる声がありませんでした");
+}
+function place(c, lines, title, script) {
+  var L = [];
+  lines.forEach(function(q) {
+    var a = c.start + (q[0] - c.in), b = c.start + (q[1] - c.in), txt = String(q[2] || "").trim();
+    a = Math.max(a, c.start);
+    b = Math.min(b, cEnd(c));
+    if (txt && b - a > 0.05) L.push({ a, b, text: txt });
+  });
+  L.forEach(function(x, i) {
+    var nx = L[i + 1];
+    if (nx && x.b > nx.a) x.b = Math.max(x.a + 0.1, nx.a);
+  });
+  if (!L.length) return 0;
+  mark();
+  var ids = [];
+  if (title) {
+    var tr = addTrack("v");
+    L.forEach(function(x) {
+      var t = { id: uid("c"), tr: tr.id, type: "title", start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: "sub", label: x.text };
+      P.clips.push(t);
+      ids.push(t.id);
+    });
+  }
+  if (script) toScript(c, L, ids);
+  changed();
+  return L.length;
+}
+function toScript(c, L, ids) {
+  var m = M(c.m), now = (/* @__PURE__ */ new Date()).toISOString();
+  var s = P.script || (P.script = { projectId: "asr-" + uid("p"), title: "文字起こし", exportSeq: 0, importedAt: now, scenes: [], rows: [] });
+  s.exportSeq = (s.exportSeq || 0) + 1;
+  s.importedAt = now;
+  var so = s.scenes.reduce(function(a, x) {
+    return Math.max(a, x.order || 0);
+  }, 0) + 1, ro = s.rows.reduce(function(a, x) {
+    return Math.max(a, x.order || 0);
+  }, 0);
+  var sc = { id: uid("sc"), order: so, title: (m ? m.n : "クリップ") + "（" + tc(c.start) + "）" };
+  s.scenes.push(sc);
+  L.forEach(function(x, i) {
+    var r = { id: uid("r"), sceneId: sc.id, order: ro + i + 1, rev: 1, time: tc(x.a), video: "", body: x.text };
+    s.rows.push(r);
+    if (ids[i]) links().push({ id: uid("lk"), clipId: ids[i], rowId: r.id, rev: 1, seen: rowText(r) });
+  });
+}
+function init$n() {
+  if (asrReady()) HOST.asr.onJob(onJob$1);
 }
 var RC = { on: false, count: 0, t: 0, lv: [0, 0], devs: null, dev: "", at: null, row: null, play: null, playId: null, web: null };
 function loadDevices() {
@@ -10091,6 +10430,22 @@ function init$l() {
     segPrefs: function() {
       openPrefs("ai");
     },
+    asrOpen: function(v) {
+      openAsr(v);
+    },
+    asrGo: function() {
+      asrStart();
+    },
+    asrStop: function() {
+      asrCancel();
+    },
+    asrClose: function() {
+      closeAsr();
+    },
+    asrPrefs: function() {
+      closeAsr();
+      openPrefs("ai");
+    },
     faceGo: function() {
       var c = fxClip();
       if (c) faceStart(c);
@@ -10522,7 +10877,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 16:42"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.6（ブラウザ版）"], ["更新日時", "2026/12/05 16:53"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -10535,6 +10890,10 @@ function init$l() {
       if (f) f();
     },
     dlgNo: function() {
+      if (ASR.cid) {
+        closeAsr();
+        return;
+      }
       document.getElementById("dlg").hidden = true;
       ask.fn = null;
       S.capture = null;
@@ -10728,190 +11087,6 @@ function init$l() {
       toast("この機能は、まだ使えません");
     }
   };
-}
-const ROW_TEXT_KEYS = ["time", "music", "video", "body", "type"];
-function rowText(r) {
-  const o = {};
-  if (r) for (const k of ROW_TEXT_KEYS) o[k] = r[k] ?? "";
-  return o;
-}
-function linkState(l, s) {
-  const r = s && s.rows.find((x) => x.id === l.rowId);
-  if (!r || r.deleted) return "orphan";
-  return (r.rev || 0) > (l.rev || 0) ? "stale" : "ok";
-}
-const CHANGE_AUTO = {
-  add: true,
-  split: true,
-  copy: true,
-  order: true,
-  move: true,
-  undelete: true,
-  change: false,
-  delete: false,
-  merge: false
-};
-const CHANGE_LABEL = {
-  add: "追加",
-  split: "分割",
-  copy: "複製",
-  order: "順番の変更",
-  move: "移動",
-  undelete: "削除の取り消し",
-  change: "変更",
-  delete: "削除",
-  merge: "結合"
-};
-function validateLinkFile(o) {
-  const e = [];
-  const f = o;
-  if (!f || typeof f !== "object") return ["連携ファイルではありません"];
-  if (f.schema !== 1) e.push("対応していない形式です（schema " + String(f.schema) + "）");
-  if (!f.project || typeof f.project.id !== "string" || !f.project.id) e.push("プロジェクトの id がありません");
-  if (typeof f.exportSeq !== "number") e.push("書き出し番号（exportSeq）がありません");
-  if (!Array.isArray(f.rows)) e.push("台本行（rows）がありません");
-  else if (f.rows.some((r) => !r || typeof r.id !== "string" || !r.id)) e.push("id のない台本行があります");
-  if (!Array.isArray(f.scenes)) e.push("シーン（scenes）がありません");
-  return e;
-}
-const sameRows = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function diffLink(prev, next2) {
-  const d = { same: false, messages: [], missing: [], changes: [], sceneChanges: 0 };
-  const bad = validateLinkFile(next2);
-  if (bad.length) {
-    d.block = "invalid";
-    d.messages = bad;
-    return d;
-  }
-  if (prev) {
-    if (prev.projectId !== next2.project.id) {
-      d.block = "project";
-      d.messages.push("別のプロジェクトの台本です（" + (next2.project.title || next2.project.id) + "）。取り込めません");
-      return d;
-    }
-    if (next2.exportSeq === prev.exportSeq && sameRows(prev.rows, next2.rows) && JSON.stringify(prev.scenes) === JSON.stringify(next2.scenes)) {
-      d.same = true;
-      d.messages.push("更新はありません");
-      return d;
-    }
-    if (next2.exportSeq < prev.exportSeq) {
-      d.block = "older";
-      d.messages.push("前回より古い書き出しです（前回 #" + prev.exportSeq + "、今回 #" + next2.exportSeq + "）");
-    }
-    const ids = new Set(next2.rows.map((r) => r.id));
-    d.missing = prev.rows.filter((r) => !ids.has(r.id)).map((r) => r.id);
-    if (d.missing.length) {
-      d.block = "missing";
-      d.messages.push("前回あった行が " + d.missing.length + " 件、ファイルにありません。ファイルが壊れているおそれがあるため、取り込みを止めました");
-    }
-    const ps2 = new Map(prev.scenes.map((s) => [s.id, s]));
-    for (const s of next2.scenes) {
-      const o = ps2.get(s.id);
-      if (!o || o.title !== s.title || o.order !== s.order || o.time !== s.time) d.sceneChanges++;
-    }
-  } else {
-    d.sceneChanges = next2.scenes.length;
-  }
-  const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
-  const add = (kind, after, before, other) => d.changes.push({ key: kind + ":" + after.id, kind, rowId: after.id, before, after, other });
-  for (const r of next2.rows) {
-    const o = pr.get(r.id);
-    if (!o) {
-      if (r.deleted) continue;
-      if (r.splitFrom) add("split", r, void 0, r.splitFrom);
-      else if (r.copiedFrom) add("copy", r, void 0, r.copiedFrom);
-      else add("add", r);
-      continue;
-    }
-    if (o.deleted && !r.deleted) add("undelete", r, o);
-    else if (!o.deleted && r.deleted) {
-      if (r.mergedInto) add("merge", r, o, r.mergedInto);
-      else add("delete", r, o);
-    }
-    if (r.deleted) continue;
-    if ((r.rev || 0) > (o.rev || 0) && ROW_TEXT_KEYS.some((k) => (r[k] ?? "") !== (o[k] ?? ""))) add("change", r, o);
-    if ((r.sceneId || "") !== (o.sceneId || "")) add("move", r, o);
-    else if (r.order !== o.order) add("order", r, o);
-  }
-  return d;
-}
-function applyLink(prev, next2, diff, links2, choice = {}, now = (/* @__PURE__ */ new Date()).toISOString()) {
-  const ok = (c) => choice.accept && c.key in choice.accept ? !!choice.accept[c.key] : true;
-  const pr = new Map((prev ? prev.rows : []).map((r) => [r.id, r]));
-  const byRow = /* @__PURE__ */ new Map();
-  for (const c of diff.changes) byRow.set(c.rowId, (byRow.get(c.rowId) || []).concat(c));
-  const rows = [];
-  for (const r of next2.rows) {
-    const o = pr.get(r.id), cs = byRow.get(r.id) || [];
-    if (!o) {
-      if (r.deleted) continue;
-      const c = cs[0];
-      if (c && !ok(c)) continue;
-      rows.push({ ...r });
-      continue;
-    }
-    const x = { ...r };
-    for (const c of cs) {
-      if (ok(c)) continue;
-      if (c.kind === "change") {
-        for (const k of ROW_TEXT_KEYS) x[k] = o[k];
-        x.rev = o.rev;
-      } else if (c.kind === "delete" || c.kind === "merge") {
-        Object.assign(x, o, { order: r.order, sceneId: r.sceneId });
-        x.deleted = false;
-        delete x.deletedAt;
-        delete x.mergedInto;
-      } else if (c.kind === "undelete") {
-        x.deleted = true;
-      } else if (c.kind === "move") {
-        x.sceneId = o.sceneId;
-        x.order = o.order;
-      } else if (c.kind === "order") {
-        x.order = o.order;
-      }
-    }
-    rows.push(x);
-  }
-  const ids = new Set(next2.rows.map((r) => r.id));
-  for (const o of prev ? prev.rows : []) if (!ids.has(o.id)) rows.push({ ...o });
-  const nl = links2.map((l) => ({ ...l }));
-  for (const c of diff.changes) {
-    if (c.kind !== "merge" || !ok(c) || !c.other) continue;
-    if (choice.relink && c.rowId in choice.relink && !choice.relink[c.rowId]) continue;
-    const to = rows.find((r) => r.id === c.other && !r.deleted);
-    if (!to) continue;
-    for (const l of nl) {
-      if (l.rowId !== c.rowId) continue;
-      l.rowId = to.id;
-      l.rev = to.rev;
-      l.seen = rowText(to);
-    }
-  }
-  const seen = /* @__PURE__ */ new Set();
-  const links22 = nl.filter((l) => {
-    const k = l.clipId + "|" + l.rowId;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  return {
-    script: {
-      projectId: next2.project.id,
-      title: next2.project.title || "",
-      exportSeq: Math.max(next2.exportSeq, prev ? prev.exportSeq : 0),
-      exportedAt: next2.exportedAt,
-      importedAt: now,
-      scenes: next2.scenes.map((s) => ({ ...s })),
-      rows
-    },
-    links: links22
-  };
-}
-function rowNumbers(s) {
-  const o = {};
-  if (!s) return o;
-  s.rows.filter((r) => !r.deleted).slice().sort((a, b) => a.order - b.order).forEach((r, i) => o[r.id] = "R-" + String(i + 1).padStart(3, "0"));
-  return o;
 }
 const SWDX_MIME = "application/vnd.yahibo.swdx";
 function isSwdxProject(o) {
@@ -11133,8 +11308,14 @@ function importText(text, name) {
   }
   importFile(f, name, null);
 }
+function asrScript() {
+  return !!(P.script && String(P.script.projectId || "").indexOf("asr-") === 0);
+}
+function prevScript() {
+  return asrScript() ? null : P.script;
+}
 function importFile(f, name, cards) {
-  var d = diffLink(P.script, f);
+  var d = diffLink(prevScript(), f);
   S.scrNotice = false;
   if (d.same) {
     if (cards && JSON.stringify(cards) !== JSON.stringify(P.script.cards || [])) {
@@ -11249,7 +11430,7 @@ function renderImport() {
     }).join("");
   }
   var canGo = !stop && (!force || im.force);
-  dl.innerHTML = '<div class="dlg imp" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">台本の取り込み</h2>' + btn("閉じる", "impNo", "", "s") + '</div><div class="mu" style="margin:-4px 0 12px">' + h(im.name || "") + (f && f.project ? "　" + h(f.project.title || "") : "") + (typeof (f && f.exportSeq) === "number" ? "　書き出し #" + f.exportSeq : "") + (P.script ? "（前回 #" + P.script.exportSeq + "）" : "") + '</div><div class="impl">' + body + '</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + btn("やめる", "impNo") + (stop ? "" : '<button class="b pri"' + A("impGo") + (canGo ? "" : " disabled") + ">反映する</button>") + "</div></div>";
+  dl.innerHTML = '<div class="dlg imp" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="ph2"><h2 id="dlgT">台本の取り込み</h2>' + btn("閉じる", "impNo", "", "s") + '</div><div class="mu" style="margin:-4px 0 12px">' + h(im.name || "") + (f && f.project ? "　" + h(f.project.title || "") : "") + (typeof (f && f.exportSeq) === "number" ? "　書き出し #" + f.exportSeq : "") + (prevScript() ? "（前回 #" + P.script.exportSeq + "）" : "") + '</div><div class="impl">' + body + '</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + btn("やめる", "impNo") + (stop ? "" : '<button class="b pri"' + A("impGo") + (canGo ? "" : " disabled") + ">反映する</button>") + "</div></div>";
   dl.hidden = false;
 }
 function closeImport() {
@@ -11269,7 +11450,16 @@ function applyImport() {
   pruneLinks();
   P.scriptBackup = { script: P.script ? JSON.parse(JSON.stringify(P.script)) : null, links: JSON.parse(JSON.stringify(links())), at: (/* @__PURE__ */ new Date()).toISOString() };
   var prevCards = P.script && P.script.cards;
-  var r = applyLink(P.script, f, d, links(), { accept: acc, relink: im.relink });
+  if (asrScript()) {
+    var ar = {};
+    P.script.rows.forEach(function(x) {
+      ar[x.id] = 1;
+    });
+    P.links = links().filter(function(l) {
+      return !ar[l.rowId];
+    });
+  }
+  var r = applyLink(prevScript(), f, d, links(), { accept: acc, relink: im.relink });
   P.script = r.script;
   P.links = r.links;
   P.script.cards = im.cards || mergeCards(prevCards, f);
@@ -16518,7 +16708,7 @@ function init$6() {
         draw();
       }
       var many = S.sel.length > 1;
-      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-"].concat(c.type === "title" && c.st !== "credit" ? [["テンプレートを作成", "tplNew@" + c.id]].concat(splittable(c) ? [["文字ごとに分ける", "tSplit@" + c.id]] : []).concat(["-"]) : []).concat([[selClips().some(function(x) {
+      openCx(e.clientX, e.clientY, [["再生ヘッドで分割", "split", "S"], "-", ["切り取り", "cut2", "Ctrl+X"], ["コピー", "copy", "Ctrl+C"], ["複製", "dup", "Ctrl+D"], "-", ["削除", "delSel", "Delete"], ["削除して詰める", "rdel", "Shift+Delete"], "-"].concat(c.type === "title" && c.st !== "credit" ? [["テンプレートを作成", "tplNew@" + c.id]].concat(splittable(c) ? [["文字ごとに分ける", "tSplit@" + c.id]] : []).concat(["-"]) : []).concat(asrReady() && asrable(c) ? [["文字起こし…", "asrOpen@" + c.id], "-"] : []).concat([[selClips().some(function(x) {
         return x.link;
       }) ? "リンク解除" : many ? "リンク" : "リンク（2つ以上選んでください）", "lnk", "Ctrl+L", "", !many && !selClips().some(function(x) {
         return x.link;
@@ -16695,6 +16885,10 @@ function init$6() {
         tcl.trM = S.trMethod;
         changed();
       } else draw();
+    } else if (k === "asrModel" || k === "asrLang") {
+      asrSet(k, e.target.value);
+    } else if (k === "asrTitle" || k === "asrScript") {
+      asrSet(k, e.target.checked);
     } else if (k === "trDetModel") {
       S.trDetModel = e.target.value;
     } else if (k === "trFx") {
@@ -17414,7 +17608,7 @@ function open(sel2) {
   });
   pop.innerHTML = html;
   document.body.appendChild(pop);
-  var place = function() {
+  var place2 = function() {
     var r = b.getBoundingClientRect(), w = Math.max(r.width, pop.scrollWidth > 0 ? Math.min(360, pop.scrollWidth + 2) : r.width), h2 = Math.min(pop.scrollHeight, 320);
     pop.style.minWidth = r.width + "px";
     pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + "px";
@@ -17422,7 +17616,7 @@ function open(sel2) {
     pop.style.top = top + "px";
     pop.style.maxHeight = Math.max(120, top > r.top ? below - 4 : r.top - 12) + "px";
   };
-  place();
+  place2();
   var items2 = [].slice.call(pop.querySelectorAll(".spki:not(.dis)")), cur = pop.querySelector(".spki.on") || items2[0];
   var hl = function(el) {
     items2.forEach(function(x) {
@@ -17862,48 +18056,49 @@ function init() {
   addEventListener("touchcancel", onTEnd, { capture: true, passive: true });
 }
 init$b();
+init$G();
 init$F();
 init$E();
-init$D();
 init$d();
-init$C();
-init$A();
+init$D();
+init$B();
 init$f();
 init$e();
-init$B();
+init$C();
 init$i();
-init$x();
-init$v();
+init$y();
+init$w();
 init$a();
 init$9();
 init$j();
-init$u();
+init$v();
 init$8();
-init$p();
+init$q();
 init$c();
 init$g();
 init$h();
-init$t();
+init$u();
 init$l();
 init$7();
 init$6();
+init$t();
 init$s();
-init$r();
 init$k();
-init$q();
+init$r();
 init$m();
-init$y();
-init$w();
-init$o();
+init$z();
+init$x();
+init$n();
+init$p();
 onAiChange(function() {
   var d = document.getElementById("dlg");
   if (d && !d.hidden && d.querySelector(".prefs") && S.ptab === "ai") renderPrefs();
   if (S.page === "fx") draw();
 });
-init$z();
+init$A();
 init$3();
 init$4();
-init$n();
+init$o();
 init$2();
 init$1();
 init();

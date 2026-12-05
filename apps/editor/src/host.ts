@@ -176,6 +176,12 @@ export interface Host {
     cancel(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };
+  /** 文字起こし：素材の from〜to 秒の音を whisper.cpp で文字にする。結果は onJob の data（{lines: [[素材の秒, 秒, 文字], ...], lang}） */
+  asr: {
+    start(req: { id: string; path: string; from: number; to: number; model: string; lang: string }): Promise<void>;
+    cancel(id: string): Promise<void>;
+    onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
+  };
   /** AI 機能の部品（ONNX Runtime・モデル）：一覧・入れる・外す。進み具合は onJob */
   ai: {
     list(): Promise<{ id: string; name: string; desc: string; size: number; installed: boolean; available: boolean; needs: string[] }[]>;
@@ -299,6 +305,11 @@ const host: Host = {
     start: (req) => invoke('seg_start', { req }),
     cancel: (id) => invoke('seg_cancel', { id }),
     onJob: (fn) => listen('seg-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
+  },
+  asr: {
+    start: (req) => invoke('asr_start', { req }),
+    cancel: (id) => invoke('asr_cancel', { id }),
+    onJob: (fn) => listen('asr-job', (e) => fn(e.payload as Parameters<typeof fn>[0])),
   },
   face: {
     start: (req) => invoke('face_start', { req }),

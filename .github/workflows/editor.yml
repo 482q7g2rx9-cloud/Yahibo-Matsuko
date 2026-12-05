@@ -129,6 +129,8 @@ jobs:
       S_APPLE_TEAM: ${{ secrets.APPLE_TEAM_ID }}
       # 手動の実行でリリースするときの版（タグ）
       RELEASE_TAG: ${{ github.event.inputs.release }}
+      # 文字起こし（whisper.cpp）：ビルドしたマシンの CPU 専用にしない（配った先の PC で動くように。AVX2 までを使う）
+      GGML_NATIVE: "OFF"
     steps:
       - uses: actions/checkout@v4
 
@@ -217,6 +219,10 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ] && [ -n "$S_APPLE_CERT" ]; then
             export APPLE_CERTIFICATE="$S_APPLE_CERT" APPLE_CERTIFICATE_PASSWORD="$S_APPLE_CERT_PASS" APPLE_SIGNING_IDENTITY="$S_APPLE_IDENTITY"
             [ -n "$S_APPLE_ID" ] && export APPLE_ID="$S_APPLE_ID" APPLE_PASSWORD="$S_APPLE_PASSWORD" APPLE_TEAM_ID="$S_APPLE_TEAM"
+          fi
+          # Intel の Mac はクロスコンパイルなので、CPU の命令を明示する（Haswell 以降）
+          if [ "${{ matrix.target }}" = "x86_64-apple-darwin" ]; then
+            export GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON GGML_BMI2=ON
           fi
           npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config "$RUNNER_TEMP/tauri-overlay.json"
 
