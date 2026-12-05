@@ -178,7 +178,7 @@ export interface Host {
   };
   /** 文字起こし：素材の from〜to 秒の音を whisper.cpp で文字にする。結果は onJob の data（{lines: [[素材の秒, 秒, 文字], ...], lang}） */
   asr: {
-    start(req: { id: string; path: string; from: number; to: number; model: string; lang: string }): Promise<void>;
+    start(req: { id: string; path: string; from: number; to: number; model: string; lang: string; gpu: boolean }): Promise<void>;
     cancel(id: string): Promise<void>;
     onJob(fn: (e: { id: string; state: 'progress' | 'done' | 'error'; p: number; data: Record<string, unknown> | null }) => void): Promise<UnlistenFn>;
   };

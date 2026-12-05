@@ -175,7 +175,7 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='asrTr'){asrPickTrack(e.target.value);}
   else if(k==='asrText'){if(e.target._m)changed();}
   else if(k==='asrModel'||k==='asrLang'){asrSet(k,e.target.value);}
-  else if(k==='asrTitle'||k==='asrScript'){asrSet(k,e.target.checked);}
+  else if(k==='asrTitle'||k==='asrScript'||k==='asrGpu'){asrSet(k,e.target.checked);}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}
   else if(k==='trFx'){S.trFx=e.target.value;}
   else if(k==='trOut'){S.trOut=e.target.checked;}

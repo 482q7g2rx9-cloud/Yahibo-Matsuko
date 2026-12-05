@@ -77,7 +77,7 @@ const ORT_LIB: &str = "libonnxruntime.dylib";
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const ORT_LIB: &str = "libonnxruntime.so";
 
-/// 文字起こしの対応（macOS は Metal の GPU も使う）
+/// 文字起こしの対応（GPU は macOS は Metal、Windows・Linux は Vulkan）
 #[cfg(target_os = "macos")]
 macro_rules! w_on {
     () => {
@@ -87,7 +87,7 @@ macro_rules! w_on {
 #[cfg(not(target_os = "macos"))]
 macro_rules! w_on {
     () => {
-        "対応：CPU"
+        "対応：CPU・GPU（Vulkan）"
     };
 }
 

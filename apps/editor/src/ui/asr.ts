@@ -47,6 +47,7 @@ function render() {
   var body = row('クリップ', '<span>' + h(m ? m.n : '') + '　' + tc(c.start) + '〜' + tc(cEnd(c)) + '</span>') +
     row('モデル', L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? ' disabled' : '') + '>' + L.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn('環境設定', 'asrPrefs', '', 's') + '</span>') +
     row('言語', '<select class="inp" data-in="asrLang" aria-label="言語"' + (run ? ' disabled' : '') + '>' + LANGS.map(function (x) { return '<option value="' + x[0] + '"' + ((S.asrLang || 'auto') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>') +
+    row('GPU', '<label class="row" style="gap:6px"><input type="checkbox" data-in="asrGpu"' + (S.asrGpu !== false ? ' checked' : '') + (run ? ' disabled' : '') + '>使う</label>') +
     row('出力', '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? ' checked' : '') + (run ? ' disabled' : '') + '>テロップ（字幕）</label>' +
       '<label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? ' checked' : '') + (run || fs ? ' disabled' : '') + '>台本</label>' + (fs ? '<span class="mu">台本アプリの台本があります</span>' : '') + '</span>') +
     (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + '%</span></div>' : '');
@@ -56,7 +57,7 @@ function render() {
 }
 
 export function asrSet(k, v) {
-  if (k === 'asrModel') S.asrModel = v; else if (k === 'asrLang') S.asrLang = v; else if (k === 'asrTitle') S.asrTitle = !!v; else if (k === 'asrScript') S.asrScript = !!v;
+  if (k === 'asrModel') S.asrModel = v; else if (k === 'asrLang') S.asrLang = v; else if (k === 'asrTitle') S.asrTitle = !!v; else if (k === 'asrScript') S.asrScript = !!v; else if (k === 'asrGpu') S.asrGpu = !!v;
   render();
 }
 
@@ -65,7 +66,7 @@ export function asrStart() {
   var id = uid('asr');
   ASR.job = { id: id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript };
   render();
-  HOST.asr.start({ id: id, path: m.path, from: Math.max(0, c.in), to: c.out, model: md, lang: S.asrLang || 'auto' })
+  HOST.asr.start({ id: id, path: m.path, from: Math.max(0, c.in), to: c.out, model: md, lang: S.asrLang || 'auto', gpu: S.asrGpu !== false })
     .catch(function (e) { ASR.job = null; toast(String(e)); render(); });
 }
 export function asrCancel() { if (ASR.job && HOST) HOST.asr.cancel(ASR.job.id); }

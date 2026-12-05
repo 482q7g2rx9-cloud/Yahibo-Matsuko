@@ -1,0 +1,17 @@
+[package]
+name = "matsuko-whisper"
+version = "0.1.0"
+description = "Matsuko Editor の文字起こし（whisper.cpp）"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Windows・Linux の GPU 用の別のプログラム（bin）を作るとき
+vulkan = ["whisper-rs/vulkan"]
+metal = ["whisper-rs/metal"]
+
+[dependencies]
+matsuko-core = { path = "../matsuko-core" }
+serde_json.workspace = true
+whisper-rs = "0.16.0"

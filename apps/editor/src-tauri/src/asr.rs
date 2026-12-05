@@ -8,11 +8,10 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use matsuko_core::asr::{group, pcm_f32, Piece};
+use matsuko_whisper::{group, lines_json, pcm_f32, transcribe};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 use crate::state::state;
 use crate::tools;
@@ -37,6 +36,12 @@ pub struct AsrReq {
     model: String,
     /// auto・ja・en など
     lang: String,
+    /// GPU を使う（macOS は Metal、Windows・Linux は Vulkan の別のプログラム）
+    #[serde(default = "yes")]
+    gpu: bool,
+}
+fn yes() -> bool {
+    true
 }
 
 fn emit(app: &AppHandle, id: &str, st: &str, p: f64, data: Value) {
@@ -136,24 +141,6 @@ fn read_audio(
     Ok(raw)
 }
 
-/// モデルを読む（Windows で名前に日本語を含む場所でも読めるよう、ファイルはこちらで読んで渡す）
-fn load(model: &std::path::Path) -> Result<WhisperContext, String> {
-    let p = std::fs::read(model).map_err(|e| format!("モデルを読めませんでした：{e}"))?;
-    let mut cp = WhisperContextParameters::default();
-    cp.use_gpu(cfg!(target_os = "macos"));
-    match WhisperContext::new_from_buffer_with_params(&p, cp) {
-        Ok(c) => Ok(c),
-        /* GPU で読めなければ CPU で */
-        Err(_) if cfg!(target_os = "macos") => {
-            let mut cp = WhisperContextParameters::default();
-            cp.use_gpu(false);
-            WhisperContext::new_from_buffer_with_params(&p, cp)
-                .map_err(|e| format!("モデルを読めませんでした：{e}"))
-        }
-        Err(e) => Err(format!("モデルを読めませんでした：{e}")),
-    }
-}
-
 fn run(
     app: &AppHandle,
     req: &AsrReq,
@@ -163,143 +150,140 @@ fn run(
     dur: f64,
     cancel: Arc<AtomicBool>,
 ) -> Result<Value, String> {
-    whisper_rs::install_logging_hooks();
+    matsuko_whisper::quiet();
     emit(app, &req.id, "progress", 0.01, Value::Null);
     let raw = read_audio(path, a, dur, &cancel)?;
-    let pcm = pcm_f32(&raw);
-    drop(raw);
-    if pcm.len() < 1600 {
+    if raw.len() < 3200 {
         return Err("音がありません".into());
     }
+    /* Windows・Linux の GPU：Vulkan の別のプログラムで。うまくいかなければ CPU で */
+    if req.gpu && cfg!(not(target_os = "macos")) && vulkan_ok() {
+        match gpu_run(app, req, model, a, &raw, cancel.clone()) {
+            Ok(v) => return Ok(v),
+            Err(_) if cancel.load(Ordering::Relaxed) => return Err("中止しました".into()),
+            Err(e) => {
+                log::warn!("文字起こし（GPU）に失敗したので CPU で行う：{e}");
+                GPU_FAILED.store(true, Ordering::Relaxed);
+                emit(app, &req.id, "progress", 0.01, Value::Null);
+            }
+        }
+    }
+    let pcm = pcm_f32(&raw);
+    drop(raw);
     let (app2, id2) = (app.clone(), req.id.clone());
     let (pieces, lang) = transcribe(
         model,
+        req.gpu && cfg!(target_os = "macos"),
         &pcm,
         &req.lang,
         a,
-        move |n| {
-            emit(
-                &app2,
-                &id2,
-                "progress",
-                (n as f64 / 100.0).clamp(0.02, 0.99),
-                Value::Null,
-            );
-        },
+        move |n| progress(&app2, &id2, n),
         cancel,
     )?;
-    let lines: Vec<Value> = group(&pieces)
-        .into_iter()
-        .map(|l| {
-            json!([
-                (l.t0 * 1000.0).round() / 1000.0,
-                (l.t1 * 1000.0).round() / 1000.0,
-                l.text
-            ])
-        })
-        .collect();
-    Ok(json!({"lines": lines, "lang": lang}))
+    Ok(json!({"lines": lines_json(&group(&pieces)), "lang": lang}))
 }
 
-/// 16kHz・モノラルの音を文字にする：時刻つきの断片（a 秒ずらす）と、言語
-fn transcribe(
+fn progress(app: &AppHandle, id: &str, n: i32) {
+    emit(
+        app,
+        id,
+        "progress",
+        (n as f64 / 100.0).clamp(0.02, 0.99),
+        Value::Null,
+    );
+}
+
+/// GPU の別のプログラムが、このアプリを動かしている間に一度失敗したら、もう使わない
+static GPU_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Vulkan が使えそうか（別のプログラムがあり、Vulkan のライブラリがある）
+fn vulkan_ok() -> bool {
+    if GPU_FAILED.load(Ordering::Relaxed) || !tools::tool_path(GPU_BIN).is_file() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        /* ないと、Windows がエラーの画面を出すので、先に確かめる */
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        std::path::Path::new(&root)
+            .join("System32")
+            .join("vulkan-1.dll")
+            .is_file()
+    }
+    #[cfg(not(windows))]
+    true
+}
+const GPU_BIN: &str = "matsuko-whisper";
+
+/// 別のプログラムで文字にする（標準入力に音、標準出力に進み具合と結果）
+fn gpu_run(
+    app: &AppHandle,
+    req: &AsrReq,
     model: &std::path::Path,
-    pcm: &[f32],
-    lang: &str,
     a: f64,
-    progress: impl FnMut(i32) + 'static,
+    raw: &[u8],
     cancel: Arc<AtomicBool>,
-) -> Result<(Vec<Piece>, String), String> {
-    let ctx = load(model)?;
-    let mut st = ctx
-        .create_state()
-        .map_err(|e| format!("文字起こしを始められませんでした：{e}"))?;
-    let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(2);
-    p.set_n_threads(threads.saturating_sub(1).clamp(1, 8) as i32);
-    p.set_language(Some(lang));
-    p.set_translate(false);
-    p.set_token_timestamps(true);
-    p.set_print_special(false);
-    p.set_print_progress(false);
-    p.set_print_realtime(false);
-    p.set_print_timestamps(false);
-    if lang == "ja" {
-        /* 句読点を付けやすくする */
-        p.set_initial_prompt("こんにちは。今日は、いい天気ですね。");
+) -> Result<Value, String> {
+    use std::io::{BufRead, Write};
+    let mut c = Command::new(tools::tool_path(GPU_BIN));
+    c.arg(model)
+        .arg(&req.lang)
+        .arg(format!("{a:.3}"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
     }
-    p.set_progress_callback_safe(progress);
-    let c2 = cancel.clone();
-    p.set_abort_callback_safe(move || c2.load(Ordering::Relaxed));
-    let r = st.full(p, pcm);
-    if cancel.load(Ordering::Relaxed) {
-        return Err("中止しました".into());
-    }
-    r.map_err(|e| format!("文字起こしに失敗しました：{e}"))?;
-    let eot = ctx.token_eot();
-    let mut pieces = vec![];
-    for i in 0..st.full_n_segments() {
-        let Some(seg) = st.get_segment(i) else {
+    let mut child = c.spawn().map_err(|e| e.to_string())?;
+    let mut inp = child.stdin.take().ok_or("stdin")?;
+    let data = raw.to_vec();
+    let wr = std::thread::spawn(move || {
+        let _ = inp.write_all(&data);
+    });
+    let out = child.stdout.take().ok_or("stdout")?;
+    let mut err = child.stderr.take().ok_or("stderr")?;
+    let er = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = err.read_to_string(&mut s);
+        s
+    });
+    /* 中止を見張る */
+    let done = Arc::new(AtomicBool::new(false));
+    let d2 = done.clone();
+    let mut result: Option<Value> = None;
+    let child = Arc::new(Mutex::new(child));
+    let ch2 = child.clone();
+    let watch = std::thread::spawn(move || {
+        while !d2.load(Ordering::Relaxed) {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = ch2.lock().unwrap().kill();
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    });
+    for line in std::io::BufReader::new(out).lines() {
+        let Ok(line) = line else { break };
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        for k in 0..seg.n_tokens() {
-            let Some(tok) = seg.get_token(k) else {
-                continue;
-            };
-            if tok.token_id() >= eot {
-                continue;
-            }
-            let d = tok.token_data();
-            let Ok(b) = tok.to_bytes() else { continue };
-            pieces.push(Piece {
-                t0: a + d.t0 as f64 / 100.0,
-                t1: a + d.t1 as f64 / 100.0,
-                bytes: b.to_vec(),
-            });
+        if let Some(n) = v.get("p").and_then(|x| x.as_i64()) {
+            progress(app, &req.id, n as i32);
+        } else if v.get("lines").is_some() {
+            result = Some(v);
         }
     }
-    let lang = whisper_rs::get_lang_str(st.full_lang_id_from_state()).unwrap_or("");
-    Ok((pieces, lang.to_string()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// MATSUKO_WHISPER（ggml のモデル）と MATSUKO_TEST_PCM（16kHz・モノラルの s16le）があるときだけ
-    #[test]
-    fn whisper_transcribes_jfk() {
-        let (Ok(m), Ok(w)) = (
-            std::env::var("MATSUKO_WHISPER"),
-            std::env::var("MATSUKO_TEST_PCM"),
-        ) else {
-            eprintln!("skip: MATSUKO_WHISPER / MATSUKO_TEST_PCM");
-            return;
-        };
-        whisper_rs::install_logging_hooks();
-        let m = std::path::PathBuf::from(m);
-        let pcm = pcm_f32(&std::fs::read(w).unwrap());
-        let (pieces, lang) = transcribe(
-            &m,
-            &pcm,
-            "auto",
-            10.0,
-            |_| {},
-            Arc::new(AtomicBool::new(false)),
-        )
-        .unwrap();
-        assert_eq!(lang, "en");
-        let lines = group(&pieces);
-        let all: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
-        eprintln!("{lines:?}");
-        assert!(all.join(" ").contains("country"), "{all:?}");
-        assert!(lines.len() >= 2);
-        assert!(lines[0].t0 >= 10.0 && lines.last().unwrap().t1 <= 22.0);
-        /* 中止できる */
-        let r = transcribe(&m, &pcm, "en", 0.0, |_| {}, Arc::new(AtomicBool::new(true)));
-        assert!(r.is_err());
+    let st = child.lock().unwrap().wait();
+    done.store(true, Ordering::Relaxed);
+    let _ = watch.join();
+    let _ = wr.join();
+    let msg = er.join().unwrap_or_default();
+    match (st, result) {
+        (Ok(s), Some(v)) if s.success() => Ok(v),
+        (s, _) => Err(format!("{s:?} {}", msg.trim())),
     }
 }
 
