@@ -14,15 +14,28 @@ import { HOST } from './desktop';
 import { changed, mark } from './store';
 import { toast } from './menus';
 import { draw } from './render';
-import { A, btn, h, tc } from './util';
+import { A, TCF, btn, h, tc } from './util';
 import { aiHas } from './aiParts';
 import { addTrack } from './editOps';
 import { asrScript, links } from './scriptLink';
 import { rowText } from '../core/link';
+import { presetById } from './titleStyles';
 
 export var ASR = { job: null, cid: null };
 export var ASR_MODELS = [['w_tiny', 'tiny'], ['w_base', 'base'], ['w_small', 'small'], ['w_medium', 'medium'], ['w_turbo', 'large-v3-turbo']];
 var LANGS = [['auto', '自動'], ['ja', '日本語'], ['en', '英語']];
+/** テロップのスタイル：テキスト＋（画面の下のほうに置く）・字幕（帯つき） */
+var STYLES = [['plus', 'テキスト＋'], ['sub', '字幕']];
+/** 時刻の文字（時:分:秒:フレーム、分:秒、秒）を秒にする。読めなければ null */
+export function parseTc(s) {
+  var t = String(s || '').trim(); if (!t) return null;
+  var p = t.split(':'); if (p.some(function (x) { return x === '' || isNaN(+x); })) return null;
+  p = p.map(Number);
+  if (p.length === 4) return p[0] * 3600 + p[1] * 60 + p[2] + p[3] / TCF;
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  if (p.length === 2) return p[0] * 60 + p[1];
+  return p[0];
+}
 
 export function asrReady() { return !!(HOST && HOST.asr); }
 /** 文字にできるクリップ（音のある素材） */
@@ -35,7 +48,25 @@ function foreignScript() { return !!P.script && !asrScript(); }
 
 export function openAsr(cid) {
   var c = C(cid); if (!asrReady() || !asrable(c)) return;
-  ASR.cid = cid; render();
+  ASR.cid = cid;
+  /* 範囲：最初はクリップ全体。「指定」の初めの値は、タイムラインのイン・アウト（クリップの中にあれば） */
+  var a = c.start, b = cEnd(c);
+  if (P.pin != null && P.pin > a && P.pin < b) a = P.pin;
+  if (P.pout != null && P.pout > a && P.pout < b) b = P.pout;
+  ASR.rng = 'all'; ASR.a = a; ASR.b = b;
+  render();
+}
+/** 文字にする範囲（タイムラインの秒） */
+function range(c) { return ASR.rng === 'set' ? [Math.max(c.start, ASR.a), Math.min(cEnd(c), ASR.b)] : [c.start, cEnd(c)]; }
+export function asrRange(k, v) {
+  var c = C(ASR.cid); if (!c) return;
+  if (k === 'mode') ASR.rng = v;
+  else {
+    var t = v === 'head' ? S.t.edit : parseTc(v);
+    if (t != null) { t = Math.max(c.start, Math.min(cEnd(c), t)); if (k === 'a') ASR.a = t; else ASR.b = t; }
+    if (ASR.b - ASR.a < 0.2) { if (k === 'a') ASR.b = Math.min(cEnd(c), ASR.a + 0.2); else ASR.a = Math.max(c.start, ASR.b - 0.2); }
+  }
+  render();
 }
 export function closeAsr() { if (ASR.job) return; ASR.cid = null; var d = document.getElementById('dlg'); d.hidden = true; d.innerHTML = ''; }
 
@@ -44,29 +75,35 @@ function render() {
   var m = M(c.m), run = !!ASR.job, L = models(), cur = model(), fs = foreignScript();
   var title = S.asrTitle !== false, scr = !fs && !!S.asrScript;
   var row = function (k, v) { return '<div class="fg"><span>' + k + '</span>' + v + '</div>'; };
+  var dis = run ? ' disabled' : '', set = ASR.rng === 'set', rg = range(c), sty = S.asrStyle === 'sub' ? 'sub' : 'plus';
+  var tin = function (k, v, lab) { return '<span class="row" style="gap:6px"><input class="inp" data-in="asrRng" data-k="' + k + '" value="' + tc(v) + '" aria-label="' + lab + '" style="width:120px;font-variant-numeric:tabular-nums"' + dis + '>' + btn('再生ヘッド', 'asrHead', k, 's') + '</span>'; };
   var body = row('クリップ', '<span>' + h(m ? m.n : '') + '　' + tc(c.start) + '〜' + tc(cEnd(c)) + '</span>') +
+    row('範囲', '<span class="seg">' + [['all', 'クリップ全体'], ['set', '指定']].map(function (x) { return '<button class="b s' + ((set ? 'set' : 'all') === x[0] ? ' on' : '') + '"' + A('asrMode', x[0]) + dis + '>' + x[1] + '</button>'; }).join('') + '</span>') +
+    (set ? row('開始', tin('a', rg[0], '開始')) + row('終了', tin('b', rg[1], '終了')) : '') +
     row('モデル', L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? ' disabled' : '') + '>' + L.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === cur ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn('環境設定', 'asrPrefs', '', 's') + '</span>') +
     row('言語', '<select class="inp" data-in="asrLang" aria-label="言語"' + (run ? ' disabled' : '') + '>' + LANGS.map(function (x) { return '<option value="' + x[0] + '"' + ((S.asrLang || 'auto') === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>') +
-    row('GPU', '<label class="row" style="gap:6px"><input type="checkbox" data-in="asrGpu"' + (S.asrGpu !== false ? ' checked' : '') + (run ? ' disabled' : '') + '>使う</label>') +
-    row('出力', '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? ' checked' : '') + (run ? ' disabled' : '') + '>テロップ（字幕）</label>' +
+    row('GPUを使用', '<label class="row"><input type="checkbox" data-in="asrGpu" aria-label="GPUを使用"' + (S.asrGpu !== false ? ' checked' : '') + dis + '></label>') +
+    row('出力', '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? ' checked' : '') + dis + '>テロップ</label>' +
       '<label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? ' checked' : '') + (run || fs ? ' disabled' : '') + '>台本</label>' + (fs ? '<span class="mu">台本アプリの台本があります</span>' : '') + '</span>') +
+    (title ? row('スタイル', '<select class="inp" data-in="asrStyle" aria-label="テロップのスタイル"' + dis + '>' + STYLES.map(function (x) { return '<option value="' + x[0] + '"' + (sty === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>') : '') +
     (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + '%</span></div>' : '');
   d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body +
-    '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn('中止', 'asrStop') : btn('閉じる', 'asrClose') + '<button class="b pri"' + A('asrGo') + (cur && (title || scr) ? '' : ' disabled') + '>文字にする</button>') + '</div></div>';
+    '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn('中止', 'asrStop') : '<button class="b sec"' + A('asrClose') + '>キャンセル</button><button class="b pri"' + A('asrGo') + (cur && (title || scr) ? '' : ' disabled') + '>文字にする</button>') + '</div></div>';
   d.hidden = false;
 }
 
 export function asrSet(k, v) {
-  if (k === 'asrModel') S.asrModel = v; else if (k === 'asrLang') S.asrLang = v; else if (k === 'asrTitle') S.asrTitle = !!v; else if (k === 'asrScript') S.asrScript = !!v; else if (k === 'asrGpu') S.asrGpu = !!v;
+  if (k === 'asrModel') S.asrModel = v; else if (k === 'asrLang') S.asrLang = v; else if (k === 'asrTitle') S.asrTitle = !!v; else if (k === 'asrScript') S.asrScript = !!v; else if (k === 'asrGpu') S.asrGpu = !!v; else if (k === 'asrStyle') S.asrStyle = v;
   render();
 }
 
 export function asrStart() {
   var c = C(ASR.cid), m = c && M(c.m), md = model(); if (!c || !m || !md || ASR.job) return;
   var id = uid('asr');
-  ASR.job = { id: id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript };
+  var rg = range(c); if (rg[1] - rg[0] < 0.2) return toast('範囲が短すぎます');
+  ASR.job = { id: id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript, style: S.asrStyle === 'sub' ? 'sub' : 'plus' };
   render();
-  HOST.asr.start({ id: id, path: m.path, from: Math.max(0, c.in), to: c.out, model: md, lang: S.asrLang || 'auto', gpu: S.asrGpu !== false })
+  HOST.asr.start({ id: id, path: m.path, from: Math.max(0, c.in + (rg[0] - c.start)), to: c.in + (rg[1] - c.start), model: md, lang: S.asrLang || 'auto', gpu: S.asrGpu !== false })
     .catch(function (e) { ASR.job = null; toast(String(e)); render(); });
 }
 export function asrCancel() { if (ASR.job && HOST) HOST.asr.cancel(ASR.job.id); }
@@ -80,13 +117,13 @@ function onJob(e) {
   ASR.job = null;
   if (e.state === 'error') { toast(String(e.data && e.data.message || '文字にできませんでした')); render(); return; }
   var c = C(j.cid); if (!c) { closeAsr(); return; }
-  var n = place(c, (e.data && e.data.lines) || [], j.title, j.script);
+  var n = place(c, (e.data && e.data.lines) || [], j.title, j.script, j.style);
   closeAsr();
   toast(n ? n + ' 行を文字にしました' : '文字にできる声がありませんでした');
 }
 
 /** 行（素材の秒）を、タイムラインの時刻のテロップ・台本にする */
-export function place(c, lines, title, script) {
+export function place(c, lines, title, script, style) {
   var L = [];
   lines.forEach(function (q) {
     var a = c.start + (q[0] - c.in), b = c.start + (q[1] - c.in), txt = String(q[2] || '').trim();
@@ -100,7 +137,13 @@ export function place(c, lines, title, script) {
   var ids = [];
   if (title) {
     var tr = addTrack('v'); tr.asr = 1;
-    L.forEach(function (x) { var t = { id: uid('c'), tr: tr.id, type: 'title', start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: 'sub', label: x.text }; P.clips.push(t); ids.push(t.id); });
+    var pr = style === 'sub' ? null : presetById('plus');
+    L.forEach(function (x) {
+      var t = { id: uid('c'), tr: tr.id, type: 'title', start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: 'sub', label: x.text };
+      /* テキスト＋：ふちも影もない白い文字を、画面の下のほうに */
+      if (pr) Object.assign(t, { st: 'center', sz: '中', look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, y: 35 });
+      P.clips.push(t); ids.push(t.id);
+    });
   }
   if (script) toScript(c, L, ids);
   changed();

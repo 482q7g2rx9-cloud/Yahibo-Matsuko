@@ -6496,7 +6496,7 @@ function stampRows() {
 function trackForm(c) {
   if (c.trM && S.trMethod !== c.trM && !(TRK.job && TRK.job.cid === c.id)) S.trMethod = c.trM;
   var run = TRK.job && TRK.job.cid === c.id, L = c.track && c.track.pts || [], has = L.length > 1, box = S.trBox && S.trBox.cid === c.id;
-  var range = has ? tc(c.start + (L[0][0] - c.in)) + "〜" + tc(c.start + (L[L.length - 1][0] - c.in)) : "";
+  var range2 = has ? tc(c.start + (L[0][0] - c.in)) + "〜" + tc(c.start + (L[L.length - 1][0] - c.in)) : "";
   var others = P.clips.filter(function(x) {
     var t = T(x.tr);
     return x !== c && t && t.kind === "v" && x.type !== "adj" && x.start < cEnd(c) && cEnd(x) > c.start;
@@ -6510,7 +6510,7 @@ function trackForm(c) {
   }).join("") + '</select></div><div class="row" style="gap:6px;flex-wrap:wrap">' + btn("対象を探す", "trFind", "", "s" + (S.trFinding ? " on" : "")) + (S.trDets && S.trDets.cid === c.id ? '<span class="t-ac">' + S.trDets.list.length + " 個。追うものを押してください</span>" : S.trBox && S.trBox.cid === c.id && S.trCls != null ? '<span class="t-ok">選びました：' + h(S.trClsName || "") + "</span>" : "") + "</div>" : "") + /* 追う形と、大きさ・向きも追うか */
   '<div class="fg"><span>形</span><span class="seg">' + [["rect", "四角"], ["ellipse", "楕円"]].map(function(x) {
     return btn(x[1], "trShape", x[0], "s" + (trShape(c) === x[0] ? " on" : ""));
-  }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
+  }).join("") + '</span></div><div class="fg"><span>大きさ・回転</span><label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-in="trPose"' + (S.trPose !== false ? " checked" : "") + ' aria-label="大きさ・回転も追う">追う</label></div><div class="row" style="gap:6px">' + btn(TRI.l + "後方へ", "trGo", "back", "s", "後方へ追跡") + btn("止める", "trStop", "", "s") + btn("前方へ" + TRI.r, "trGo", "fwd", "s", "前方へ追跡") + "</div>" + (run ? '<div class="row" style="gap:8px"><span class="prog" style="flex:1"><i data-trbar style="width:' + Math.round(TRK.job.p * 100) + '%"></i></span><span class="t-ac">追跡中</span></div>' : '<div class="fg"><span>状態</span><span>' + (has ? '<span class="t-ok">追跡済み</span>　' + range2 : '<span class="mu">なし</span>') + "</span></div>") + (has ? '<div class="fg"><span>追従先</span><select class="inp" data-in="trTarget" aria-label="追従させるクリップ"><option value="">選ぶ…</option>' + others.map(function(x) {
     return '<option value="' + x.id + '"' + (S.trTarget === x.id ? " selected" : "") + ">" + h(name(x)) + "</option>";
   }).join("") + '</select></div><div class="fg"><span>範囲に掛ける</span><span class="row" style="gap:6px;min-width:0"><select class="inp" data-in="trFx" aria-label="範囲に掛けるエフェクト" style="flex:1;min-width:0">' + TR_FX.map(function(x) {
     return '<option value="' + x[0] + '"' + ((S.trFx || "mosaic") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
@@ -9377,6 +9377,20 @@ function rowNumbers(s) {
 var ASR = { job: null, cid: null };
 var ASR_MODELS = [["w_tiny", "tiny"], ["w_base", "base"], ["w_small", "small"], ["w_medium", "medium"], ["w_turbo", "large-v3-turbo"]];
 var LANGS = [["auto", "自動"], ["ja", "日本語"], ["en", "英語"]];
+var STYLES = [["plus", "テキスト＋"], ["sub", "字幕"]];
+function parseTc(s) {
+  var t = String(s || "").trim();
+  if (!t) return null;
+  var p = t.split(":");
+  if (p.some(function(x) {
+    return x === "" || isNaN(+x);
+  })) return null;
+  p = p.map(Number);
+  if (p.length === 4) return p[0] * 3600 + p[1] * 60 + p[2] + p[3] / TCF;
+  if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  if (p.length === 2) return p[0] * 60 + p[1];
+  return p[0];
+}
 function asrReady() {
   return !!(HOST && HOST.asr);
 }
@@ -9405,6 +9419,33 @@ function openAsr(cid) {
   var c = C(cid);
   if (!asrReady() || !asrable(c)) return;
   ASR.cid = cid;
+  var a = c.start, b = cEnd(c);
+  if (P.pin != null && P.pin > a && P.pin < b) a = P.pin;
+  if (P.pout != null && P.pout > a && P.pout < b) b = P.pout;
+  ASR.rng = "all";
+  ASR.a = a;
+  ASR.b = b;
+  render();
+}
+function range(c) {
+  return ASR.rng === "set" ? [Math.max(c.start, ASR.a), Math.min(cEnd(c), ASR.b)] : [c.start, cEnd(c)];
+}
+function asrRange(k, v) {
+  var c = C(ASR.cid);
+  if (!c) return;
+  if (k === "mode") ASR.rng = v;
+  else {
+    var t = v === "head" ? S.t.edit : parseTc(v);
+    if (t != null) {
+      t = Math.max(c.start, Math.min(cEnd(c), t));
+      if (k === "a") ASR.a = t;
+      else ASR.b = t;
+    }
+    if (ASR.b - ASR.a < 0.2) {
+      if (k === "a") ASR.b = Math.min(cEnd(c), ASR.a + 0.2);
+      else ASR.a = Math.max(c.start, ASR.b - 0.2);
+    }
+  }
   render();
 }
 function closeAsr() {
@@ -9425,12 +9466,20 @@ function render() {
   var row = function(k, v) {
     return '<div class="fg"><span>' + k + "</span>" + v + "</div>";
   };
-  var body = row("クリップ", "<span>" + h(m ? m.n : "") + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + "</span>") + row("モデル", L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? " disabled" : "") + ">" + L.map(function(x) {
+  var dis = run ? " disabled" : "", set = ASR.rng === "set", rg = range(c), sty = S.asrStyle === "sub" ? "sub" : "plus";
+  var tin = function(k, v, lab) {
+    return '<span class="row" style="gap:6px"><input class="inp" data-in="asrRng" data-k="' + k + '" value="' + tc(v) + '" aria-label="' + lab + '" style="width:120px;font-variant-numeric:tabular-nums"' + dis + ">" + btn("再生ヘッド", "asrHead", k, "s") + "</span>";
+  };
+  var body = row("クリップ", "<span>" + h(m ? m.n : "") + "　" + tc(c.start) + "〜" + tc(cEnd(c)) + "</span>") + row("範囲", '<span class="seg">' + [["all", "クリップ全体"], ["set", "指定"]].map(function(x) {
+    return '<button class="b s' + ((set ? "set" : "all") === x[0] ? " on" : "") + '"' + A("asrMode", x[0]) + dis + ">" + x[1] + "</button>";
+  }).join("") + "</span>") + (set ? row("開始", tin("a", rg[0], "開始")) + row("終了", tin("b", rg[1], "終了")) : "") + row("モデル", L.length ? '<select class="inp" data-in="asrModel" aria-label="文字起こしのモデル"' + (run ? " disabled" : "") + ">" + L.map(function(x) {
     return '<option value="' + x[0] + '"' + (x[0] === cur ? " selected" : "") + ">" + x[1] + "</option>";
   }).join("") + "</select>" : '<span class="row" style="gap:8px"><span class="mu">未インストール</span>' + btn("環境設定", "asrPrefs", "", "s") + "</span>") + row("言語", '<select class="inp" data-in="asrLang" aria-label="言語"' + (run ? " disabled" : "") + ">" + LANGS.map(function(x) {
     return '<option value="' + x[0] + '"' + ((S.asrLang || "auto") === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
-  }).join("") + "</select>") + row("GPU", '<label class="row" style="gap:6px"><input type="checkbox" data-in="asrGpu"' + (S.asrGpu !== false ? " checked" : "") + (run ? " disabled" : "") + ">使う</label>") + row("出力", '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? " checked" : "") + (run ? " disabled" : "") + '>テロップ（字幕）</label><label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? " checked" : "") + (run || fs ? " disabled" : "") + ">台本</label>" + (fs ? '<span class="mu">台本アプリの台本があります</span>' : "") + "</span>") + (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + "%</span></div>" : "");
-  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn("中止", "asrStop") : btn("閉じる", "asrClose") + '<button class="b pri"' + A("asrGo") + (cur && (title || scr) ? "" : " disabled") + ">文字にする</button>") + "</div></div>";
+  }).join("") + "</select>") + row("GPUを使用", '<label class="row"><input type="checkbox" data-in="asrGpu" aria-label="GPUを使用"' + (S.asrGpu !== false ? " checked" : "") + dis + "></label>") + row("出力", '<span class="row" style="gap:14px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-in="asrTitle"' + (title ? " checked" : "") + dis + '>テロップ</label><label class="row" style="gap:6px"><input type="checkbox" data-in="asrScript"' + (scr ? " checked" : "") + (run || fs ? " disabled" : "") + ">台本</label>" + (fs ? '<span class="mu">台本アプリの台本があります</span>' : "") + "</span>") + (title ? row("スタイル", '<select class="inp" data-in="asrStyle" aria-label="テロップのスタイル"' + dis + ">" + STYLES.map(function(x) {
+    return '<option value="' + x[0] + '"' + (sty === x[0] ? " selected" : "") + ">" + x[1] + "</option>";
+  }).join("") + "</select>") : "") + (run ? '<div class="row" style="gap:12px;align-items:center;margin:10px 0 0"><div class="prog" style="flex:1;height:6px"><i data-asrbar style="width:' + Math.round(ASR.job.p * 100) + '%;height:6px"></i></div><span data-asrp class="t2" style="width:44px;text-align:right">' + Math.round(ASR.job.p * 100) + "%</span></div>" : "");
+  d.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="asrT" style="min-width:420px"><h2 id="asrT">文字起こし</h2>' + body + '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">' + (run ? btn("中止", "asrStop") : '<button class="b sec"' + A("asrClose") + '>キャンセル</button><button class="b pri"' + A("asrGo") + (cur && (title || scr) ? "" : " disabled") + ">文字にする</button>") + "</div></div>";
   d.hidden = false;
 }
 function asrSet(k, v) {
@@ -9439,15 +9488,18 @@ function asrSet(k, v) {
   else if (k === "asrTitle") S.asrTitle = !!v;
   else if (k === "asrScript") S.asrScript = !!v;
   else if (k === "asrGpu") S.asrGpu = !!v;
+  else if (k === "asrStyle") S.asrStyle = v;
   render();
 }
 function asrStart() {
   var c = C(ASR.cid), m = c && M(c.m), md = model();
   if (!c || !m || !md || ASR.job) return;
   var id = uid("asr");
-  ASR.job = { id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript };
+  var rg = range(c);
+  if (rg[1] - rg[0] < 0.2) return toast("範囲が短すぎます");
+  ASR.job = { id, cid: c.id, p: 0, title: S.asrTitle !== false, script: !foreignScript() && !!S.asrScript, style: S.asrStyle === "sub" ? "sub" : "plus" };
   render();
-  HOST.asr.start({ id, path: m.path, from: Math.max(0, c.in), to: c.out, model: md, lang: S.asrLang || "auto", gpu: S.asrGpu !== false }).catch(function(e) {
+  HOST.asr.start({ id, path: m.path, from: Math.max(0, c.in + (rg[0] - c.start)), to: c.in + (rg[1] - c.start), model: md, lang: S.asrLang || "auto", gpu: S.asrGpu !== false }).catch(function(e) {
     ASR.job = null;
     toast(String(e));
     render();
@@ -9477,11 +9529,11 @@ function onJob$1(e) {
     closeAsr();
     return;
   }
-  var n = place(c, e.data && e.data.lines || [], j.title, j.script);
+  var n = place(c, e.data && e.data.lines || [], j.title, j.script, j.style);
   closeAsr();
   toast(n ? n + " 行を文字にしました" : "文字にできる声がありませんでした");
 }
-function place(c, lines, title, script) {
+function place(c, lines, title, script, style) {
   var L = [];
   lines.forEach(function(q) {
     var a = c.start + (q[0] - c.in), b = c.start + (q[1] - c.in), txt = String(q[2] || "").trim();
@@ -9499,8 +9551,10 @@ function place(c, lines, title, script) {
   if (title) {
     var tr = addTrack("v");
     tr.asr = 1;
+    var pr = style === "sub" ? null : presetById("plus");
     L.forEach(function(x) {
       var t = { id: uid("c"), tr: tr.id, type: "title", start: +x.a.toFixed(3), in: 0, out: +Math.max(0.2, x.b - x.a).toFixed(3), st: "sub", label: x.text };
+      if (pr) Object.assign(t, { st: "center", sz: "中", look: JSON.parse(JSON.stringify(pr.look)), lookId: pr.id, y: 35 });
       P.clips.push(t);
       ids.push(t.id);
     });
@@ -10545,6 +10599,12 @@ function init$l() {
     asrClose: function() {
       closeAsr();
     },
+    asrMode: function(v) {
+      asrRange("mode", v);
+    },
+    asrHead: function(v) {
+      asrRange(v, "head");
+    },
     asrPrefs: function() {
       closeAsr();
       openPrefs("ai");
@@ -10980,7 +11040,7 @@ function init$l() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.8（ブラウザ版）"], ["更新日時", "2026/12/05 18:08"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.8（ブラウザ版）"], ["更新日時", "2026/12/05 18:49"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -17024,7 +17084,9 @@ function init$6() {
       asrPickTrack(e.target.value);
     } else if (k === "asrText") {
       if (e.target._m) changed();
-    } else if (k === "asrModel" || k === "asrLang") {
+    } else if (k === "asrRng") {
+      asrRange(e.target.dataset.k, e.target.value);
+    } else if (k === "asrModel" || k === "asrLang" || k === "asrStyle") {
       asrSet(k, e.target.value);
     } else if (k === "asrTitle" || k === "asrScript" || k === "asrGpu") {
       asrSet(k, e.target.checked);

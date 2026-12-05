@@ -20,7 +20,7 @@ import { redrawProg } from './engine';
 import { addTitle, addToTimeline, carve, gapAt, locked, placeMedia, reorderV1, selClips, selIds, zoomTo } from './editOps';
 import { CLIP_COLORS, drawTL, saveAview, selTimed, selTitle, setProp, syncTLScroll } from './pages/edit';
 import { draw, go } from './render';
-import { asrEdit, asrPick, asrPickTrack, asrReady, asrSearch, asrSet, asrable } from './asr';
+import { asrEdit, asrPick, asrRange, asrPickTrack, asrReady, asrSearch, asrSet, asrable } from './asr';
 /** 文字起こしの一覧の文字の欄：中身に合わせた高さ */
 function fitTa(t){t.style.height='auto';t.style.height=t.scrollHeight+'px';}
 import { closeMenu, mbOpen, menuAct, openCx, openMenu, toast } from './menus';
@@ -174,7 +174,8 @@ document.addEventListener('change',function(e){var k=e.target.dataset&&e.target.
   else if(k==='trMethod'){S.trMethod=e.target.value;var tcl=fxClip();if(tcl&&tcl.trM){tcl.trM=S.trMethod;changed();}else draw();}
   else if(k==='asrTr'){asrPickTrack(e.target.value);}
   else if(k==='asrText'){if(e.target._m)changed();}
-  else if(k==='asrModel'||k==='asrLang'){asrSet(k,e.target.value);}
+  else if(k==='asrRng'){asrRange(e.target.dataset.k,e.target.value);}
+  else if(k==='asrModel'||k==='asrLang'||k==='asrStyle'){asrSet(k,e.target.value);}
   else if(k==='asrTitle'||k==='asrScript'||k==='asrGpu'){asrSet(k,e.target.checked);}
   else if(k==='trDetModel'){S.trDetModel=e.target.value;}
   else if(k==='trFx'){S.trFx=e.target.value;}
