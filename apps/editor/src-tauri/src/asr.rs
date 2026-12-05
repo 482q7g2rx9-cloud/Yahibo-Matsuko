@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use matsuko_whisper::{group, lines_json, pcm_f32, transcribe};
+use matsuko_whisper::{lines, lines_json, pcm_f32, transcribe};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
@@ -173,6 +173,7 @@ fn run(
     let (app2, id2) = (app.clone(), req.id.clone());
     let (pieces, lang) = transcribe(
         model,
+        &req.model,
         req.gpu && cfg!(target_os = "macos"),
         &pcm,
         &req.lang,
@@ -180,7 +181,7 @@ fn run(
         move |n| progress(&app2, &id2, n),
         cancel,
     )?;
-    Ok(json!({"lines": lines_json(&group(&pieces)), "lang": lang}))
+    Ok(json!({"lines": lines_json(&lines(&pieces, &pcm, a)), "lang": lang}))
 }
 
 fn progress(app: &AppHandle, id: &str, n: i32) {
@@ -229,6 +230,7 @@ fn gpu_run(
     c.arg(model)
         .arg(&req.lang)
         .arg(format!("{a:.3}"))
+        .arg(&req.model)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

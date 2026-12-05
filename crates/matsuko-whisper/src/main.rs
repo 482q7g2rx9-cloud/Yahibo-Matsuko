@@ -1,5 +1,5 @@
 //! GPU（Vulkan）で文字起こしをする別のプログラム（Windows・Linux。アプリが呼ぶ）。
-//! 使い方：matsuko-whisper <モデル> <言語> <ずらす秒>。標準入力に 16kHz・モノラルの s16le の音。
+//! 使い方：matsuko-whisper <モデル> <言語> <ずらす秒> [モデルの id]。標準入力に 16kHz・モノラルの s16le の音。
 //! 標準出力に 1 行ずつ JSON：進み具合 {"p": 0〜100}、最後に {"lines": [[秒, 秒, 文字], ...], "lang": ...}。
 //! 失敗したら標準エラーに理由を書き、0 以外で終わる（アプリは CPU でやり直す）。
 
@@ -22,8 +22,10 @@ fn main() {
     let pcm = matsuko_whisper::pcm_f32(&raw);
     drop(raw);
     matsuko_whisper::quiet();
+    let id = a.get(4).map(|s| s.as_str()).unwrap_or("");
     let r = matsuko_whisper::transcribe(
         std::path::Path::new(&a[1]),
+        id,
         true,
         &pcm,
         &a[2],
@@ -37,7 +39,7 @@ fn main() {
     );
     match r {
         Ok((pieces, lang)) => {
-            let lines = matsuko_whisper::group(&pieces);
+            let lines = matsuko_whisper::lines(&pieces, &pcm, off);
             let v = serde_json::json!({"lines": matsuko_whisper::lines_json(&lines), "lang": lang});
             println!("{v}");
         }

@@ -4,8 +4,36 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub use matsuko_core::asr::{group, pcm_f32, Line, Piece};
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+pub use matsuko_core::asr::{group, group_with, pcm_f32, speech_regions, Line, Piece};
+use whisper_rs::{
+    DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext,
+    WhisperContextParameters,
+};
+
+/// 音と断片から、テロップの行にする（話している所の無音で区切り、時刻を合わせる）
+pub fn lines(pieces: &[Piece], pcm: &[f32], a: f64) -> Vec<Line> {
+    let end = a + pcm.len() as f64 / 16000.0;
+    let mut v = group_with(pieces, &speech_regions(pcm, a));
+    /* 音の範囲の外に出ないように */
+    for l in v.iter_mut() {
+        l.t0 = l.t0.clamp(a, end);
+        l.t1 = l.t1.clamp(l.t0, end);
+    }
+    v.retain(|l| l.t1 - l.t0 >= 0.05);
+    v
+}
+
+/// モデルの id（w_base など）から、時刻を細かく合わせる（DTW）ための設定
+fn dtw_preset(id: &str) -> Option<DtwModelPreset> {
+    Some(match id {
+        "w_tiny" => DtwModelPreset::Tiny,
+        "w_base" => DtwModelPreset::Base,
+        "w_small" => DtwModelPreset::Small,
+        "w_medium" => DtwModelPreset::Medium,
+        "w_turbo" => DtwModelPreset::LargeV3Turbo,
+        _ => return None,
+    })
+}
 
 /// whisper.cpp のログを止める（MATSUKO_WHISPER_LOG があるときは出す）
 pub fn quiet() {
@@ -15,27 +43,38 @@ pub fn quiet() {
     whisper_rs::install_logging_hooks();
 }
 
-/// モデルを読む（Windows で名前に日本語を含む場所でも読めるよう、ファイルはこちらで読んで渡す）
-pub fn load(model: &std::path::Path, gpu: bool) -> Result<WhisperContext, String> {
+/// モデルを読む（Windows で名前に日本語を含む場所でも読めるよう、ファイルはこちらで読んで渡す）。
+/// id（w_base など）が分かれば、トークンの時刻を DTW で細かく合わせる。だめなら DTW なし、GPU でだめなら CPU で
+pub fn load(model: &std::path::Path, gpu: bool, id: &str) -> Result<WhisperContext, String> {
     let p = std::fs::read(model).map_err(|e| format!("モデルを読めませんでした：{e}"))?;
-    let mut cp = WhisperContextParameters::default();
-    cp.use_gpu(gpu);
-    match WhisperContext::new_from_buffer_with_params(&p, cp) {
-        Ok(c) => Ok(c),
-        /* GPU で読めなければ CPU で */
-        Err(_) if gpu => {
+    let mut last = String::new();
+    for g in if gpu { vec![true, false] } else { vec![false] } {
+        for dtw in [dtw_preset(id), None] {
+            let dtw_on = dtw.is_some();
             let mut cp = WhisperContextParameters::default();
-            cp.use_gpu(false);
-            WhisperContext::new_from_buffer_with_params(&p, cp)
-                .map_err(|e| format!("モデルを読めませんでした：{e}"))
+            cp.use_gpu(g);
+            if let Some(m) = dtw {
+                cp.dtw_parameters(DtwParameters {
+                    mode: DtwMode::ModelPreset { model_preset: m },
+                    ..Default::default()
+                });
+            }
+            match WhisperContext::new_from_buffer_with_params(&p, cp) {
+                Ok(c) => return Ok(c),
+                Err(e) => last = e.to_string(),
+            }
+            if !dtw_on {
+                break;
+            }
         }
-        Err(e) => Err(format!("モデルを読めませんでした：{e}")),
     }
+    Err(format!("モデルを読めませんでした：{last}"))
 }
 
 /// 16kHz・モノラルの音を文字にする：時刻つきの断片（a 秒ずらす）と、言語
 pub fn transcribe(
     model: &std::path::Path,
+    id: &str,
     gpu: bool,
     pcm: &[f32],
     lang: &str,
@@ -43,11 +82,15 @@ pub fn transcribe(
     progress: impl FnMut(i32) + 'static,
     cancel: Arc<AtomicBool>,
 ) -> Result<(Vec<Piece>, String), String> {
-    let ctx = load(model, gpu)?;
+    let ctx = load(model, gpu, id)?;
     let mut st = ctx
         .create_state()
         .map_err(|e| format!("文字起こしを始められませんでした：{e}"))?;
-    let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+    /* ビームサーチ（5 本）で、貪欲法より正しく */
+    let mut p = FullParams::new(SamplingStrategy::BeamSearch {
+        beam_size: 5,
+        patience: -1.0,
+    });
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2);
@@ -59,6 +102,9 @@ pub fn transcribe(
     p.set_print_progress(false);
     p.set_print_realtime(false);
     p.set_print_timestamps(false);
+    /* 「(音楽)」「(拍手)」「♪」など、話していない音の書き起こしを出さない */
+    p.set_suppress_nst(true);
+    p.set_suppress_blank(true);
     if lang == "ja" {
         /* 句読点を付けやすくする */
         p.set_initial_prompt("こんにちは。今日は、いい天気ですね。");
@@ -93,10 +139,16 @@ pub fn transcribe(
             }
             let d = tok.token_data();
             let Ok(b) = tok.to_bytes() else { continue };
+            /* DTW の時刻（言い始め）があれば、そちらを使う */
+            let (mut t0, t1) = (d.t0 as f64 / 100.0, d.t1 as f64 / 100.0);
+            if d.t_dtw >= 0 {
+                t0 = (d.t_dtw as f64 / 100.0).clamp(t0 - 1.0, t1.max(t0));
+            }
             pieces.push(Piece {
-                t0: a + d.t0 as f64 / 100.0,
-                t1: a + d.t1 as f64 / 100.0,
+                t0: a + t0,
+                t1: a + t1.max(t0),
                 bytes: b.to_vec(),
+                seg: i as usize,
             });
         }
     }
@@ -139,6 +191,7 @@ mod tests {
         let pcm = pcm_f32(&std::fs::read(w).unwrap());
         let (pieces, lang) = transcribe(
             &m,
+            "w_base",
             false,
             &pcm,
             "auto",
@@ -148,7 +201,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(lang, "en");
-        let lines = group(&pieces);
+        let lines = lines(&pieces, &pcm, 10.0);
         let all: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
         eprintln!("{lines:?}");
         assert!(all.join(" ").contains("country"), "{all:?}");
@@ -157,6 +210,7 @@ mod tests {
         /* 中止できる */
         let r = transcribe(
             &m,
+            "w_base",
             false,
             &pcm,
             "en",
