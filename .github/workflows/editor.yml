@@ -204,6 +204,11 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+      # bash（Git）の link が MSVC の link.exe より先に見つかってしまうので、消しておく
+      - name: Git の link を外す（Windows）
+        if: runner.os == 'Windows'
+        shell: bash
+        run: rm -f /usr/bin/link /usr/bin/link.exe; which -a link || true
       - name: 文字起こしの GPU 用のプログラム
         if: runner.os != 'macOS'
         shell: bash
