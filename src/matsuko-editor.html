@@ -11123,7 +11123,7 @@ function init$o() {
       });
       else {
         var ua = navigator.userAgent, br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "ブラウザ", os = /iPad|iPhone/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPadOS / iOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /CrOS/.test(ua) ? "ChromeOS" : /Linux/.test(ua) ? "Linux" : "—";
-        show([["バージョン", "0.19.8（ブラウザ版）"], ["更新日時", "2026/12/05 18:55"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
+        show([["バージョン", "0.19.8（ブラウザ版）"], ["更新日時", "2026/12/05 19:10"], ["ブラウザ", br + " / " + os], ["動作環境", ua]]);
       }
     },
     help: function() {
@@ -14901,7 +14901,7 @@ function drawTitle(cx, W2, H, ti, t) {
     var x0 = al0 === "center" ? x - tw / 2 : al0 === "right" ? x - tw : x;
     return [x0, y2, tw, bh];
   }
-  var BG = !!+ti.bgOn && !ti.ph;
+  var BG = !!+ti.bgOn;
   function bgBox(r) {
     if (!BG) return;
     var k2 = H / 1080, p = (ti.bgP != null ? +ti.bgP : 24) * k2, x = r[0] - p, y2 = r[1] - p, w = r[2] + p * 2, hh = r[3] + p * 2, rr = Math.max(0, Math.min((ti.bgR != null ? +ti.bgR : 8) * k2, w / 2, hh / 2));
